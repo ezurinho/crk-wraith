@@ -308,7 +308,8 @@ class AppState:
             cfg = self.config
         if engine is None or device is None or not device.connected:
             raise StateError("no device connected")
-        if engine.running:
+        # A run whose thread is still unwinding (archiving, stop frame) has already stopped; start() joins it.
+        if engine.running and not engine.stopping:
             raise StateError("engine is already running")
         if not cfg.stop_template:
             raise StateError("routine is not set up — set a stop template so the run can end on its own")

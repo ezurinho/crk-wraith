@@ -183,6 +183,11 @@ class Engine:
         thread = self._thread
         return thread is not None and thread.is_alive()
 
+    @property
+    def stopping(self) -> bool:
+        """True once the loop has been told to end; the thread may still be archiving the run."""
+        return self._stop.is_set()
+
     def start(self, dry: bool = False) -> bool:
         with self._lock:
             thread = self._thread
