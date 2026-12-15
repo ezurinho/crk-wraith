@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import cv2
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from . import __version__
@@ -39,7 +40,20 @@ def encode_jpeg(frame, quality: int = 72) -> bytes:
 
 
 def create_app(state: AppState) -> FastAPI:
-    app = FastAPI(title="CRK Wraith", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        try:
+            yield
+        finally:
+            state.shutdown()
+
+    app = FastAPI(
+        title="CRK Wraith",
+        version=__version__,
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+        lifespan=lifespan,
+    )
 
     # -- dashboard -----------------------------------------------------
     @app.get("/")
@@ -55,8 +69,8 @@ def create_app(state: AppState) -> FastAPI:
 
     # -- state ---------------------------------------------------------
     @app.get("/api/state")
-    def api_state() -> dict:
-        return state.snapshot()
+    def api_state() -> Response:
+        return JSONResponse(content=state.snapshot(), headers={"Cache-Control": "no-store"})
 
     @app.get("/api/adb")
     def api_adb() -> dict:
@@ -88,7 +102,7 @@ def create_app(state: AppState) -> FastAPI:
             try:
                 while True:
                     try:
-                        blob = encode_jpeg(state.frame(), quality=70)
+                        blob = encode_jpeg(state.stream_frame(), quality=70)
                     except (StateError, AdbError):
                         time.sleep(0.4)
                         continue
@@ -103,6 +117,16 @@ def create_app(state: AppState) -> FastAPI:
             media_type=f"multipart/x-mixed-replace; boundary={BOUNDARY}",
             headers={"Cache-Control": "no-store"},
         )
+
+    # -- probe ---------------------------------------------------------
+    @app.post("/api/probe")
+    def api_probe() -> dict:
+        try:
+            return {"results": state.probe()}
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AdbError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     # -- engine --------------------------------------------------------
     @app.post("/api/engine/start")

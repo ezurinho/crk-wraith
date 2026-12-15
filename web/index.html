@@ -127,6 +127,18 @@
               <div class="kv"><span>last action</span><code id="stLast">—</code></div>
               <div class="kv"><span>target</span><code id="stTarget">—</code></div>
               <div class="kv"><span>missing</span><code id="stMissing">—</code></div>
+              <div class="engine-reason" id="stReason" hidden></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">Probe <span class="muted">— score every action, no taps</span></div>
+                <button class="btn sm" id="btnProbe" disabled>Probe now</button>
+              </div>
+              <div class="probe-list">
+                <div class="probe-empty" id="probeEmpty">No probe yet. Hit <b>Probe now</b> to score the current frame.</div>
+                <div class="probe-rows" id="probeRows"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -138,6 +150,7 @@
           </div>
           <div class="log" id="log"></div>
         </div>
+        <div class="hotkey-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> start/stop · <kbd>1</kbd>–<kbd>4</kbd> views · <kbd>Esc</kbd> cancel crop</div>
       </section>
 
       <!-- ACTIONS -->
@@ -159,6 +172,34 @@
               <span>Template width (0 = no scaling)</span>
               <input class="input sm" id="cfgTplWidth" type="number" min="0" max="8192" step="1">
             </label>
+            <label class="field">
+              <span>Tap jitter (px · 0-64)</span>
+              <input class="input sm" id="cfgTapJitter" type="number" min="0" max="64" step="1">
+            </label>
+            <label class="field">
+              <span>Tick jitter (% · 0-75)</span>
+              <input class="input sm" id="cfgTickJitter" type="number" min="0" max="75" step="1">
+            </label>
+            <label class="field">
+              <span>Require package</span>
+              <input class="input sm" id="cfgPackage" type="text" placeholder="com.devsisters.ck" spellcheck="false" autocomplete="off">
+            </label>
+            <label class="field">
+              <span>Max runtime (s · 0 = off)</span>
+              <input class="input sm" id="cfgMaxRuntime" type="number" min="0" max="86400" step="1">
+            </label>
+            <label class="field">
+              <span>Idle limit (ticks · 0 = off)</span>
+              <input class="input sm" id="cfgIdleLimit" type="number" min="0" step="1">
+            </label>
+            <div class="field">
+              <span>Capture</span>
+              <label class="toggle field-toggle">
+                <input type="checkbox" id="cfgFastCapture">
+                <span class="track"></span>
+                <span class="label">raw screencap (faster)</span>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -177,6 +218,7 @@
                   <th class="c-thresh">match ≥</th>
                   <th class="c-cd">cooldown ms</th>
                   <th class="c-tap">tap override (x,y)</th>
+                  <th class="c-roi">roi (x,y,w,h)</th>
                   <th class="c-order"></th>
                 </tr>
               </thead>
@@ -228,7 +270,7 @@
               <div class="card-title">crk_speed.lua</div>
               <button class="btn sm ghost" id="btnCopyLua">copy</button>
             </div>
-            <pre class="code" id="luaCode">-- crk_speed.lua — run inside GameGuardian with CRK already attached.
+            <pre class="code" id="luaCode">-- crk_speed.lua — run inside GameGuardian with Cookie Run Kingdom attached.
 gg.setRanges(gg.REGION_ANONYMOUS | gg.REGION_C_ALLOC | gg.REGION_C_BSS)
 gg.setSpeed(2.5)
 gg.toast("CRK speed 2.5x set")</pre>

@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.autoconnect and not args.demo:
         try:
             state.connect()
-        except Exception as exc:  # noqa: BLE001 — the dashboard still opens and reports the failure
+        except Exception as exc:
             state.log.error(str(exc))
 
     app = create_app(state)

@@ -133,3 +133,60 @@ def test_events_stream_returns_new_lines_only(client):
     assert any("demo device ready" in ev["text"] for ev in first["events"])
     second = client.get(f"/api/events?since={first['cursor']}").json()
     assert second["events"] == []
+
+
+def test_engine_stops_itself_on_max_runtime(client):
+    frame = demo_frame(client)
+    assert client.post("/api/templates", json={"name": "play", "png": crop_png(frame, "play")}).status_code == 200
+    cfg = {
+        "confidence": 0.85,
+        "tick_ms": 120,
+        "template_width": 1280,
+        "max_runtime_s": 1,
+        "actions": [
+            {"name": "play", "template": "play", "threshold": 0.85, "cooldown_ms": 10_000},
+        ],
+    }
+    assert client.put("/api/config", json=cfg).status_code == 200
+
+    started = client.post("/api/engine/start", json={"dry": False})
+    assert started.status_code == 200
+    assert started.json()["running"] is True
+
+    deadline = time.time() + 4.0
+    snap = client.get("/api/state").json()
+    while time.time() < deadline and snap["engine"]["running"]:
+        time.sleep(0.1)
+        snap = client.get("/api/state").json()
+
+    engine = snap["engine"]
+    assert engine["running"] is False, "engine kept running past max_runtime_s"
+    assert engine["stop_reason"], "stop_reason was left empty after a self-stop"
+    assert "max runtime" in engine["stop_reason"]
+    assert engine["taps"] >= 1
+
+
+def test_engine_stops_itself_on_idle_limit(client):
+    # no template uploaded at all: every tick is a miss, so the idle limit ends the run
+    cfg = {
+        "tick_ms": 120,
+        "template_width": 1280,
+        "idle_limit_ticks": 3,
+        "actions": [
+            {"name": "play", "template": "play", "threshold": 0.85, "cooldown_ms": 0},
+        ],
+    }
+    assert client.put("/api/config", json=cfg).status_code == 200
+    assert client.post("/api/engine/start", json={"dry": False}).status_code == 200
+
+    deadline = time.time() + 4.0
+    snap = client.get("/api/state").json()
+    while time.time() < deadline and snap["engine"]["running"]:
+        time.sleep(0.1)
+        snap = client.get("/api/state").json()
+
+    engine = snap["engine"]
+    assert engine["running"] is False
+    assert "idle limit" in engine["stop_reason"]
+    assert engine["idle"] >= 3
+    assert engine["missing"] == ["play"]

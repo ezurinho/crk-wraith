@@ -9,6 +9,12 @@ from pathlib import Path
 NAME_RE = re.compile(r"[^a-z0-9_-]+")
 TAP_RE = re.compile(r"^\s*(-?\d+)\s*,\s*(-?\d+)\s*$")
 DEFAULT_PORT = 16384
+# Windows device names: a template called "con" would open the console device, not a file
+RESERVED_NAMES = frozenset(
+    {"con", "prn", "aux", "nul"}
+    | {f"com{i}" for i in range(1, 10)}
+    | {f"lpt{i}" for i in range(1, 10)}
+)
 
 
 def sanitize_name(raw: str) -> str:
@@ -17,11 +23,17 @@ def sanitize_name(raw: str) -> str:
     name = re.sub(r"-{2,}", "-", name)
     if not name:
         raise ValueError("name is empty after sanitising")
-    return name[:32]
+    name = name[:32]
+    if name.lower() in RESERVED_NAMES:
+        name = f"{name}-tpl"
+    return name
 
 
 def clamp(value: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, value))
+
+
+PACKAGE_RE = re.compile(r"^[a-z0-9][a-z0-9._]*$")
 
 
 @dataclass
@@ -32,24 +44,35 @@ class ActionSpec:
     cooldown_ms: int = 900
     tap: list[int] | None = None          # fixed device point; wins over the match centre
     offset: list[int] = field(default_factory=lambda: [0, 0])
+    roi: list[int] | None = None          # [x, y, w, h] search window; None = whole screen
     enabled: bool = True
 
-    def normalised(self) -> "ActionSpec":
+    def normalised(self) -> ActionSpec:
+        name = sanitize_name(self.name)
         tap = None
         if self.tap is not None:
             if len(self.tap) != 2:
-                raise ValueError(f"{self.name}: tap needs [x, y]")
+                raise ValueError(f"{name}: tap needs [x, y]")
             tap = [int(self.tap[0]), int(self.tap[1])]
         offset = list(self.offset) if self.offset is not None else [0, 0]
         if len(offset) != 2:
-            raise ValueError(f"{self.name}: offset needs [dx, dy]")
+            raise ValueError(f"{name}: offset needs [dx, dy]")
+        roi = None
+        if self.roi is not None:
+            if len(self.roi) != 4:
+                raise ValueError(f"{name}: roi needs [x, y, w, h]")
+            rx, ry, rw, rh = (int(v) for v in self.roi)
+            if rw < 4 or rh < 4:
+                raise ValueError(f"{name}: roi is smaller than 4x4")
+            roi = [max(0, rx), max(0, ry), int(clamp(rw, 4, 8192)), int(clamp(rh, 4, 8192))]
         return ActionSpec(
-            name=sanitize_name(self.name),
+            name=name,
             template=sanitize_name(self.template),
             threshold=round(clamp(float(self.threshold), 0.05, 0.999), 3),
             cooldown_ms=int(clamp(int(self.cooldown_ms), 0, 600_000)),
             tap=tap,
             offset=[int(offset[0]), int(offset[1])],
+            roi=roi,
             enabled=bool(self.enabled),
         )
 
@@ -61,11 +84,12 @@ class ActionSpec:
             "cooldown_ms": self.cooldown_ms,
             "tap": list(self.tap) if self.tap else None,
             "offset": list(self.offset),
+            "roi": list(self.roi) if self.roi else None,
             "enabled": self.enabled,
         }
 
     @classmethod
-    def from_json(cls, raw: dict) -> "ActionSpec":
+    def from_json(cls, raw: dict) -> ActionSpec:
         if not isinstance(raw, dict):
             raise ValueError("action must be a JSON object")
         try:
@@ -77,6 +101,9 @@ class ActionSpec:
                 tap = [int(match.group(1)), int(match.group(2))]
             elif tap is not None and len(tap) != 2:
                 raise ValueError("tap must be [x, y] or null")
+            roi = raw.get("roi")
+            if roi is not None and len(roi) != 4:
+                raise ValueError("roi must be [x, y, w, h] or null")
             return cls(
                 name=str(raw["name"]),
                 template=str(raw["template"]),
@@ -84,6 +111,7 @@ class ActionSpec:
                 cooldown_ms=int(raw.get("cooldown_ms", 900)),
                 tap=tap,
                 offset=list(raw.get("offset", [0, 0])),
+                roi=list(roi) if roi is not None else None,
                 enabled=bool(raw.get("enabled", True)),
             )
         except KeyError as exc:
@@ -95,19 +123,34 @@ class Config:
     confidence: float = 0.82
     tick_ms: int = 700
     template_width: int = 0               # 0 = templates already match the device resolution
+    tap_jitter_px: int = 0                # random +-px on every tap
+    tick_jitter_pct: int = 0              # random +-% on the tick period
+    fast_capture: bool = True             # raw screencap, falls back to PNG on failure
+    require_package: str = ""             # pause unless this android package is in front
+    max_runtime_s: int = 0                # 0 = run until stopped
+    idle_limit_ticks: int = 0             # 0 = never stop on misses
     actions: list[ActionSpec] = field(default_factory=list)
 
-    def normalised(self) -> "Config":
+    def normalised(self) -> Config:
         actions = [action.normalised() for action in self.actions]
         seen: set[str] = set()
         for action in actions:
             if action.name in seen:
                 raise ValueError(f"duplicate action name: {action.name}")
             seen.add(action.name)
+        package = str(self.require_package or "").strip().lower()
+        if package and not PACKAGE_RE.match(package):
+            raise ValueError(f"require_package is not an android package: {package!r}")
         return Config(
             confidence=round(clamp(float(self.confidence), 0.05, 0.999), 3),
             tick_ms=int(clamp(int(self.tick_ms), 150, 10_000)),
             template_width=int(clamp(int(self.template_width), 0, 8192)),
+            tap_jitter_px=int(clamp(int(self.tap_jitter_px), 0, 64)),
+            tick_jitter_pct=int(clamp(int(self.tick_jitter_pct), 0, 75)),
+            fast_capture=bool(self.fast_capture),
+            require_package=package,
+            max_runtime_s=int(clamp(int(self.max_runtime_s), 0, 86_400)),
+            idle_limit_ticks=int(clamp(int(self.idle_limit_ticks), 0, 1_000_000)),
             actions=actions,
         )
 
@@ -116,11 +159,17 @@ class Config:
             "confidence": self.confidence,
             "tick_ms": self.tick_ms,
             "template_width": self.template_width,
+            "tap_jitter_px": self.tap_jitter_px,
+            "tick_jitter_pct": self.tick_jitter_pct,
+            "fast_capture": self.fast_capture,
+            "require_package": self.require_package,
+            "max_runtime_s": self.max_runtime_s,
+            "idle_limit_ticks": self.idle_limit_ticks,
             "actions": [action.to_json() for action in self.actions],
         }
 
     @classmethod
-    def from_json(cls, raw: dict) -> "Config":
+    def from_json(cls, raw: dict) -> Config:
         if not isinstance(raw, dict):
             raise ValueError("config must be a JSON object")
         actions_raw = raw.get("actions", [])
@@ -130,11 +179,17 @@ class Config:
             confidence=float(raw.get("confidence", 0.82)),
             tick_ms=int(raw.get("tick_ms", 700)),
             template_width=int(raw.get("template_width", 0)),
+            tap_jitter_px=int(raw.get("tap_jitter_px", 0)),
+            tick_jitter_pct=int(raw.get("tick_jitter_pct", 0)),
+            fast_capture=bool(raw.get("fast_capture", True)),
+            require_package=str(raw.get("require_package", "")),
+            max_runtime_s=int(raw.get("max_runtime_s", 0)),
+            idle_limit_ticks=int(raw.get("idle_limit_ticks", 0)),
             actions=[ActionSpec.from_json(item) for item in actions_raw],
         ).normalised()
 
     @classmethod
-    def load(cls, path: Path) -> "Config":
+    def load(cls, path: Path) -> Config:
         path = Path(path)
         if not path.is_file():
             return default_config()

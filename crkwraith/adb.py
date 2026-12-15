@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
@@ -19,6 +20,12 @@ ADB_CANDIDATES: tuple[str, ...] = (
 )
 DEFAULT_PORT = 16384                      # instance N listens on 16384 + 32 * N
 WM_SIZE_RE = re.compile(r"(\d+)x(\d+)")
+MAX_DIM = 8192
+# `dumpsys window` prints the focused window as Window{hash u0 pkg/activity}
+FOCUS_PATTERNS = (
+    re.compile(r"mCurrentFocus=Window\{[^}]*? ([A-Za-z][A-Za-z0-9_.]*)/"),
+    re.compile(r"mFocusedApp=\S+ \{[^}]*? ([A-Za-z][A-Za-z0-9_.]*)/"),
+)
 
 
 class AdbError(RuntimeError):
@@ -91,12 +98,54 @@ class Device:
             raise AdbError(f"cannot parse wm size: {text.strip()}")
         return int(match.group(1)), int(match.group(2))
 
-    def capture(self) -> np.ndarray:
-        raw = self._adb("exec-out", "screencap", "-p", timeout=20.0)
+    def capture(self, fast: bool = False) -> np.ndarray:
+        """Grab the screen. `fast` reads raw RGBA (no PNG encode on the device) and falls back to PNG."""
+        try:
+            if fast:
+                raw = self._adb("exec-out", "screencap", timeout=20.0)
+                image = decode_raw_screencap(raw)
+                if image is not None:
+                    return image
+            raw = self._adb("exec-out", "screencap", "-p", timeout=20.0)
+        except AdbError:
+            self.connected = False
+            raise
         image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
         if image is None:
             raise AdbError("screencap returned an undecodable image")
         return image
 
+    def foreground_package(self) -> str | None:
+        """Android package of the focused window, or None when it cannot be read."""
+        for command in (("dumpsys", "window", "displays"), ("dumpsys", "window")):
+            try:
+                text = self.shell(*command, timeout=10.0)
+            except AdbError:
+                continue
+            for pattern in FOCUS_PATTERNS:
+                match = pattern.search(text)
+                if match:
+                    return match.group(1)
+        return None
+
     def tap(self, x: int, y: int) -> None:
-        self.shell("input", "tap", str(int(x)), str(int(y)), timeout=10.0)
+        try:
+            self.shell("input", "tap", str(int(x)), str(int(y)), timeout=10.0)
+        except AdbError:
+            self.connected = False
+            raise
+
+
+def decode_raw_screencap(raw: bytes) -> np.ndarray | None:
+    """Decode `screencap` without -p: 12- or 16-byte header then RGBA_8888 rows."""
+    if len(raw) < 12:
+        return None
+    width, height, _fmt = struct.unpack_from("<III", raw, 0)
+    if not (0 < width <= MAX_DIM and 0 < height <= MAX_DIM):
+        return None
+    pixels = width * height * 4
+    header = len(raw) - pixels
+    if header not in (12, 16):
+        return None
+    buf = np.frombuffer(raw, np.uint8, count=pixels, offset=header).reshape(height, width, 4)
+    return cv2.cvtColor(buf, cv2.COLOR_RGBA2BGR)

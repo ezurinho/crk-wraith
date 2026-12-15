@@ -6,7 +6,8 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-30%20passing-47d98a">
+  <img alt="tests" src="https://img.shields.io/badge/tests-83%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.1.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](assets/screenshot-control.png)
@@ -24,6 +25,12 @@ cropped PNGs need refreshing, never the engine.
 - **Live screen** — MJPEG feed of the emulator, straight into the dashboard.
 - **Capture templates by dragging** — name it, drag a box over the button, done. The crop is saved as `templates/<name>.png`.
 - **Priority engine** — actions run top to bottom, first match above threshold wins, per-action cooldown, fixed tick.
+- **Probe** — score every action against the current frame, no taps. Shows the score against the threshold, whether the action would fire, and the exact point the tap would land.
+- **ROI** — restrict an action to a rectangle of the screen so a common-looking button cannot match in the wrong place.
+- **Jitter** — random tap offset (±px) and tick period variation (±%) so the input pattern is not perfectly regular.
+- **Focus gate** — pause while another app owns the screen. The engine only taps while `require_package` (CRK: `com.devsisters.ck`) is in front.
+- **Stop conditions** — stop after `max_runtime_s` or after `idle_limit_ticks` consecutive ticks with no match; the reason is reported in the stats and shown on the dashboard.
+- **Fast capture** — raw `screencap` (RGBA, no PNG encode on the device) by default, transparent fallback to PNG when the header is unexpected.
 - **Dry run** — logs every match and score without tapping, so you can tune thresholds safely.
 - **Resilient** — adb hiccups are logged and retried; a missing template is reported, not fatal.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
@@ -51,25 +58,62 @@ The dashboard opens at `http://127.0.0.1:8791/`.
 python -m crkwraith --demo
 ```
 
-Synthetic screen, same API, same dashboard. Capture the PLAY / REPLAY / CLAIM / CONFIRM buttons off the demo feed and watch the engine walk the scenes.
+Synthetic screen, same API, same dashboard. Capture the PLAY / REPLAY / CLAIM / CONFIRM buttons off the demo feed and watch the engine walk the scenes. The demo device reports package `com.devsisters.ck`, so the focus gate can be tested with `require_package` set as well.
 
 ## How the loop works
 
 ```
-every tick (tick_ms, default 700 ms)
-  ├─ screencap -p                     one fresh frame, cached 120 ms for the preview
+every tick (tick_ms, default 700 ms, ± tick_jitter_pct)
+  ├─ focus gate (if require_package set):
+  │     re-read foreground package at most once per second
+  │     another app in front → paused, no capture, wait one tick
+  ├─ screencap (raw RGBA by default, PNG fallback)   one fresh frame, cached 120 ms for the preview
   ├─ scale templates                  device_width / template_width (0 = no scaling)
   ├─ for action in enabled, in order:
   │     cooldown elapsed?
-  │     matchTemplate(screen, template) >= threshold?
-  │     → tap: fixed tap override, or match centre + offset
-  │     → log line, stats, stop scanning this tick
-  └─ no match → idle counter, sleep the rest of the tick
+  │     matchTemplate(screen[roi], template) >= threshold?
+  │     → matched but cooling down: still not idle, move to the next action
+  │     → target: fixed tap override, or match centre + offset, + tap_jitter_px
+  │     → tap (unless dry), log line, stats, stop scanning this tick
+  ├─ nothing matched → idle streak + 1; a matched-but-cooling action resets nothing
+  ├─ stop conditions: max_runtime_s reached / idle_limit_ticks consecutive misses
+  └─ sleep the rest of the tick
 ```
 
 Matching is `TM_CCOEFF_NORMED` (normalised cross-correlation). Constant-colour
 crops fall back to `TM_SQDIFF_NORMED`, otherwise a flat template scores 1.0
-everywhere. Templates larger than the screen return no match instead of raising.
+everywhere. Templates larger than the screen (or the ROI) return no match
+instead of raising.
+
+## Probe
+
+Control → **Probe** → **Probe now** scores every configured action against the
+current frame without tapping anything. One row per action:
+
+| Element | Meaning |
+|---|---|
+| badge | `hit` (score ≥ threshold), `miss`, or `missing` (no PNG for the template). Disabled actions are listed dimmed. |
+| bar | score as a filled bar, threshold as a marker line |
+| score text | `score / threshold`, or `no template` |
+| point | on a hit, the exact screen point the engine would tap — the `tap` override if set, otherwise match centre + `offset` |
+
+How to tune with it:
+
+1. Put the game on the screen that shows the button.
+2. Probe. Read the score and where the bar sits against the threshold marker.
+3. Hit with a lot of headroom (score 0.95+) → keep the threshold, or set it just under the observed score minus a small margin.
+4. Miss or barely a hit → tighten the crop, add an ROI around the button, or recapture; only lower the threshold if the UI genuinely varies.
+5. If the point is not on the button, set a `tap` override to the correct device coordinates or adjust `offset`.
+6. Probe is manual — it never runs on the poll loop and is never active while the engine is tapped; re-probe after changing templates or config.
+
+`POST /api/probe` returns the same data as JSON:
+
+```json
+{"results": [
+  {"name": "play", "template": "play", "threshold": 0.82, "enabled": true,
+   "missing": false, "score": 0.9873, "hit": true, "point": [640, 508]}
+]}
+```
 
 ## Templates
 
@@ -79,41 +123,148 @@ everywhere. Templates larger than the screen return no match instead of raising.
 | Dashboard → Templates | Thumbnail grid: dimensions, delete, drag-and-drop PNG import. |
 | `template_width` in config | Reference resolution of the crops. Set automatically to the device width on the first capture. `0` means templates already match the device. |
 
-Rules of thumb:
-
-- Crop tight: the button, not the whole bar.
-- Avoid animated areas — if the button glows or has a timer, crop the static part.
-- Score 0.95+ is a pixel-identical crop; after a UI change recapture instead of lowering the threshold below ~0.80.
+Rules of thumb: crop tight; avoid animated areas; after a UI change recapture
+instead of lowering the threshold below ~0.80. The full workflow, thresholds
+per situation and the resolution rules live in [docs/TEMPLATE_GUIDE.md](docs/TEMPLATE_GUIDE.md).
 
 ## Config
 
-Stored in `config/crk_config.json`, edited live from the dashboard, validated on every write.
+Stored in `config/crk_config.json`, edited live from the dashboard, validated on every write. Saving is atomic (tmp file + replace). Missing keys fall back to the defaults, so older config files keep loading.
 
 ```json
 {
   "confidence": 0.82,
   "tick_ms": 700,
   "template_width": 1280,
+  "tap_jitter_px": 4,
+  "tick_jitter_pct": 10,
+  "fast_capture": true,
+  "require_package": "com.devsisters.ck",
+  "max_runtime_s": 0,
+  "idle_limit_ticks": 0,
   "actions": [
-    { "name": "claim",   "template": "claim",   "threshold": 0.85, "cooldown_ms": 1500, "tap": null, "offset": [0, 0], "enabled": true },
-    { "name": "confirm", "template": "confirm", "threshold": 0.85, "cooldown_ms": 1200, "tap": null, "offset": [0, 0], "enabled": true },
-    { "name": "replay",  "template": "replay",  "threshold": 0.86, "cooldown_ms": 1500, "tap": [420, 598], "offset": [0, 0], "enabled": true }
+    { "name": "claim",   "template": "claim",   "threshold": 0.85, "cooldown_ms": 1500, "tap": null, "offset": [0, 0], "roi": null, "enabled": true },
+    { "name": "confirm", "template": "confirm", "threshold": 0.85, "cooldown_ms": 1200, "tap": null, "offset": [0, 0], "roi": [400, 380, 480, 180], "enabled": true },
+    { "name": "replay",  "template": "replay",  "threshold": 0.86, "cooldown_ms": 1500, "tap": [420, 598], "offset": [0, 0], "roi": null, "enabled": true }
   ]
 }
 ```
 
-| Field | Range | Meaning |
-|---|---|---|
-| `confidence` | 0.05 – 0.999 | Default threshold for new actions. |
-| `tick_ms` | 150 – 10000 | Time between loop iterations. 700 ms is a calm, safe default. |
-| `template_width` | 0 – 8192 | Width the crops were taken at; 0 disables scaling. |
-| `action.threshold` | 0.05 – 0.999 | Minimum match score that fires this action. |
-| `action.cooldown_ms` | 0 – 600000 | Minimum time between two fires of this action. |
-| `action.tap` | `[x, y]` or `null` | Fixed point to tap instead of the match centre. |
-| `action.offset` | `[dx, dy]` | Added to the match centre when `tap` is null. |
+### Top-level fields
 
-Action names and template names are slugged (`Play Button!` → `play-button`).
-Duplicate action names are rejected with a 400.
+| Field | Range | Default | Meaning |
+|---|---|---|---|
+| `confidence` | 0.05 – 0.999 | 0.82 | Default threshold applied to new actions added in the dashboard. |
+| `tick_ms` | 150 – 10000 | 700 | Base time between loop iterations. 700 ms is a calm, safe default. |
+| `template_width` | 0 – 8192 | 0 | Width the crops were taken at; 0 disables scaling. First template capture pins it to the device width. |
+| `tap_jitter_px` | 0 – 64 | 0 | Random ±px added to every tap coordinate. 0 taps the exact target. |
+| `tick_jitter_pct` | 0 – 75 | 0 | Random ±% applied to the tick period each iteration. 0 is a perfectly regular tick. |
+| `fast_capture` | bool | `true` | Raw `screencap` RGBA decode instead of `screencap -p` PNG. Falls back to PNG automatically on any unexpected header. |
+| `require_package` | `""` or `^[a-z0-9][a-z0-9._]*$` | `""` | Focus gate: pause unless this Android package is in front. Lowercased, validated. Empty disables the gate. |
+| `max_runtime_s` | 0 – 86400 | 0 | Stop the engine after this many seconds of uptime. 0 = run until stopped. |
+| `idle_limit_ticks` | 0 – 1000000 | 0 | Stop the engine after this many consecutive ticks with no match. 0 = never stop on misses. |
+| `actions` | list | default outline | Ordered action list. First match wins. |
+
+### Action fields
+
+| Field | Range | Default | Meaning |
+|---|---|---|---|
+| `name` | slug (≤ 32 chars) | required | Action name, slugified (`Play Button!` → `play-button`). Duplicates are rejected with 400. |
+| `template` | slug | required | Template file stem, slugified. |
+| `threshold` | 0.05 – 0.999 | 0.82 | Minimum match score that fires this action. |
+| `cooldown_ms` | 0 – 600000 | 900 | Minimum time between two fires of this action. |
+| `tap` | `[x, y]` or `null` | `null` | Fixed point to tap instead of the match centre. Wins over `offset`. |
+| `offset` | `[dx, dy]` | `[0, 0]` | Added to the match centre when `tap` is null. |
+| `roi` | `[x, y, w, h]` or `null`, min 4×4 | `null` | Restrict the search to this rectangle, in template (capture) pixels; scaled with `template_width`. Blank = whole screen. |
+| `enabled` | bool | `true` | Disabled actions are never matched and never reported as missing. |
+
+`tap` also accepts the dashboard's `"640,360"` string form. `roi` values are
+clamped: `x`/`y` at 0, `w`/`h` to 4 – 8192.
+
+### Default actions
+
+A fresh install starts with an outline of six actions — names and cooldowns
+only, templates missing until you capture them:
+
+| Name | Cooldown |
+|---|---|
+| `claim` | 1500 ms |
+| `confirm` | 1200 ms |
+| `ok` | 1000 ms |
+| `replay` | 1500 ms |
+| `ready` | 1800 ms |
+| `play` | 2000 ms |
+
+The dashboard shows the missing ones under Engine → **missing**; the engine
+logs each missing template once per run.
+
+![CRK Wraith actions view](assets/screenshot-actions.png)
+
+### ROI
+
+`roi: [x, y, w, h]` in **template (capture) pixels** limits where the matcher
+looks for one action. When `template_width` is set and the device runs at a
+different width, the ROI is scaled by the same factor as the templates, so a
+rect drawn at capture resolution keeps pointing at the same UI element. The
+returned centre is still in full-screen device coordinates, so `offset`, `tap`
+and the tap itself need no adjustment. A match outside the ROI is invisible to
+that action. ROI smaller than the template, or entirely off-screen, returns no
+match.
+
+### Jitter
+
+- `tap_jitter_px` adds an independent uniform integer in `[-n, +n]` to x and y on every tap, after `tap`/`offset`/match centre. Bounds are inclusive; n is clamped 0–64.
+- `tick_jitter_pct` multiplies the tick period by `1 + uniform(-p, +p)` each iteration, where `p = tick_jitter_pct / 100`. At 700 ms and 10%, each wait is 630–770 ms. The minimum wait after a tick is 0 ms (the tick never sleeps negative).
+
+### Focus gate
+
+`require_package` reads the foreground Android package with
+`dumpsys window` (patterns for `mCurrentFocus` / `mFocusedApp`; tries
+`dumpsys window displays` then `dumpsys window`). At most once per second —
+`FOCUS_CHECK_S = 1.0` — so the adb cost stays negligible.
+
+- Package differs from `require_package` → engine enters **paused** (pill turns `paused`), logs once per change, counts the tick as idle, skips capture and matching, waits one tick.
+- Package matches again → logs `focused on <pkg> — resuming`, clears `paused`.
+- Focus cannot be read (`None`) → the gate does not pause; the engine runs normally.
+- `max_runtime_s` is still enforced while paused.
+
+Cookie Run Kingdom's package is `com.devsisters.ck` — put it in
+`require_package` so the bot idles in the launcher or while you switch apps.
+
+### Stop conditions
+
+| Setting | Stops when | `stop_reason` |
+|---|---|---|
+| `max_runtime_s` > 0 | uptime ≥ setting (wall clock since start) | `max runtime reached (<n>s)` |
+| `idle_limit_ticks` > 0 | consecutive ticks with no match ≥ setting | `idle limit reached (<n> ticks with no match)` |
+
+The idle streak only counts ticks where **nothing matched**. A matched action
+that is still cooling down counts as activity, not idle. A fired action resets
+the streak to 0. The reason is in `GET /api/state` → `engine.stop_reason` and
+shown in the Engine card as `stopped — <reason>`.
+
+### Fast capture
+
+`fast_capture: true` (default) runs `exec-out screencap` without `-p` and
+decodes the raw buffer: a 12- or 16-byte header (`width`, `height`, `format`,
+optional colorspace), then RGBA_8888 rows, swapped to BGR for OpenCV. Width or
+height 0 or above 8192, a header that is neither 12 nor 16 bytes, or a
+truncated buffer all return `None` and the capture falls straight back to
+`screencap -p` PNG in the same call. Nothing to configure per device; turn it
+off only if you want to pin the PNG path.
+
+### Hotkeys (dashboard)
+
+| Key | Action |
+|---|---|
+| `Ctrl+Enter` | Start / stop the engine |
+| `1` – `4` | Control / Actions / Templates / Speed view |
+| `Esc` | Cancel template crop mode |
+| `Enter` (in the template name field) | Start a template capture |
+
+Hotkeys are ignored while typing in an input.
+
+![CRK Wraith templates view](assets/screenshot-templates.png)
 
 ## Speed hack (optional)
 
@@ -126,7 +277,8 @@ gg.toast("CRK speed 2.5x set")
 ```
 
 2.5× is the sweet spot. Above 4× the server timers desync and runs are lost.
-Leave it off in arena; the bot's own taps are what farm.
+Leave it off in arena; the bot's own taps are what farm. The Speed view in the
+dashboard has the same steps and a copy button.
 
 ## CLI
 
@@ -137,14 +289,17 @@ python -m crkwraith [--host 127.0.0.1] [--port 8791] [--home DIR]
 
 | Flag | Effect |
 |---|---|
+| `--host` | Bind address (default `127.0.0.1`). |
+| `--port` | Dashboard port (default `8791`). |
+| `--home` | Folder holding `config/` and `templates/` (default: repo root). |
 | `--demo` | Synthetic device, no emulator. |
 | `--autoconnect` | Try `127.0.0.1:16384` on startup. |
-| `--home` | Folder holding `config/` and `templates/` (default: repo root). |
-| `--port` | Dashboard port. |
 | `--no-browser` | Do not open the browser. |
+| `--version` | Print `crk-wraith <version>` and exit. |
 
 MuMu 12 instance ports: instance 0 → `16384`, 1 → `16416`, 2 → `16448`
-(`16384 + 32 × n`). Type the port in the Device card and hit **Connect**.
+(`16384 + 32 × n`). Type the port in the Device card and hit **Connect**. `adb`
+is discovered from `CRK_WRAITH_ADB`, the MuMu install paths, then `PATH`.
 
 ## HTTP API
 
@@ -152,37 +307,53 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/state` | Device, engine stats, templates, config |
+| GET | `/` | Dashboard (`web/index.html`) |
+| GET | `/assets/{asset}` | `style.css`, `app.js` from `web/` |
+| GET | `/api/state` | Version, device, engine stats, templates, config (`no-store`) |
+| GET | `/api/adb` | Detected adb path and whether one was found |
 | POST | `/api/device/connect` | `{ adb_path?, port? }` |
 | GET | `/api/frame` | Current frame, JPEG |
 | GET | `/api/stream` | MJPEG live feed |
+| POST | `/api/probe` | `{"results": […]}` — score every action, no taps; 400 with no device |
 | POST | `/api/engine/start` | `{ dry: bool }` |
 | POST | `/api/engine/stop` | Stop and join |
-| GET / PUT | `/api/config` | Read / validate + save config |
-| GET / POST / DELETE | `/api/templates[/{name}]` | List, upload `{ name, png }`, delete |
-| GET | `/api/events?since=N` | Incremental log lines |
+| GET / PUT | `/api/config` | Read / validate + save config (400 on validation error) |
+| GET | `/api/templates` | List templates with dimensions and mtime |
+| GET | `/api/templates/{name}` | Template PNG |
+| POST | `/api/templates` | Upload `{ name, png }`, `png` is a base64 data URL; 4 MB guard |
+| DELETE | `/api/templates/{name}` | Delete; 404 when missing |
+| GET | `/api/events?since=N` | Incremental log: `{ cursor, events }` |
+
+OpenAPI docs at `/api/docs`. The engine is stopped on server shutdown by the
+FastAPI lifespan hook.
 
 ## Layout
 
 ```
 crk-wraith/
 ├─ crkwraith/
-│  ├─ adb.py         MuMu adb bridge: connect, wm size, screencap, input tap
-│  ├─ matcher.py     best_match / resize_template
-│  ├─ config.py      ActionSpec + Config: validation, atomic save
-│  ├─ templates.py   TemplateStore: PNGs on disk, hot reload, scale cache
-│  ├─ engine.py      FrameHub cache + Engine thread
-│  ├─ state.py       AppState wiring (device, engine, config, log)
-│  ├─ server.py      FastAPI app, MJPEG stream, JSON API
+│  ├─ adb.py         MuMu adb bridge: connect, wm size, screencap (raw + PNG), dumpsys focus, input tap
+│  ├─ matcher.py     _correlate / best_score / best_match / resize_template, flat-template fallback, ROI
+│  ├─ config.py      ActionSpec + Config: validation, clamping, atomic save, default outline
+│  ├─ templates.py   TemplateStore: PNGs on disk, hot reload, scale cache, 4 MB payload guard
+│  ├─ engine.py      FrameHub cache + Engine thread: focus gate, cooldown, jitter, stop conditions, stats
+│  ├─ probe.py       probe_actions: score every action on one frame, predicted tap point
+│  ├─ state.py       AppState wiring (device, engine, config, templates, log) + StateError
+│  ├─ server.py      FastAPI app, MJPEG stream, JSON API, lifespan shutdown
 │  ├─ demo.py        Synthetic 1280×720 screen with scene transitions
 │  ├─ events.py      Ring-buffer log
 │  └─ cli.py         argparse + uvicorn
 ├─ web/              index.html · style.css · app.js  (no build step)
+├─ docs/             ARCHITECTURE.md · TEMPLATE_GUIDE.md
 ├─ tools/            crk_speed.lua
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
-└─ tests/            30 tests, pytest
+└─ tests/            83 tests, pytest
 ```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
+flow, [docs/TEMPLATE_GUIDE.md](docs/TEMPLATE_GUIDE.md) for the crop workflow,
+and [AGENTS.md](AGENTS.md) for the repository conventions.
 
 ## Tests
 
@@ -190,10 +361,17 @@ crk-wraith/
 python -m pytest -q
 ```
 
-Covers the matcher (including the flat-template trap), config validation and
-round-trip, template store scaling and hot reload, the engine loop (match
-centre, cooldown, fixed tap, dry run, missing template, disabled action), and
-the HTTP API end to end against the demo device.
+82 tests across seven files:
+
+| File | Tests | Covers |
+|---|---|---|
+| `tests/test_adb.py` | 6 | raw `screencap` decoder: 12/16-byte headers, RGBA → BGR, size guards, truncated payloads |
+| `tests/test_config.py` | 28 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs |
+| `tests/test_engine.py` | 19 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON |
+| `tests/test_matcher.py` | 11 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize |
+| `tests/test_probe.py` | 5 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device |
+| `tests/test_server.py` | 10 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end |
+| `tests/test_templates.py` | 4 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits |
 
 ## Troubleshooting
 
@@ -202,10 +380,13 @@ the HTTP API end to end against the demo device.
 | `adb not found` | PATH has no adb | Set `CRK_WRAITH_ADB` to `adb.exe`, or install MuMu 12 in the default path. |
 | Connect fails, `get-state: unknown` | ADB debugging off, wrong port | Enable ADB debugging in MuMu; port is `16384 + 32 × instance`. |
 | Preview black / `no signal` | No device connected | Hit **Connect**; in demo mode check `--demo`. |
-| `template missing: ok.png` | Action points at a crop that does not exist | Capture `ok` from the live screen or disable the action. |
-| Engine stays `[idle]` | Threshold too high, crop mismatch, wrong `template_width` | Dry run + recapture tight; check the missing row; reset `template_width` to the capture resolution. |
+| `template missing: ok.png` | Action points at a crop that does not exist | Capture `ok` from the live screen, or disable the action. |
+| Engine stays `[idle]` | Threshold too high, crop mismatch, wrong `template_width`, over-tight ROI | Probe the frame, check the missing row, recapture tight; reset `template_width` to the capture resolution. |
+| Engine stuck `paused` | `require_package` set and the game is not in front | Bring CRK to the foreground; check the log line for the package it actually sees. |
+| Engine stops by itself | `max_runtime_s` or `idle_limit_ticks` fired | Read the `stopped — …` line in the Engine card; set the limit to 0 to disable. |
 | `[idle]` after a game update | UI moved or changed | Recapture the templates. The engine does not need touching. |
 | Taps land off-target | Resolution changed after capture | Keep MuMu at a fixed size, or set `template_width` to the original capture width. |
+| Probe point off the button | Match on the wrong spot or offset problem | Add an ROI around the button, or set a `tap` override to the target coordinates. |
 
 ## License
 

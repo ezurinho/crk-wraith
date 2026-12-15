@@ -1,49 +1,80 @@
 """Capture -> match -> tap loop, runs in its own thread."""
 from __future__ import annotations
 
+import random
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 
 from .adb import AdbError
 from .config import Config
 from .events import EventLog
-from .matcher import best_match
+from .matcher import best_match, scale_roi
 from .templates import TemplateStore
+
+FOCUS_CHECK_S = 1.0          # how often the focus gate re-reads the foreground package
 
 
 class FrameHub:
-    """One capture at a time, cached so the dashboard stream never doubles adb load."""
+    """One capture at a time, shared by the engine, the probe and the MJPEG stream.
 
-    def __init__(self, device, max_age: float = 0.12) -> None:
+    Capture runs outside the lock; concurrent callers wait on the in-flight capture
+    instead of starting their own, so adb never sees two screencaps at once.
+    """
+
+    def __init__(self, device, max_age: float = 0.12, fast: Callable[[], bool] | None = None) -> None:
         self.device = device
         self._max_age = max_age
-        self._lock = threading.Lock()
-        self._frame: np.ndarray | None = None
+        self._fast = fast or (lambda: False)
+        self._cond = threading.Condition()
+        self._capturing = False
+        self._frame: np.ndarray | None = None   # shared read-only; no caller mutates a frame
         self._ts = 0.0
 
     def frame(self, max_age: float | None = None) -> np.ndarray:
         age = self._max_age if max_age is None else max_age
-        with self._lock:
-            now = time.monotonic()
-            if self._frame is not None and (now - self._ts) <= age:
-                return self._frame
-            image = self.device.capture()
+        with self._cond:
+            while True:
+                now = time.monotonic()
+                if self._frame is not None and (now - self._ts) <= age:
+                    return self._frame
+                if self._capturing:
+                    self._cond.wait(timeout=5.0)
+                    continue
+                self._capturing = True
+                break
+
+        try:
+            image = self.device.capture(fast=bool(self._fast()))
+        except BaseException:
+            with self._cond:
+                self._capturing = False
+                self._cond.notify_all()
+            raise
+
+        with self._cond:
             self._frame = image
             self._ts = time.monotonic()
+            self._capturing = False
+            self._cond.notify_all()
             return image
 
     def tap(self, x: int, y: int) -> None:
         self.device.tap(x, y)
+
+    def foreground_package(self) -> str | None:
+        probe = getattr(self.device, "foreground_package", None)
+        return probe() if callable(probe) else None
 
 
 @dataclass
 class EngineStats:
     running: bool = False
     dry: bool = False
+    paused: bool = False
     ticks: int = 0
     taps: int = 0
     idle: int = 0
@@ -52,6 +83,7 @@ class EngineStats:
     last_score: float = 0.0
     last_target: tuple[int, int] | None = None
     started_at: float = 0.0
+    stop_reason: str = ""
     missing: list[str] = field(default_factory=list)
 
     @property
@@ -62,6 +94,7 @@ class EngineStats:
         return {
             "running": self.running,
             "dry": self.dry,
+            "paused": self.paused,
             "ticks": self.ticks,
             "taps": self.taps,
             "idle": self.idle,
@@ -70,6 +103,7 @@ class EngineStats:
             "last_score": round(self.last_score, 3),
             "last_target": list(self.last_target) if self.last_target else None,
             "uptime": round(self.uptime, 1),
+            "stop_reason": self.stop_reason,
             "missing": list(self.missing),
         }
 
@@ -83,11 +117,13 @@ class Engine:
         store: TemplateStore,
         log: EventLog,
         config: Callable[[], Config],
+        rng: random.Random | None = None,
     ) -> None:
         self._hub = hub
         self._store = store
         self._log = log
         self._config = config
+        self._rng = rng or random.Random()
         self.stats = EngineStats()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -101,8 +137,14 @@ class Engine:
 
     def start(self, dry: bool = False) -> bool:
         with self._lock:
-            if self.running:
-                return False
+            thread = self._thread
+            if thread is not None and thread.is_alive():
+                if not self._stop.is_set():
+                    return False
+                # a previous run is still unwinding: wait briefly, then start fresh
+                thread.join(2.0)
+                if thread.is_alive():
+                    return False
             self._stop.clear()
             self._fired.clear()
             self.stats = EngineStats(running=True, dry=dry, started_at=time.time())
@@ -119,20 +161,54 @@ class Engine:
             if thread.is_alive():
                 self._log.warn("engine is mid-capture, it will stop on the next tick")
 
+    # -- loop ----------------------------------------------------------
     def _run(self) -> None:
         log = self._log
         dry = self.stats.dry
         log.add("info", "engine started" + (" (dry run — matches only)" if dry else ""))
         missing_logged: set[str] = set()
+        idle_streak = 0
+        paused_for: str | None = None
+        focus_checked = 0.0
+        focus_pkg: str | None = None
         period = 0.7
 
         while not self._stop.is_set():
             tick_start = time.monotonic()
             try:
                 cfg = self._config()
-                period = cfg.tick_ms / 1000.0
+                period = self._period(cfg)
+
+                # focus gate: stay idle while another app owns the screen
+                if cfg.require_package:
+                    if tick_start - focus_checked >= FOCUS_CHECK_S:
+                        focus_checked = tick_start
+                        focus_pkg = self._hub.foreground_package()
+                    if focus_pkg is not None and focus_pkg != cfg.require_package:
+                        if paused_for != focus_pkg:
+                            paused_for = focus_pkg
+                            log.warn(f"paused — foreground is {focus_pkg}, waiting for {cfg.require_package}")
+                        self.stats.paused = True
+                        self.stats.idle += 1
+                        self.stats.ticks += 1
+                        if cfg.max_runtime_s and self.stats.uptime >= cfg.max_runtime_s:
+                            self.stats.stop_reason = f"max runtime reached ({cfg.max_runtime_s}s)"
+                            log.info(f"stopping — {self.stats.stop_reason}")
+                            self._stop.set()
+                            break
+                        self._stop.wait(period)
+                        continue
+                    if paused_for is not None:
+                        paused_for = None
+                        log.info(f"focused on {cfg.require_package} — resuming")
+                    self.stats.paused = False
+                else:
+                    # gate switched off mid-run: clear a sticky pause so the pill does not lie
+                    paused_for = None
+                    self.stats.paused = False
+
                 frame = self._hub.frame(max_age=0.0)
-                height, width = frame.shape[:2]
+                width = frame.shape[1]
                 scale = width / cfg.template_width if cfg.template_width else 1.0
                 templates = self._store.scaled(scale)
 
@@ -145,22 +221,30 @@ class Engine:
                         log.warn(f"template missing: {name}.png")
 
                 fired = False
+                matched = False
                 now = time.monotonic()
                 for action in enabled:
                     template = templates.get(action.template)
                     if template is None:
                         continue
+                    match = best_match(frame, template, action.threshold, action.name,
+                                       scale_roi(action.roi, scale))
+                    if match is None:
+                        continue
+                    # matched but still cooling down: not idle, just not ready to fire yet
+                    matched = True
                     cooldown = action.cooldown_ms / 1000.0
                     if now - self._fired.get(action.name, 0.0) < cooldown:
-                        continue
-                    match = best_match(frame, template, action.threshold, action.name)
-                    if match is None:
                         continue
                     if action.tap:
                         x, y = action.tap[0], action.tap[1]
                     else:
                         x = match.cx + action.offset[0]
                         y = match.cy + action.offset[1]
+                    if cfg.tap_jitter_px:
+                        jitter = cfg.tap_jitter_px
+                        x += self._rng.randint(-jitter, jitter)
+                        y += self._rng.randint(-jitter, jitter)
                     if not dry:
                         self._hub.tap(x, y)
                         self.stats.taps += 1
@@ -173,18 +257,29 @@ class Engine:
                     fired = True
                     break
 
-                if not fired:
+                if fired:
+                    idle_streak = 0
+                elif not matched:
+                    idle_streak += 1
+                if not matched:
                     self.stats.idle += 1
                 self.stats.ticks += 1
                 dt = time.monotonic() - tick_start
                 if dt > 1e-6:
                     instant = 1.0 / dt
                     self.stats.fps = instant if self.stats.fps == 0 else 0.85 * self.stats.fps + 0.15 * instant
+
+                reason = self._stop_reason(cfg, idle_streak)
+                if reason:
+                    self.stats.stop_reason = reason
+                    log.info(f"stopping — {reason}")
+                    self._stop.set()
+                    break
             except AdbError as exc:
                 log.error(f"adb: {exc}")
                 self._stop.wait(1.0)
                 continue
-            except Exception as exc:  # noqa: BLE001 — the loop must survive a bad config edit
+            except Exception as exc:
                 log.error(f"engine: {type(exc).__name__}: {exc}")
                 self._stop.wait(1.0)
                 continue
@@ -193,4 +288,21 @@ class Engine:
             self._stop.wait(max(0.0, period - elapsed))
 
         self.stats.running = False
-        log.add("info", "engine stopped")
+        self.stats.paused = False
+        detail = f" — {self.stats.stop_reason}" if self.stats.stop_reason else ""
+        log.add("info", f"engine stopped{detail}")
+
+    # -- helpers -------------------------------------------------------
+    def _period(self, cfg: Config) -> float:
+        base = cfg.tick_ms / 1000.0
+        if cfg.tick_jitter_pct:
+            spread = cfg.tick_jitter_pct / 100.0
+            return base * (1.0 + self._rng.uniform(-spread, spread))
+        return base
+
+    def _stop_reason(self, cfg: Config, idle_streak: int) -> str:
+        if cfg.max_runtime_s and self.stats.uptime >= cfg.max_runtime_s:
+            return f"max runtime reached ({cfg.max_runtime_s}s)"
+        if cfg.idle_limit_ticks and idle_streak >= cfg.idle_limit_ticks:
+            return f"idle limit reached ({cfg.idle_limit_ticks} ticks with no match)"
+        return ""

@@ -1,0 +1,187 @@
+"""Probe: score every action against one frame, through probe_actions and POST /api/probe."""
+import base64
+
+import cv2
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from crkwraith.config import ActionSpec, Config
+from crkwraith.demo import BUTTONS
+from crkwraith.probe import probe_actions
+from crkwraith.server import create_app
+from crkwraith.state import AppState
+from crkwraith.templates import TemplateStore
+
+ENTRY_KEYS = {"name", "template", "threshold", "enabled", "missing", "score", "hit", "point"}
+
+
+# -- probe_actions on a synthetic frame -----------------------------------
+
+def synthetic(tmp_path):
+    """Screen with a noisy patch at x 500..620, y 400..448 (centre 560, 424)."""
+    screen = np.full((720, 1280, 3), 20, dtype=np.uint8)
+    rng = np.random.default_rng(11)
+    patch = rng.integers(0, 255, (48, 120, 3), dtype=np.uint8)
+    screen[400:448, 500:620] = patch
+    store = TemplateStore(tmp_path / "templates")
+    ok, buf = cv2.imencode(".png", patch)
+    assert ok
+    store.save_png("button", buf.tobytes())
+    return screen, store
+
+
+def test_probe_actions_reports_every_action_in_config_order(tmp_path):
+    screen, store = synthetic(tmp_path)
+    cfg = Config(actions=[
+        ActionSpec(name="ghost", template="ghost", threshold=0.8),
+        ActionSpec(name="visible", template="button", threshold=0.9),
+        ActionSpec(name="off", template="button", threshold=0.9, enabled=False),
+    ]).normalised()
+    results = probe_actions(screen, cfg, store)
+    assert [r["name"] for r in results] == ["ghost", "visible", "off"]
+    for entry in results:
+        assert set(entry) == ENTRY_KEYS
+
+    ghost, visible, off = results
+    assert ghost["missing"] is True
+    assert ghost["score"] == 0.0
+    assert ghost["hit"] is False
+    assert ghost["point"] is None
+    assert ghost["template"] == "ghost"
+    assert ghost["threshold"] == 0.8
+
+    assert visible["missing"] is False
+    assert visible["score"] > 0.99
+    assert visible["hit"] is True
+    assert visible["point"] == [560, 424]
+    assert visible["enabled"] is True
+
+    # disabled actions are still scored — the dashboard shows what an action would do
+    assert off["enabled"] is False
+    assert off["hit"] is True
+
+
+def test_probe_actions_honours_roi(tmp_path):
+    screen, store = synthetic(tmp_path)
+    cfg = Config(actions=[
+        ActionSpec(name="in-roi", template="button", threshold=0.9, roi=[480, 380, 200, 120]),
+        ActionSpec(name="out-roi", template="button", threshold=0.9, roi=[0, 0, 300, 300]),
+        ActionSpec(name="tiny-roi", template="button", threshold=0.9, roi=[480, 380, 40, 40]),
+    ]).normalised()
+    results = {r["name"]: r for r in probe_actions(screen, cfg, store)}
+    assert results["in-roi"]["hit"] is True
+    assert results["in-roi"]["score"] > 0.99
+    assert results["in-roi"]["point"] == [560, 424]
+    assert results["out-roi"]["hit"] is False
+    assert results["out-roi"]["score"] < 0.9
+    # ROI smaller than the template cannot match at all
+    assert results["tiny-roi"]["hit"] is False
+    assert results["tiny-roi"]["score"] == 0.0
+    assert results["tiny-roi"]["point"] is None
+    assert results["tiny-roi"]["missing"] is False
+
+
+def test_probe_actions_threshold_boundary(tmp_path):
+    screen, store = synthetic(tmp_path)
+    cfg = Config(actions=[
+        ActionSpec(name="easy", template="button", threshold=0.5),
+        ActionSpec(name="strict", template="button", threshold=0.999),
+    ]).normalised()
+    results = {r["name"]: r for r in probe_actions(screen, cfg, store)}
+    assert results["easy"]["hit"] is True
+    assert results["strict"]["score"] >= 0.999
+    assert results["strict"]["hit"] is True
+
+
+# -- POST /api/probe ------------------------------------------------------
+
+@pytest.fixture()
+def client(tmp_path):
+    state = AppState(tmp_path, demo=True)
+    app = create_app(state)
+    with TestClient(app) as test_client:
+        test_client.state = state
+        test_client.tmp_path = tmp_path
+        yield test_client
+
+
+def crop_png(frame: np.ndarray, name: str) -> str:
+    x, y, w, h = BUTTONS[name][:4]
+    crop = frame[y:y + h, x:x + w]
+    ok, buf = cv2.imencode(".png", crop)
+    assert ok
+    return "data:image/png;base64," + base64.b64encode(buf.tobytes()).decode()
+
+
+def demo_frame(client) -> np.ndarray:
+    res = client.get("/api/frame")
+    assert res.status_code == 200
+    return cv2.imdecode(np.frombuffer(res.content, np.uint8), cv2.IMREAD_COLOR)
+
+
+def test_api_probe_scores_actions_against_the_live_frame(client):
+    # crop from the raw demo frame, not the JPEG /api/frame — probe scores the raw capture
+    frame = client.state.device.capture()
+    res = client.post("/api/templates", json={"name": "play", "png": crop_png(frame, "play")})
+    assert res.status_code == 200
+
+    cfg = {
+        "confidence": 0.85,
+        "tick_ms": 150,
+        "template_width": 1280,
+        "actions": [
+            {"name": "play", "template": "play", "threshold": 0.85, "cooldown_ms": 150},
+            {"name": "ghost", "template": "ghost", "threshold": 0.8},
+            {"name": "roi-miss", "template": "play", "threshold": 0.85, "roi": [0, 0, 200, 200]},
+            {"name": "off-play", "template": "play", "threshold": 0.85, "enabled": False},
+        ],
+    }
+    assert client.put("/api/config", json=cfg).status_code == 200
+
+    res = client.post("/api/probe")
+    assert res.status_code == 200
+    body = res.json()
+    assert set(body) == {"results"}
+    results = body["results"]
+    assert [r["name"] for r in results] == ["play", "ghost", "roi-miss", "off-play"]
+    for entry in results:
+        assert set(entry) == ENTRY_KEYS
+
+    play, ghost, roi_miss, off_play = results
+
+    assert play["missing"] is False
+    assert play["hit"] is True
+    assert play["score"] > 0.99
+    bx, by, bw, bh = BUTTONS["play"][:4]
+    px, py = play["point"]
+    assert bx <= px <= bx + bw and by <= py <= by + bh
+    assert play["threshold"] == 0.85
+    assert play["enabled"] is True
+
+    assert ghost["missing"] is True
+    assert ghost["score"] == 0.0
+    assert ghost["hit"] is False
+    assert ghost["point"] is None
+
+    assert roi_miss["missing"] is False
+    assert roi_miss["hit"] is False
+    assert roi_miss["score"] < 0.85
+
+    assert off_play["enabled"] is False
+    assert off_play["hit"] is True
+
+    # probing must never tap
+    assert client.state.device.taps == []
+
+
+def test_api_probe_without_a_device_returns_400(tmp_path):
+    state = AppState(tmp_path, demo=False)
+    assert state.device is None
+    app = create_app(state)
+    with TestClient(app) as offline:
+        res = offline.post("/api/probe")
+        assert res.status_code == 400
+        assert "no device" in res.json()["detail"]
+        # the README path: /api/probe on an idle install must not 500
+        assert offline.get("/api/state").json()["engine"] is None

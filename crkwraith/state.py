@@ -6,9 +6,10 @@ from pathlib import Path
 
 from . import __version__
 from .adb import AdbError, Device, detect_adb
-from .config import Config, sanitize_name
+from .config import Config, default_config, sanitize_name
 from .engine import Engine, FrameHub
 from .events import EventLog
+from .probe import probe_actions
 from .templates import TemplateStore
 
 MAX_PIXEL_DIM = 8192
@@ -34,7 +35,7 @@ class AppState:
             from .demo import DemoDevice
 
             self.device = DemoDevice()  # type: ignore[assignment]
-            self.hub = FrameHub(self.device)
+            self.hub = self._make_hub(self.device)
             self.engine = Engine(self.hub, self.store, self.log, lambda: self.config)
             self.log.info("demo device ready — synthetic 1280x720 screen, no emulator needed")
         else:
@@ -45,12 +46,15 @@ class AppState:
                 self.log.warn("adb not found — set CRK_WRAITH_ADB or point the dashboard at it")
 
     # -- config --------------------------------------------------------
+    def _make_hub(self, device) -> FrameHub:
+        return FrameHub(device, fast=lambda: self.config.fast_capture)
+
     def _load_config(self) -> Config:
         try:
             return Config.load(self.config_path)
-        except (ValueError, OSError) as exc:
+        except (ValueError, OSError, TypeError) as exc:
             self.log.error(f"config unreadable ({exc}) — starting from defaults")
-            return Config.load(self.config_path.parent / "__missing__")
+            return default_config()
 
     def config_json(self) -> dict:
         with self._lock:
@@ -80,11 +84,14 @@ class AppState:
             width, height = device.connect()
         except AdbError as exc:
             raise StateError(str(exc)) from exc
+        # stop the old engine outside the state lock so /api/state polls never block on join()
         with self._lock:
-            if self.engine is not None:
-                self.engine.stop()
+            previous = self.engine
+        if previous is not None:
+            previous.stop()
+        with self._lock:
             self.device = device
-            self.hub = FrameHub(device)
+            self.hub = self._make_hub(device)
             self.engine = Engine(self.hub, self.store, self.log, lambda: self.config)
         self.log.info(f"connected to {device.serial} — {width}x{height}")
         return self.snapshot()["device"]
@@ -97,6 +104,29 @@ class AppState:
 
     def frame(self):
         return self.require_hub().frame()
+
+    def stream_frame(self):
+        """Preview frame at the engine's tick cadence, so an idle dashboard does not spin adb."""
+        hub = self.require_hub()
+        with self._lock:
+            tick = self.config.tick_ms / 1000.0
+        return hub.frame(max_age=max(0.12, min(tick, 2.0)))
+
+    # -- probe ---------------------------------------------------------
+    def probe(self) -> list[dict]:
+        """Score every action against the current frame without tapping."""
+        hub = self.require_hub()
+        frame = hub.frame(max_age=0.0)
+        with self._lock:
+            cfg = self.config
+        return probe_actions(frame, cfg, self.store)
+
+    def shutdown(self) -> None:
+        """Stop the engine before the server process exits."""
+        with self._lock:
+            engine = self.engine
+        if engine is not None and engine.running:
+            engine.stop()
 
     # -- engine --------------------------------------------------------
     def engine_start(self, dry: bool = False) -> dict:

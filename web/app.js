@@ -24,6 +24,8 @@
     cropSource: null,
     drag: null,
     actionsKey: '',
+    probe: null,
+    probeBusy: false,
   };
 
   const stream = $('#stream');
@@ -90,7 +92,7 @@
 
     // sidebar + device card
     const dot = $('#deviceStatus .dot');
-    dot.className = `dot ${eng && eng.running ? 'run' : dev.connected ? 'ok' : 'off'}`;
+    dot.className = `dot ${eng && eng.paused ? 'warn' : eng && eng.running ? 'run' : dev.connected ? 'ok' : 'off'}`;
     $('#deviceStatusText').textContent = dev.connected
       ? `${dev.demo ? 'demo screen' : dev.serial} · ${dev.width}×${dev.height}`
       : 'no device';
@@ -116,9 +118,18 @@
       $('#stLast').textContent = '—';
       $('#stTarget').textContent = '—';
       $('#stMissing').textContent = '—';
+      setStopReason('');
     } else {
-      pill.textContent = eng.running ? (eng.dry ? 'dry run' : 'running') : 'idle';
-      pill.className = `pill ${eng.running ? 'run' : ''}`;
+      if (eng.paused) {
+        pill.textContent = 'paused';
+        pill.className = 'pill warn';
+      } else if (eng.running) {
+        pill.textContent = eng.dry ? 'dry run' : 'running';
+        pill.className = 'pill run';
+      } else {
+        pill.textContent = 'idle';
+        pill.className = 'pill';
+      }
       $('#stTicks').textContent = eng.ticks;
       $('#stTaps').textContent = eng.taps;
       $('#stIdle').textContent = eng.idle;
@@ -128,10 +139,12 @@
         : '—';
       $('#stTarget').textContent = eng.last_target ? `${eng.last_target[0]}, ${eng.last_target[1]}` : '—';
       $('#stMissing').textContent = eng.missing.length ? eng.missing.join(', ') : 'none';
+      setStopReason(eng.stop_reason);
     }
     $('#btnStart').disabled = !!(eng && eng.running) || !dev.connected;
     $('#btnStop').disabled = !(eng && eng.running);
-    $('#dryToggle').checked = !!(eng && eng.dry);
+    // Keep the user's dry toggle when the engine is idle; only mirror it while running.
+    if (eng && eng.running) $('#dryToggle').checked = !!eng.dry;
 
     // preview
     if (dev.connected) {
@@ -151,11 +164,16 @@
     }
     $('#btnCapture').disabled = !dev.connected;
 
+    // probe (manual only — never polled)
+    $('#btnProbe').disabled = !dev.connected || state.probeBusy;
+    if (!dev.connected && state.probe) resetProbe();
+
     // config draft (first load or after an external change when clean)
     const key = JSON.stringify(snap.config);
     if (!state.draft || (!state.dirty && state.actionsKey !== key)) {
       state.draft = structuredClone(snap.config);
       state.actionsKey = key;
+      resetProbe();               // scores belong to the old config
       renderDraft();
     }
 
@@ -170,10 +188,80 @@
   async function pollState() {
     try {
       state.snapshot = await api('/api/state');
+      pollFails = 0;
+      setServerDown(false);
       renderSnapshot();
     } catch (err) {
-      /* dashboard stays up; next tick retries */
+      // dashboard stays up; after two misses say so instead of freezing silently
+      pollFails += 1;
+      if (pollFails >= 2) setServerDown(true);
     }
+  }
+
+  let pollFails = 0;
+
+  function setServerDown(down) {
+    document.body.classList.toggle('server-down', down);
+    if (down) $('#verLine').textContent = 'server unreachable — retrying…';
+  }
+
+  function setStopReason(reason) {
+    const el = $('#stReason');
+    const text = String(reason || '').trim();
+    el.hidden = !text;
+    el.textContent = text ? `stopped — ${text}` : '';
+  }
+
+  /* ── probe panel ─────────────────────────────────────────────── */
+  function resetProbe() {
+    state.probe = null;
+    renderProbe();
+  }
+
+  function clampPct(value) {
+    return Math.max(0, Math.min(100, value)).toFixed(1);
+  }
+
+  function probeRowHtml(r) {
+    const score = Number(r.score) || 0;
+    const threshold = Number(r.threshold) || 0;
+    const fillPct = clampPct(score * 100);
+    const thrPct = clampPct(threshold * 100);
+    const badge = r.missing ? 'missing' : r.hit ? 'hit' : 'miss';
+    const badgeClass = r.missing ? 'warn' : r.hit ? 'ok' : 'err';
+    const fillClass = r.missing ? 'empty' : r.hit ? 'hit' : 'miss';
+    const scoreText = r.missing ? 'no template' : `${score.toFixed(2)} / ${threshold.toFixed(2)}`;
+    const point = r.hit && r.point ? `tap (${r.point[0]}, ${r.point[1]})` : '';
+    return `<div class="probe-row${r.enabled ? '' : ' off'}">
+      <div class="probe-top">
+        <span class="probe-name" title="${esc(r.name)} → ${esc(r.template)}">${esc(r.name)}</span>
+        <span class="pill ${badgeClass}">${badge}</span>
+      </div>
+      <div class="probe-bar" title="score ${score.toFixed(2)} · threshold ${threshold.toFixed(2)}">
+        <i class="probe-fill ${fillClass}" style="width:${fillPct}%"></i>
+        <i class="probe-thresh" style="left:${thrPct}%"></i>
+      </div>
+      <div class="probe-meta">
+        <span class="probe-score">${esc(scoreText)}</span>
+        <span class="probe-point">${esc(point)}</span>
+      </div>
+    </div>`;
+  }
+
+  function renderProbe() {
+    const box = $('#probeRows');
+    const empty = $('#probeEmpty');
+    const results = state.probe;
+    if (!results || !results.length) {
+      box.innerHTML = '';
+      empty.textContent = results
+        ? 'No actions configured to probe.'
+        : 'No probe yet. Hit Probe now to score the current frame.';
+      empty.hidden = false;
+      return;
+    }
+    empty.hidden = true;
+    box.innerHTML = results.map(probeRowHtml).join('');
   }
 
   /* ── log ─────────────────────────────────────────────────────── */
@@ -255,6 +343,45 @@
       await pollState();
     } catch (err) {
       toast(err.message, 'err');
+    }
+  });
+
+  async function toggleEngine() {
+    const snap = state.snapshot;
+    if (!snap) return;
+    const running = !!(snap.engine && snap.engine.running);
+    try {
+      if (running) {
+        await api('/api/engine/stop', { method: 'POST' });
+      } else {
+        if (!snap.device.connected) {
+          toast('no device connected', 'err');
+          return;
+        }
+        await api('/api/engine/start', { method: 'POST', body: { dry: $('#dryToggle').checked } });
+      }
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }
+
+  $('#btnProbe').addEventListener('click', async () => {
+    const btn = $('#btnProbe');
+    const label = btn.textContent;
+    state.probeBusy = true;
+    btn.disabled = true;
+    btn.textContent = 'Probing…';
+    try {
+      const data = await api('/api/probe', { method: 'POST' });
+      state.probe = data.results || [];
+      renderProbe();
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      state.probeBusy = false;
+      btn.textContent = label;
+      btn.disabled = !(state.snapshot && state.snapshot.device.connected);
     }
   });
 
@@ -360,6 +487,13 @@
     await saveCrop();
   });
 
+  cropCanvas.addEventListener('pointercancel', () => {
+    // pointer stolen mid-drag: drop the selection instead of leaving a stuck half-box
+    state.drag = null;
+    state.crop = null;
+    redrawCrop();
+  });
+
   async function saveCrop() {
     const c = state.crop;
     if (!c) return;
@@ -380,6 +514,7 @@
       toast(`saved ${info.name}.png · ${info.width}×${info.height}`, 'ok');
       $('#tplName').value = '';
       exitCrop();
+      resetProbe();
       await pollState();
       await pollEvents();
     } catch (err) {
@@ -387,8 +522,31 @@
     }
   }
 
+  function isTyping() {
+    const el = document.activeElement;
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || el.isContentEditable;
+  }
+
   document.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && state.cropMode) exitCrop();
+    if (ev.key === 'Escape') {
+      if (state.cropMode) exitCrop();
+      return;
+    }
+    if (isTyping()) return;
+    if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
+      ev.preventDefault();
+      toggleEngine();
+      return;
+    }
+    if (!ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      const idx = ['1', '2', '3', '4'].indexOf(ev.key);
+      if (idx >= 0) {
+        ev.preventDefault();
+        setView(['control', 'actions', 'templates', 'speed'][idx]);
+      }
+    }
   });
 
   /* ── actions editor ──────────────────────────────────────────── */
@@ -432,6 +590,7 @@
       </td>
       <td class="c-cd"><input class="input sm a-cd" type="number" min="0" max="600000" step="50" value="${Number(action.cooldown_ms)}"></td>
       <td class="c-tap"><input class="input sm cell-tap a-tap" placeholder="auto" value="${action.tap ? `${action.tap[0]},${action.tap[1]}` : ''}" spellcheck="false"></td>
+      <td class="c-roi"><input class="input sm cell-roi a-roi" placeholder="full screen" value="${action.roi ? action.roi.join(',') : ''}" spellcheck="false"></td>
       <td class="c-order">
         <div class="order-btns">
           <button class="btn sm icon ghost a-up" title="Move up" ${index === 0 ? 'disabled' : ''}>↑</button>
@@ -461,6 +620,13 @@
       action.tap = match ? [Number(match[1]), Number(match[2])] : action.tap;
       markDirty();
     });
+    tr.querySelector('.a-roi').addEventListener('input', (ev) => {
+      const text = ev.target.value.trim();
+      if (!text) { action.roi = null; markDirty(); return; }
+      const match = text.match(/^\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*$/);
+      action.roi = match ? [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4])] : action.roi;
+      markDirty();
+    });
     tr.querySelector('.a-up').addEventListener('click', () => {
       if (index > 0) {
         const list = state.draft.actions;
@@ -488,6 +654,12 @@
     $('#cfgTick').value = cfg.tick_ms;
     $('#cfgConfidence').value = cfg.confidence;
     $('#cfgTplWidth').value = cfg.template_width;
+    $('#cfgTapJitter').value = cfg.tap_jitter_px ?? 0;
+    $('#cfgTickJitter').value = cfg.tick_jitter_pct ?? 0;
+    $('#cfgPackage').value = cfg.require_package ?? '';
+    $('#cfgMaxRuntime').value = cfg.max_runtime_s ?? 0;
+    $('#cfgIdleLimit').value = cfg.idle_limit_ticks ?? 0;
+    $('#cfgFastCapture').checked = cfg.fast_capture ?? true;
 
     const body = $('#actionsBody');
     body.innerHTML = '';
@@ -497,9 +669,15 @@
     updateHint();
   }
 
-  $('#cfgTick').addEventListener('input', (ev) => { state.draft.tick_ms = Number(ev.target.value || 700); markDirty(); });
-  $('#cfgConfidence').addEventListener('input', (ev) => { state.draft.confidence = Number(ev.target.value || 0.82); markDirty(); });
-  $('#cfgTplWidth').addEventListener('input', (ev) => { state.draft.template_width = Number(ev.target.value || 0); markDirty(); });
+  $('#cfgTick').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.tick_ms = Number(ev.target.value || 700); markDirty(); });
+  $('#cfgConfidence').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.confidence = Number(ev.target.value || 0.82); markDirty(); });
+  $('#cfgTplWidth').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.template_width = Number(ev.target.value || 0); markDirty(); });
+  $('#cfgTapJitter').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.tap_jitter_px = Number(ev.target.value || 0); markDirty(); });
+  $('#cfgTickJitter').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.tick_jitter_pct = Number(ev.target.value || 0); markDirty(); });
+  $('#cfgPackage').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.require_package = ev.target.value; markDirty(); });
+  $('#cfgMaxRuntime').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.max_runtime_s = Number(ev.target.value || 0); markDirty(); });
+  $('#cfgIdleLimit').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.idle_limit_ticks = Number(ev.target.value || 0); markDirty(); });
+  $('#cfgFastCapture').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.fast_capture = ev.target.checked; markDirty(); });
 
   $('#btnAddAction').addEventListener('click', () => {
     if (!state.draft) return;
@@ -515,6 +693,7 @@
       cooldown_ms: 900,
       tap: null,
       offset: [0, 0],
+      roi: null,
       enabled: true,
     });
     markDirty();
@@ -539,6 +718,7 @@
       state.dirty = false;
       state.actionsKey = JSON.stringify(saved);
       renderDraft();
+      resetProbe();
       toast('config saved', 'ok');
       await pollState();
     } catch (err) {
@@ -574,6 +754,7 @@
           await api(`/api/templates/${encodeURIComponent(tpl.name)}`, { method: 'DELETE' });
           toast(`removed ${tpl.name}.png`, 'ok');
           templatesKey = '';
+          resetProbe();
           await pollState();
           await pollEvents();
         } catch (err) {
@@ -586,6 +767,11 @@
 
   const dropZone = $('#dropZone');
   dropZone.addEventListener('click', () => toast('Use the Control tab to capture, or drop PNG files here'));
+
+  // dropping a file outside the zone would make the browser open it and leave the dashboard
+  ['dragover', 'drop'].forEach((name) => {
+    window.addEventListener(name, (ev) => ev.preventDefault());
+  });
 
   ['dragenter', 'dragover'].forEach((name) => {
     dropZone.addEventListener(name, (ev) => { ev.preventDefault(); dropZone.classList.add('over'); });
@@ -616,6 +802,7 @@
       }
     }
     templatesKey = '';
+    resetProbe();
     await pollState();
     await pollEvents();
   });

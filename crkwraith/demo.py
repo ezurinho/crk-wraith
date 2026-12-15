@@ -63,12 +63,14 @@ def draw_button(img: np.ndarray, x: int, y: int, w: int, h: int, label: str, hot
 class DemoDevice:
     """Drop-in replacement for crkwraith.adb.Device: same surface, no subprocesses."""
 
-    def __init__(self, width: int = W, height: int = H) -> None:
+    def __init__(self, width: int = W, height: int = H, package: str = "com.devsisters.ck") -> None:
         self.size = (width, height)
         self.connected = True
         self.adb_path = "demo"
         self.port = 0
         self.serial = "demo"
+        self.package = package
+        self.focused = True
         self.scene = "home"
         self.taps: list[tuple[int, int]] = []
         self._lock = threading.Lock()
@@ -81,7 +83,10 @@ class DemoDevice:
     def screen_size(self) -> tuple[int, int]:
         return self.size
 
-    def capture(self) -> np.ndarray:
+    def foreground_package(self) -> str | None:
+        return self.package if self.focused else "com.android.launcher3"
+
+    def capture(self, fast: bool = False) -> np.ndarray:
         with self._lock:
             scene = self.scene
         return self._render(scene)

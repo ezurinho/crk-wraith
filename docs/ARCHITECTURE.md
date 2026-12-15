@@ -1,0 +1,151 @@
+# Architecture
+
+CRK Wraith is a single-process Python app: one FastAPI server, one engine
+thread that only exists while autoplay runs, and a static dashboard with no
+build step. Everything travels through `adb` — no root, no device-side agent.
+
+## Modules
+
+| Module | Responsibility | State it owns |
+|---|---|---|
+| `crkwraith/adb.py` | Find adb, attach to a MuMu instance (`127.0.0.1:16384 + 32·n`), read `wm size`, capture (`screencap` raw or `-p` PNG), read the focused package from `dumpsys window`, `input tap`. `decode_raw_screencap` parses the raw RGBA buffer. | `Device.size`, `Device.connected`. Raises `AdbError` on any adb or emulator failure. |
+| `crkwraith/matcher.py` | Pure OpenCV matching. `_correlate` (CCOEFF_NORMED, SQDIFF_NORMED fallback for flat templates), `best_score` (score + centre, optional ROI), `best_match` (threshold + geometry), `resize_template`. | Nothing. |
+| `crkwraith/config.py` | `ActionSpec` and `Config` dataclasses, validation and clamping in `normalised()`, JSON round-trip, atomic save (tmp + `replace`), `sanitize_name`, `default_config` / `default_home`. | The config file on disk. |
+| `crkwraith/templates.py` | `TemplateStore`: owns `templates/*.png`, decodes and caches images in memory, re-scans mtimes for hot reload, caches resized copies per scale, atomic PNG writes, 4 MB data-URL guard. | In-memory images + scale cache, protected by an `RLock`. |
+| `crkwraith/engine.py` | `FrameHub`: single-flight frame cache with a lock, fast-capture toggle callback, tap passthrough, foreground package passthrough. `Engine`: the autoplay thread, stats, stop conditions, focus gate, jitter, cooldown bookkeeping. | `EngineStats`, `_fired` timestamps, `_stop` event. |
+| `crkwraith/probe.py` | `probe_actions`: score every configured action against one frame, compute the predicted tap point. Pure function over frame/config/store. | Nothing. |
+| `crkwraith/state.py` | `AppState`: the composition root. Holds device, hub, engine, config, template store, event log; exposes the operations the HTTP layer calls (`connect`, `set_config`, `frame`, `probe`, `engine_start/stop`, `save_template`, `delete_template`, `snapshot`, `shutdown`). Raises `StateError` for anything the dashboard can fix. | Runtime wiring behind an `RLock`. |
+| `crkwraith/server.py` | FastAPI app: static dashboard, JSON API, JPEG frame, MJPEG stream, OpenAPI docs, lifespan hook that stops the engine on shutdown. | Nothing beyond the app object. |
+| `crkwraith/events.py` | `EventLog`: thread-safe ring buffer (`deque(maxlen=400)`), monotonic `seq`, incremental `since(cursor)`. | The ring buffer behind a `Lock`. |
+| `crkwraith/demo.py` | `DemoDevice`: drop-in replacement for `Device` — 1280×720 synthetic screen, three scenes (home → result → reward), answers taps by changing scene, reports package `com.devsisters.ck` while `focused` is true. | Scene, tap list. |
+| `crkwraith/cli.py` | argparse (`--host`, `--port`, `--home`, `--demo`, `--autoconnect`, `--no-browser`, `--version`), builds `AppState`, optional autoconnect, opens the browser, runs uvicorn. | Nothing. |
+| `web/index.html`, `web/style.css`, `web/app.js` | Dashboard: four views (Control, Actions, Templates, Speed), polled state every 600 ms, events every 800 ms, MJPEG `<img>` stream, canvas crop overlay, Probe panel, settings grid, actions table, template grid. | Browser-side draft config and UI state only. |
+
+## Data flow
+
+```
+                 ┌────────────────────── FastAPI (threadpool workers) ──────────────────────┐
+POST /api/probe ─┤ AppState.probe → hub.frame(max_age=0) → probe_actions → {"results":[…]}
+GET /api/stream ─┤ generator loop → state.frame() → encode_jpeg → multipart frames
+GET /api/state  ─┤ AppState.snapshot() (lock) → device / engine stats / templates / config
+PUT /api/config ─┤ AppState.set_config → Config.from_json().normalised() → atomic save
+                 └───────────────────────────────────────────────────────────────────────────┘
+                                          │ frame()
+                                          ▼
+                            FrameHub: Lock → cached frame if age ≤ max_age
+                                     else Device.capture(fast=cfg.fast_capture)
+                                     raw screencap → decode_raw_screencap → fallback PNG
+                                          │
+        Engine thread (crk-engine) ───────┘  every tick:
+          cfg = self._config()                  (live read, no restart needed)
+          focus gate (require_package)          dumpsys at most 1/s → paused when other app
+          hub.frame(max_age=0)                  always a fresh frame each engine tick
+          scale = width / template_width        store.scaled(scale) — cached per scale
+          for action in enabled, in order:
+              best_match(frame, template, action.threshold, action.name, scale_roi(action.roi, scale))
+              └─ TM_CCOEFF_NORMED (or TM_SQDIFF_NORMED for flat crops) on the ROI crop
+              cooldown elapsed? → target = tap override | match centre + offset
+              target += tap_jitter_px (uniform ±n) if set
+              hub.tap(x, y) unless dry → log tap event → stats → break
+          idle / tick counters → stop conditions → tick_jitter sleep
+```
+
+The dashboard never taps on its own; it reads snapshots and posts commands.
+
+## Threading model
+
+| Owner | Concurrency | Notes |
+|---|---|---|
+| Engine thread (`crk-engine`, daemon) | One per `Engine.start()`. Loops until `_stop` is set. | Reads config through the callable every tick, so dashboard edits apply next tick with no restart. `AdbError` and any other exception are logged; the loop waits 1 s and continues. Only the requested exception classes are broad-caught on purpose: the thread must survive a bad config edit. |
+| `FrameHub._lock` | Held during `device.capture` | One capture at a time across engine, `/api/frame`, `/api/probe` and the MJPEG generator. The engine asks for `max_age=0.0` (fresh); the preview reuses the frame up to 120 ms (`max_age`). A slow adb call serialises preview and engine — by design, because concurrent `screencap` on one emulator is slower and flakier. |
+| `TemplateStore._lock` (`RLock`) | Guards image cache, mtime map and scale cache | `scaled()` keeps only the most recent scale key: the engine runs one resolution at a time. A scale change rebuilds the cache. |
+| `EventLog._lock` (`Lock`) | Guards sequence counter and deque | `since(cursor)` returns `(latest_seq, events_after_cursor)`. The dashboard keeps `cursor` and never re-renders lines it already has. |
+| `AppState._lock` (`RLock`) | Guards config, device, hub, engine references and snapshot | `connect()` stops the running engine (joining it) before swapping device/hub/engine, so the old engine never taps a new device. `set_config` validates before taking the lock. |
+| `Engine._lock` (`Lock`) | Guards `start`/`stop` and the thread handle | `start()` refuses while a healthy thread runs; if the previous run is still unwinding (`_stop` set but thread alive) it joins up to 2 s before starting a fresh run. `stop()` sets the stop event, joins up to 4 s and warns if the thread is mid-capture. The stop event is also the tick sleep primitive, so a stop lands within one tick. |
+| FastAPI sync endpoints (`def`, not `async def`) | Run in the AnyIO threadpool | All `state.*` calls are synchronous; this keeps the event loop free. `snapshot()` takes the state lock only to copy references and serialise the stats, not to capture. |
+| MJPEG generator (`/api/stream`) | Sync generator, one per connected client | Loops `encode_jpeg(state.frame(), quality=70)`, yields a multipart frame, sleeps 80 ms. `StateError`/`AdbError` sleep 400 ms and retry. Exits on `GeneratorExit` when the client disconnects. |
+| Lifespan | Runs on server startup/shutdown | `yield` then `state.shutdown()` → stops and joins the engine before the process exits. |
+
+Lock ordering rule: an `AppState` method may take the state lock, then call
+into `Engine` or `FrameHub`; `FrameHub` never calls back into `AppState`. The
+engine thread never holds a lock while sleeping — `self._stop.wait(period)` is
+the only wait, and it is on the engine thread itself.
+
+## Engine tick in detail
+
+1. `cfg = self._config()` and `period = self._period(cfg)` (applies `tick_jitter_pct`).
+2. **Focus gate**, only when `require_package` is non-empty:
+   - re-read `hub.foreground_package()` if at least `FOCUS_CHECK_S` (1.0 s) since last read;
+   - if the package is known and differs: set `paused`, log once per change, count the tick and an idle tick, check `max_runtime_s`, wait `period`, `continue`;
+   - if the package is unknown (`None`): don't pause;
+   - when it matches again: clear `paused`, log `resuming`.
+3. `frame = hub.frame(max_age=0.0)`, compute `scale = width / template_width` when `template_width` is set.
+4. `templates = store.scaled(scale)`; compute `missing` for enabled actions and log each once per run.
+5. Iterate enabled actions in config order:
+   - `best_match(frame, template, action.threshold, action.name, scale_roi(action.roi, scale))`; skip on `None`;
+   - `matched = True` as soon as any action scores above threshold (even if cooling down);
+   - if `now - _fired[name] < cooldown_ms / 1000`: skip to the next action;
+   - target = `action.tap` when set, else `match.cx + offset[0], match.cy + offset[1]`;
+   - add uniform `±tap_jitter_px` to x and y when set;
+   - tap unless dry, count the tap, record `_fired[name]`, `last_action`, `last_score`, `last_target`, log the tap line, `break`.
+6. Counters: `fired` resets `idle_streak`; `not matched` increments it; `not matched` also increments `stats.idle`. `stats.ticks` always increments. FPS is an exponential moving average over tick duration.
+7. Stop conditions: `max_runtime_s` (uptime ≥ setting) and `idle_limit_ticks` (idle streak ≥ setting) set `stats.stop_reason`, log, and stop the loop.
+8. Sleep `max(0, period - elapsed)` on the stop event so a stop request interrupts the wait immediately.
+
+Cooldown bookkeeping lives in `_fired`, a dict keyed by action name, cleared on
+every `start()`. A matched-but-cooling-down action is not idle: the idle streak
+only advances when nothing matched at all.
+
+## Probe
+
+`probe_actions(frame, cfg, store)` iterates **all** actions (including
+disabled ones, flagged `enabled: false`), in config order. For each: `missing`
+if the template is absent, else `best_score(frame, template, scale_roi(action.roi, scale))` →
+`score`, `hit` (score ≥ action threshold), and `point` = predicted tap target
+(`tap` override if set, else centre + offset). It never taps and never touches
+`_fired`. `POST /api/probe` calls `AppState.probe()`, which pulls a fresh
+frame and raises `StateError` → 400 when no device is connected.
+
+## Extending
+
+**A new config field.** Add the field with a default to the dataclass in
+`config.py`, clamp/validate it in `normalised()`, add it to `to_json()` and
+`from_json()` (with the same default so old config files keep loading), then
+add an input to the settings grid in `web/index.html` plus the listeners and
+`renderDraft` lines in `web/app.js`, and a test in `tests/test_config.py`.
+
+**A new action behaviour** (say, a per-action delay before tap): add the field
+to `ActionSpec`, wire it in the engine loop where the target is computed, and
+cover it in `tests/test_engine.py` with a deterministic `random.Random(seed)`
+if it randomises.
+
+**A new probe datum:** compute it in `probe_actions` (keep it order-stable and
+present for every action), render it in `probeRowHtml` in `app.js`, document
+it in the README Probe section and `tests/test_probe.py`.
+
+**A new matching strategy.** Add it to `matcher.py` beside `_correlate` and
+route through `best_score` so the engine and the probe both get it; the probe
+must show the same score the engine acts on.
+
+**A new API route.** Add it to `server.py`, route everything stateful through
+`AppState`, raise `StateError` (400) for user-fixable problems and `AdbError`
+(502) for device failures, and test it with the `TestClient` demo fixture in
+`tests/test_server.py`.
+
+**A new template source** (e.g. import from URL): extend `TemplateStore` with
+an atomic write through a temp file and `reload()`, keep the 4 MB guard, and
+go through `AppState.save_template` when the capture should pin
+`template_width`.
+
+## Invariants worth not breaking
+
+- The engine never blocks forever on a lock held by a slow capture: it waits
+  on the stop event between ticks, and `stop()` gives up after 4 s with a log
+  line instead of hanging the server shutdown.
+- `FrameHub` asks for at most one capture at a time across all callers.
+- `Engine.start()` returns `False` when a healthy engine is already running;
+  `AppState.engine_start` logs a warning rather than raising.
+- Config validation happens on every write (`Config.from_json(...).normalised()`),
+  and a config that fails to load falls back to defaults with an error log line.
+- The stop reason is data, not a log-only detail: it lives in
+  `stats.stop_reason` and surfaces in `/api/state`.
