@@ -1,0 +1,168 @@
+"""FastAPI app: JSON API, MJPEG screen stream and the static dashboard."""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+import cv2
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from pydantic import BaseModel
+
+from . import __version__
+from .adb import AdbError, detect_adb
+from .state import AppState, StateError
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+BOUNDARY = "crkframe"
+
+
+class ConnectBody(BaseModel):
+    adb_path: str | None = None
+    port: int | None = None
+
+
+class StartBody(BaseModel):
+    dry: bool = False
+
+
+class TemplateBody(BaseModel):
+    name: str
+    png: str
+
+
+def encode_jpeg(frame, quality: int = 72) -> bytes:
+    ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+    if not ok:
+        raise HTTPException(status_code=500, detail="JPEG encode failed")
+    return buf.tobytes()
+
+
+def create_app(state: AppState) -> FastAPI:
+    app = FastAPI(title="CRK Wraith", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
+
+    # -- dashboard -----------------------------------------------------
+    @app.get("/")
+    def index() -> FileResponse:
+        return FileResponse(WEB_DIR / "index.html", media_type="text/html; charset=utf-8")
+
+    @app.get("/assets/{asset}")
+    def asset(asset: str) -> FileResponse:
+        path = (WEB_DIR / asset).resolve()
+        if path.parent != WEB_DIR.resolve() or not path.is_file():
+            raise HTTPException(status_code=404, detail="no such asset")
+        return FileResponse(path)
+
+    # -- state ---------------------------------------------------------
+    @app.get("/api/state")
+    def api_state() -> dict:
+        return state.snapshot()
+
+    @app.get("/api/adb")
+    def api_adb() -> dict:
+        found = detect_adb()
+        return {"adb_path": found, "found": bool(found)}
+
+    # -- device --------------------------------------------------------
+    @app.post("/api/device/connect")
+    def api_connect(body: ConnectBody) -> dict:
+        try:
+            return state.connect(body.adb_path, body.port)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/frame")
+    def api_frame() -> Response:
+        try:
+            frame = state.frame()
+        except StateError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except AdbError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return Response(content=encode_jpeg(frame), media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/stream")
+    def api_stream() -> StreamingResponse:
+        def frames():
+            try:
+                while True:
+                    try:
+                        blob = encode_jpeg(state.frame(), quality=70)
+                    except (StateError, AdbError):
+                        time.sleep(0.4)
+                        continue
+                    yield (f"--{BOUNDARY}\r\nContent-Type: image/jpeg\r\n"
+                           f"Content-Length: {len(blob)}\r\n\r\n").encode() + blob + b"\r\n"
+                    time.sleep(0.08)
+            except GeneratorExit:
+                return
+
+        return StreamingResponse(
+            frames(),
+            media_type=f"multipart/x-mixed-replace; boundary={BOUNDARY}",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    # -- engine --------------------------------------------------------
+    @app.post("/api/engine/start")
+    def api_start(body: StartBody) -> dict:
+        try:
+            return state.engine_start(body.dry)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/engine/stop")
+    def api_stop() -> dict:
+        return state.engine_stop()
+
+    # -- config --------------------------------------------------------
+    @app.get("/api/config")
+    def api_config() -> dict:
+        return state.config_json()
+
+    @app.put("/api/config")
+    def api_config_put(body: dict) -> dict:
+        try:
+            return state.set_config(body)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # -- templates -----------------------------------------------------
+    @app.get("/api/templates")
+    def api_templates() -> list[dict]:
+        return state.snapshot()["templates"]
+
+    @app.get("/api/templates/{name}")
+    def api_template_png(name: str, t: float = Query(default=0.0)) -> Response:
+        try:
+            path = state.store.png_path(name)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="no such template")
+        return Response(content=path.read_bytes(), media_type="image/png",
+                        headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/templates")
+    def api_template_save(body: TemplateBody) -> dict:
+        try:
+            return state.save_template(body.name, body.png)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.delete("/api/templates/{name}")
+    def api_template_delete(name: str) -> dict:
+        try:
+            state.delete_template(name)
+        except StateError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"deleted": name}
+
+    # -- log -----------------------------------------------------------
+    @app.get("/api/events")
+    def api_events(since: int = Query(default=0, ge=0)) -> dict:
+        cursor, events = state.log.since(since)
+        return {"cursor": cursor, "events": events}
+
+    return app

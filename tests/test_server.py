@@ -1,0 +1,135 @@
+import base64
+import time
+
+import cv2
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from crkwraith.demo import BUTTONS
+from crkwraith.server import create_app
+from crkwraith.state import AppState
+
+
+@pytest.fixture()
+def client(tmp_path):
+    state = AppState(tmp_path, demo=True)
+    app = create_app(state)
+    with TestClient(app) as test_client:
+        test_client.state = state
+        yield test_client
+
+
+def crop_png(frame: np.ndarray, name: str) -> str:
+    x, y, w, h = BUTTONS[name][:4]
+    crop = frame[y:y + h, x:x + w]
+    ok, buf = cv2.imencode(".png", crop)
+    assert ok
+    return "data:image/png;base64," + base64.b64encode(buf.tobytes()).decode()
+
+
+def demo_frame(client) -> np.ndarray:
+    res = client.get("/api/frame")
+    assert res.status_code == 200
+    assert res.headers["content-type"] == "image/jpeg"
+    return cv2.imdecode(np.frombuffer(res.content, np.uint8), cv2.IMREAD_COLOR)
+
+
+def test_state_reports_demo_device(client):
+    snap = client.get("/api/state").json()
+    assert snap["device"]["connected"] is True
+    assert snap["device"]["demo"] is True
+    assert (snap["device"]["width"], snap["device"]["height"]) == (1280, 720)
+    assert snap["engine"]["running"] is False
+    assert snap["version"].startswith("1.")
+
+
+def test_index_and_assets_served(client):
+    assert client.get("/").status_code == 200
+    assert client.get("/assets/app.js").status_code == 200
+    assert client.get("/assets/style.css").status_code == 200
+    assert client.get("/assets/../crkwraith/config.py").status_code == 404
+
+
+def test_frame_is_live_1280x720(client):
+    frame = demo_frame(client)
+    assert frame is not None
+    assert frame.shape[:2] == (720, 1280)
+
+
+def test_template_upload_list_fetch_delete(client):
+    frame = demo_frame(client)
+    res = client.post("/api/templates", json={"name": "play", "png": crop_png(frame, "play")})
+    assert res.status_code == 200
+    info = res.json()
+    assert info["name"] == "play"
+    assert (info["width"], info["height"]) == (200, 76)
+
+    names = [t["name"] for t in client.get("/api/templates").json()]
+    assert names == ["play"]
+    png = client.get("/api/templates/play")
+    assert png.status_code == 200 and png.headers["content-type"] == "image/png"
+
+    # first capture pins the reference width to the device resolution
+    assert client.get("/api/config").json()["template_width"] == 1280
+
+    assert client.delete("/api/templates/play").status_code == 200
+    assert client.get("/api/templates").json() == []
+    assert client.delete("/api/templates/play").status_code == 404
+
+
+def test_template_errors(client):
+    assert client.post("/api/templates", json={"name": "!!", "png": "data:image/png;base64,AAAA"}).status_code == 400
+    assert client.post("/api/templates", json={"name": "x", "png": "not-a-png"}).status_code == 400
+    assert client.get("/api/templates/nothing").status_code == 404
+
+
+def test_config_put_validates(client):
+    cfg = client.get("/api/config").json()
+    cfg["tick_ms"] = 300
+    res = client.put("/api/config", json=cfg)
+    assert res.status_code == 200
+    assert res.json()["tick_ms"] == 300
+
+    bad = {"actions": [{"name": "a", "template": "a"}, {"name": "a", "template": "b"}]}
+    res = client.put("/api/config", json=bad)
+    assert res.status_code == 400
+    assert "duplicate" in res.json()["detail"]
+
+
+def test_engine_autoplays_the_demo_scenes(client):
+    frame = demo_frame(client)
+    client.post("/api/templates", json={"name": "play", "png": crop_png(frame, "play")})
+    cfg = {
+        "confidence": 0.85,
+        "tick_ms": 120,
+        "template_width": 1280,
+        "actions": [
+            {"name": "play", "template": "play", "threshold": 0.85, "cooldown_ms": 150, "enabled": True},
+        ],
+    }
+    assert client.put("/api/config", json=cfg).status_code == 200
+
+    assert client.post("/api/engine/start", json={"dry": False}).status_code == 200
+    deadline = time.time() + 4.0
+    while time.time() < deadline and not client.state.device.taps:
+        time.sleep(0.1)
+    time.sleep(0.3)
+    stopped = client.post("/api/engine/stop").json()
+    assert stopped["running"] is False
+
+    taps = client.state.device.taps
+    assert len(taps) >= 1
+    assert client.state.device.scene == "result"      # tapping PLAY moved the demo scene
+
+    snap = client.get("/api/state").json()
+    assert snap["engine"]["taps"] >= 1
+    assert snap["engine"]["last_action"] == "play"
+
+
+def test_events_stream_returns_new_lines_only(client):
+    first = client.get("/api/events?since=0").json()
+    assert first["cursor"] >= 1
+    assert any("demo device ready" in ev["text"] for ev in first["events"])
+    second = client.get(f"/api/events?since={first['cursor']}").json()
+    assert second["events"] == []

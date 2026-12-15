@@ -1,0 +1,21 @@
+[project]
+name = "crk-wraith"
+version = "1.0.0"
+description = "Cookie Run Kingdom autoplay for MuMu Player — ADB capture, template match, tap, with a desktop dashboard."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "opencv-python>=4.8",
+    "numpy>=1.26",
+]
+
+[project.scripts]
+crk-wraith = "crkwraith.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]

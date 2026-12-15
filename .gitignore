@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+
+# runtime artefacts
+config/crk_config.json
+templates/*.png
+!templates/.gitkeep
+shots/
+debug/

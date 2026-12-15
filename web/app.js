@@ -1,0 +1,640 @@
+/* CRK Wraith dashboard — vanilla JS, no build step. */
+(() => {
+  'use strict';
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+  const VIEWS = {
+    control: ['Control', 'Live screen, template capture and the engine.'],
+    actions: ['Actions', 'What the engine looks for, in priority order.'],
+    templates: ['Templates', 'PNG crops the matcher looks for.'],
+    speed: ['Speed', 'GameGuardian speed hack for farm runs.'],
+  };
+
+  const state = {
+    snapshot: null,
+    draft: null,
+    dirty: false,
+    view: 'control',
+    logCursor: 0,
+    streamOn: false,
+    cropMode: false,
+    crop: null,
+    cropSource: null,
+    drag: null,
+    actionsKey: '',
+  };
+
+  const stream = $('#stream');
+  const cropCanvas = $('#crop');
+  const cropCtx = cropCanvas.getContext('2d');
+
+  /* ── helpers ─────────────────────────────────────────────────── */
+  function esc(value) {
+    return String(value ?? '')
+      .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+  }
+
+  function toast(text, kind = '') {
+    const box = document.createElement('div');
+    box.className = `toast ${kind}`;
+    box.textContent = text;
+    $('#toasts').appendChild(box);
+    setTimeout(() => {
+      box.style.transition = 'opacity .2s';
+      box.style.opacity = '0';
+      setTimeout(() => box.remove(), 220);
+    }, 2600);
+  }
+
+  async function api(path, options = {}) {
+    const init = { ...options };
+    if (init.body && typeof init.body !== 'string') {
+      init.body = JSON.stringify(init.body);
+      init.headers = { 'Content-Type': 'application/json', ...(init.headers || {}) };
+    }
+    const res = await fetch(path, init);
+    let data = null;
+    const type = res.headers.get('content-type') || '';
+    if (type.includes('application/json')) data = await res.json();
+    if (!res.ok) {
+      const detail = data && (data.detail || data.message) ? (data.detail || data.message) : `HTTP ${res.status}`;
+      throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    }
+    return data;
+  }
+
+  /* ── navigation ──────────────────────────────────────────────── */
+  function setView(name) {
+    state.view = name;
+    $$('.nav-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.view === name));
+    $$('.view').forEach((section) => section.classList.toggle('active', section.id === `view-${name}`));
+    const [title, sub] = VIEWS[name];
+    $('#viewTitle').textContent = title;
+    $('#viewSub').textContent = sub;
+  }
+
+  $('#nav').addEventListener('click', (event) => {
+    const btn = event.target.closest('.nav-btn');
+    if (btn) setView(btn.dataset.view);
+  });
+
+  /* ── snapshot rendering ──────────────────────────────────────── */
+  function renderSnapshot() {
+    const snap = state.snapshot;
+    if (!snap) return;
+    const dev = snap.device;
+    const eng = snap.engine;
+
+    // sidebar + device card
+    const dot = $('#deviceStatus .dot');
+    dot.className = `dot ${eng && eng.running ? 'run' : dev.connected ? 'ok' : 'off'}`;
+    $('#deviceStatusText').textContent = dev.connected
+      ? `${dev.demo ? 'demo screen' : dev.serial} · ${dev.width}×${dev.height}`
+      : 'no device';
+    const devPill = $('#devicePill');
+    devPill.textContent = dev.connected ? (dev.demo ? 'demo' : 'online') : 'offline';
+    devPill.className = `pill ${dev.connected ? 'ok' : ''}`;
+    $('#devAdb').textContent = dev.adb || '—';
+    $('#devSerial').textContent = dev.connected ? dev.serial : '—';
+    $('#devSize').textContent = dev.connected ? `${dev.width}×${dev.height}` : '—';
+    if (document.activeElement !== $('#portInput') && dev.port && !dev.demo) {
+      $('#portInput').placeholder = `ADB port · ${dev.port}`;
+    }
+
+    // engine
+    const pill = $('#enginePill');
+    if (!eng) {
+      pill.textContent = 'idle';
+      pill.className = 'pill';
+      $('#stTicks').textContent = '0';
+      $('#stTaps').textContent = '0';
+      $('#stIdle').textContent = '0';
+      $('#stFps').textContent = '0';
+      $('#stLast').textContent = '—';
+      $('#stTarget').textContent = '—';
+      $('#stMissing').textContent = '—';
+    } else {
+      pill.textContent = eng.running ? (eng.dry ? 'dry run' : 'running') : 'idle';
+      pill.className = `pill ${eng.running ? 'run' : ''}`;
+      $('#stTicks').textContent = eng.ticks;
+      $('#stTaps').textContent = eng.taps;
+      $('#stIdle').textContent = eng.idle;
+      $('#stFps').textContent = eng.fps ? eng.fps.toFixed(1) : '0';
+      $('#stLast').textContent = eng.last_action
+        ? `${eng.last_action} · ${eng.last_score.toFixed(2)}`
+        : '—';
+      $('#stTarget').textContent = eng.last_target ? `${eng.last_target[0]}, ${eng.last_target[1]}` : '—';
+      $('#stMissing').textContent = eng.missing.length ? eng.missing.join(', ') : 'none';
+    }
+    $('#btnStart').disabled = !!(eng && eng.running) || !dev.connected;
+    $('#btnStop').disabled = !(eng && eng.running);
+    $('#dryToggle').checked = !!(eng && eng.dry);
+
+    // preview
+    if (dev.connected) {
+      $('#previewEmpty').hidden = true;
+      if (!state.streamOn) {
+        stream.src = `/api/stream?t=${Date.now()}`;
+        state.streamOn = true;
+      }
+      $('#previewMeta').textContent = `${dev.width}×${dev.height} · MJPEG live · ${dev.demo ? 'demo feed' : dev.serial}`;
+    } else {
+      $('#previewEmpty').hidden = false;
+      if (state.streamOn) {
+        stream.removeAttribute('src');
+        state.streamOn = false;
+      }
+      $('#previewMeta').textContent = 'no signal';
+    }
+    $('#btnCapture').disabled = !dev.connected;
+
+    // config draft (first load or after an external change when clean)
+    const key = JSON.stringify(snap.config);
+    if (!state.draft || (!state.dirty && state.actionsKey !== key)) {
+      state.draft = structuredClone(snap.config);
+      state.actionsKey = key;
+      renderDraft();
+    }
+
+    // templates
+    renderTemplates(snap.templates);
+
+    // footer
+    $('#verLine').textContent = `CRK Wraith v${snap.version}${dev.demo ? ' · demo' : ''}`;
+    $('#captureState').textContent = state.cropMode ? 'crop mode — drag a box on the frame' : '';
+  }
+
+  async function pollState() {
+    try {
+      state.snapshot = await api('/api/state');
+      renderSnapshot();
+    } catch (err) {
+      /* dashboard stays up; next tick retries */
+    }
+  }
+
+  /* ── log ─────────────────────────────────────────────────────── */
+  function appendLog(events) {
+    const box = $('#log');
+    const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 24;
+    const holder = box.querySelector('.log-empty');
+    if (holder) holder.remove();
+    for (const ev of events) {
+      const line = document.createElement('div');
+      line.className = `log-line ${ev.level}`;
+      line.innerHTML = `<span class="t">${esc(ev.t)}</span><span class="m">${esc(ev.text)}</span>`;
+      box.appendChild(line);
+    }
+    while (box.children.length > 400) box.firstElementChild.remove();
+    if (stick) box.scrollTop = box.scrollHeight;
+  }
+
+  async function pollEvents() {
+    try {
+      const data = await api(`/api/events?since=${state.logCursor}`);
+      if (data.events.length) appendLog(data.events);
+      state.logCursor = data.cursor;
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  $('#btnClearLog').addEventListener('click', () => {
+    const box = $('#log');
+    box.innerHTML = '<div class="log-empty">log cleared</div>';
+  });
+
+  /* ── device + engine controls ────────────────────────────────── */
+  $('#btnConnect').addEventListener('click', async () => {
+    const raw = $('#portInput').value.trim();
+    const port = raw ? Number(raw) : null;
+    const btn = $('#btnConnect');
+    btn.disabled = true;
+    btn.textContent = 'Connecting…';
+    try {
+      const adbInfo = await api('/api/adb');
+      const dev = await api('/api/device/connect', { method: 'POST', body: { port, adb_path: adbInfo.adb_path } });
+      toast(`connected ${dev.serial} · ${dev.width}×${dev.height}`, 'ok');
+      await pollState();
+      await pollEvents();
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Connect';
+    }
+  });
+
+  $('#btnStart').addEventListener('click', async () => {
+    try {
+      await api('/api/engine/start', { method: 'POST', body: { dry: $('#dryToggle').checked } });
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  $('#btnStop').addEventListener('click', async () => {
+    try {
+      await api('/api/engine/stop', { method: 'POST' });
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  $('#dryToggle').addEventListener('change', async () => {
+    const running = state.snapshot && state.snapshot.engine && state.snapshot.engine.running;
+    if (!running) return;
+    try {
+      await api('/api/engine/stop', { method: 'POST' });
+      await api('/api/engine/start', { method: 'POST', body: { dry: $('#dryToggle').checked } });
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  /* ── template capture from the live frame ────────────────────── */
+  function setCropUi(on) {
+    state.cropMode = on;
+    cropCanvas.classList.toggle('on', on);
+    $('#previewHint').classList.toggle('show', on);
+    $('#btnCapture').textContent = on ? 'Cancel capture' : 'Capture template';
+    $('#captureState').textContent = on ? 'crop mode — drag a box on the frame' : '';
+  }
+
+  function redrawCrop() {
+    cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
+    if (!state.cropSource) return;
+    cropCtx.drawImage(state.cropSource, 0, 0);
+    if (!state.crop) return;
+    const { x0, y0, x1, y1 } = state.crop;
+    const x = Math.min(x0, x1), y = Math.min(y0, y1);
+    const w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
+    cropCtx.fillStyle = 'rgba(6, 9, 13, 0.62)';
+    cropCtx.fillRect(0, 0, cropCanvas.width, cropCanvas.height);
+    cropCtx.drawImage(state.cropSource, x, y, w, h, x, y, w, h);
+    cropCtx.strokeStyle = '#ffb347';
+    cropCtx.lineWidth = 2;
+    cropCtx.strokeRect(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2));
+  }
+
+  function eventToCanvas(ev) {
+    const rect = cropCanvas.getBoundingClientRect();
+    return {
+      x: Math.round((ev.clientX - rect.left) * (cropCanvas.width / rect.width)),
+      y: Math.round((ev.clientY - rect.top) * (cropCanvas.height / rect.height)),
+    };
+  }
+
+  function exitCrop() {
+    state.crop = null;
+    state.drag = null;
+    state.cropSource = null;
+    cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
+    setCropUi(false);
+  }
+
+  async function startCapture() {
+    const nameField = $('#tplName');
+    const name = nameField.value.trim();
+    if (!name) {
+      toast('Type a template name first', 'err');
+      nameField.focus();
+      return;
+    }
+    try {
+      const res = await fetch(`/api/frame?t=${Date.now()}`);
+      if (!res.ok) throw new Error('no frame — is the device connected?');
+      const blob = await res.blob();
+      const bitmap = await createImageBitmap(blob);
+      state.cropSource = bitmap;
+      cropCanvas.width = bitmap.width;
+      cropCanvas.height = bitmap.height;
+      state.crop = null;
+      redrawCrop();
+      setCropUi(true);
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }
+
+  $('#btnCapture').addEventListener('click', () => {
+    if (state.cropMode) exitCrop();
+    else startCapture();
+  });
+
+  $('#tplName').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && !state.cropMode) startCapture();
+  });
+
+  cropCanvas.addEventListener('pointerdown', (ev) => {
+    if (!state.cropMode) return;
+    ev.preventDefault();
+    cropCanvas.setPointerCapture(ev.pointerId);
+    const p = eventToCanvas(ev);
+    state.drag = p;
+    state.crop = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+    redrawCrop();
+  });
+
+  cropCanvas.addEventListener('pointermove', (ev) => {
+    if (!state.drag) return;
+    const p = eventToCanvas(ev);
+    state.crop.x1 = p.x;
+    state.crop.y1 = p.y;
+    redrawCrop();
+  });
+
+  cropCanvas.addEventListener('pointerup', async (ev) => {
+    if (!state.drag) return;
+    const p = eventToCanvas(ev);
+    state.crop.x1 = p.x;
+    state.crop.y1 = p.y;
+    state.drag = null;
+    redrawCrop();
+    await saveCrop();
+  });
+
+  async function saveCrop() {
+    const c = state.crop;
+    if (!c) return;
+    const x = Math.min(c.x0, c.x1), y = Math.min(c.y0, c.y1);
+    const w = Math.abs(c.x1 - c.x0), h = Math.abs(c.y1 - c.y0);
+    if (w < 6 || h < 6) {
+      toast('Selection too small — drag a bigger box', 'err');
+      return;
+    }
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    off.getContext('2d').drawImage(state.cropSource, x, y, w, h, 0, 0, w, h);
+    const png = off.toDataURL('image/png');
+    const name = $('#tplName').value.trim();
+    try {
+      const info = await api('/api/templates', { method: 'POST', body: { name, png } });
+      toast(`saved ${info.name}.png · ${info.width}×${info.height}`, 'ok');
+      $('#tplName').value = '';
+      exitCrop();
+      await pollState();
+      await pollEvents();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && state.cropMode) exitCrop();
+  });
+
+  /* ── actions editor ──────────────────────────────────────────── */
+  function markDirty() {
+    state.dirty = true;
+    updateHint();
+  }
+
+  function updateHint() {
+    const cfg = state.draft;
+    if (!cfg) return;
+    const enabled = cfg.actions.filter((a) => a.enabled).length;
+    $('#configHint').textContent =
+      `${cfg.actions.length} actions (${enabled} on) · tick ${cfg.tick_ms} ms · threshold ${cfg.confidence} · ` +
+      `${state.dirty ? 'unsaved changes' : 'in sync'}`;
+    document.body.classList.toggle('dirty', state.dirty);
+  }
+
+  function templateOptions(current) {
+    const names = (state.snapshot?.templates || []).map((t) => t.name);
+    const options = names.map((n) => `<option value="${esc(n)}"${n === current ? ' selected' : ''}>${esc(n)}</option>`);
+    if (current && !names.includes(current)) {
+      options.unshift(`<option value="${esc(current)}" selected>${esc(current)} (missing)</option>`);
+    }
+    if (!options.length) options.push('<option value="">— capture a template first —</option>');
+    return options.join('');
+  }
+
+  function actionRow(action, index, total) {
+    const tr = document.createElement('tr');
+    if (!action.enabled) tr.classList.add('disabled');
+    tr.innerHTML = `
+      <td class="c-on"><input type="checkbox" class="chk a-enabled" ${action.enabled ? 'checked' : ''}></td>
+      <td><input class="input sm cell-name a-name" value="${esc(action.name)}" spellcheck="false" autocomplete="off"></td>
+      <td><select class="input sm a-template">${templateOptions(action.template)}</select></td>
+      <td class="c-thresh">
+        <div class="thresh-cell">
+          <input type="range" class="a-thresh" min="0.3" max="0.99" step="0.01" value="${Number(action.threshold)}">
+          <b class="thresh-val">${Number(action.threshold).toFixed(2)}</b>
+        </div>
+      </td>
+      <td class="c-cd"><input class="input sm a-cd" type="number" min="0" max="600000" step="50" value="${Number(action.cooldown_ms)}"></td>
+      <td class="c-tap"><input class="input sm cell-tap a-tap" placeholder="auto" value="${action.tap ? `${action.tap[0]},${action.tap[1]}` : ''}" spellcheck="false"></td>
+      <td class="c-order">
+        <div class="order-btns">
+          <button class="btn sm icon ghost a-up" title="Move up" ${index === 0 ? 'disabled' : ''}>↑</button>
+          <button class="btn sm icon ghost a-down" title="Move down" ${index === total - 1 ? 'disabled' : ''}>↓</button>
+          <button class="btn sm icon ghost danger a-del" title="Delete">✕</button>
+        </div>
+      </td>`;
+
+    const refresh = () => renderDraft();
+    tr.querySelector('.a-enabled').addEventListener('change', (ev) => {
+      action.enabled = ev.target.checked;
+      markDirty();
+      tr.classList.toggle('disabled', !action.enabled);
+    });
+    tr.querySelector('.a-name').addEventListener('input', (ev) => { action.name = ev.target.value; markDirty(); });
+    tr.querySelector('.a-template').addEventListener('change', (ev) => { action.template = ev.target.value; markDirty(); });
+    tr.querySelector('.a-thresh').addEventListener('input', (ev) => {
+      action.threshold = Number(ev.target.value);
+      tr.querySelector('.thresh-val').textContent = action.threshold.toFixed(2);
+      markDirty();
+    });
+    tr.querySelector('.a-cd').addEventListener('input', (ev) => { action.cooldown_ms = Number(ev.target.value || 0); markDirty(); });
+    tr.querySelector('.a-tap').addEventListener('input', (ev) => {
+      const text = ev.target.value.trim();
+      if (!text) { action.tap = null; markDirty(); return; }
+      const match = text.match(/^\s*(-?\d+)\s*,\s*(-?\d+)\s*$/);
+      action.tap = match ? [Number(match[1]), Number(match[2])] : action.tap;
+      markDirty();
+    });
+    tr.querySelector('.a-up').addEventListener('click', () => {
+      if (index > 0) {
+        const list = state.draft.actions;
+        [list[index - 1], list[index]] = [list[index], list[index - 1]];
+        markDirty(); refresh();
+      }
+    });
+    tr.querySelector('.a-down').addEventListener('click', () => {
+      const list = state.draft.actions;
+      if (index < list.length - 1) {
+        [list[index + 1], list[index]] = [list[index], list[index + 1]];
+        markDirty(); refresh();
+      }
+    });
+    tr.querySelector('.a-del').addEventListener('click', () => {
+      state.draft.actions.splice(index, 1);
+      markDirty(); refresh();
+    });
+    return tr;
+  }
+
+  function renderDraft() {
+    const cfg = state.draft;
+    if (!cfg) return;
+    $('#cfgTick').value = cfg.tick_ms;
+    $('#cfgConfidence').value = cfg.confidence;
+    $('#cfgTplWidth').value = cfg.template_width;
+
+    const body = $('#actionsBody');
+    body.innerHTML = '';
+    cfg.actions.forEach((action, index) => body.appendChild(actionRow(action, index, cfg.actions.length)));
+    $('#actionsEmpty').hidden = cfg.actions.length > 0;
+    $('#actionsTable').hidden = cfg.actions.length === 0;
+    updateHint();
+  }
+
+  $('#cfgTick').addEventListener('input', (ev) => { state.draft.tick_ms = Number(ev.target.value || 700); markDirty(); });
+  $('#cfgConfidence').addEventListener('input', (ev) => { state.draft.confidence = Number(ev.target.value || 0.82); markDirty(); });
+  $('#cfgTplWidth').addEventListener('input', (ev) => { state.draft.template_width = Number(ev.target.value || 0); markDirty(); });
+
+  $('#btnAddAction').addEventListener('click', () => {
+    if (!state.draft) return;
+    const names = new Set(state.draft.actions.map((a) => a.name));
+    let n = state.draft.actions.length + 1;
+    let name = `action-${n}`;
+    while (names.has(name)) { n += 1; name = `action-${n}`; }
+    const firstTpl = (state.snapshot?.templates || [])[0]?.name || '';
+    state.draft.actions.push({
+      name,
+      template: firstTpl,
+      threshold: state.draft.confidence,
+      cooldown_ms: 900,
+      tap: null,
+      offset: [0, 0],
+      enabled: true,
+    });
+    markDirty();
+    renderDraft();
+    const rows = $$('#actionsBody tr');
+    const input = rows[rows.length - 1]?.querySelector('.a-name');
+    if (input) input.select();
+  });
+
+  $('#btnResetDraft').addEventListener('click', () => {
+    if (!state.snapshot) return;
+    state.draft = structuredClone(state.snapshot.config);
+    state.dirty = false;
+    renderDraft();
+  });
+
+  $('#btnSaveConfig').addEventListener('click', async () => {
+    if (!state.draft) return;
+    try {
+      const saved = await api('/api/config', { method: 'PUT', body: state.draft });
+      state.draft = structuredClone(saved);
+      state.dirty = false;
+      state.actionsKey = JSON.stringify(saved);
+      renderDraft();
+      toast('config saved', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  /* ── templates grid ──────────────────────────────────────────── */
+  let templatesKey = '';
+
+  function renderTemplates(list) {
+    const key = list.map((t) => `${t.name}:${t.updated}`).join('|');
+    if (key === templatesKey) return;
+    templatesKey = key;
+
+    const grid = $('#tplGrid');
+    grid.innerHTML = '';
+    $('#tplEmpty').hidden = list.length > 0;
+    for (const tpl of list) {
+      const card = document.createElement('div');
+      card.className = 'tpl';
+      card.innerHTML = `
+        <div class="tpl-thumb">
+          <img src="/api/templates/${encodeURIComponent(tpl.name)}?t=${tpl.updated}" alt="${esc(tpl.name)}" loading="lazy">
+        </div>
+        <div class="tpl-info">
+          <div class="tpl-name" title="${esc(tpl.name)}">${esc(tpl.name)}.png</div>
+          <span class="tpl-dims">${tpl.width}×${tpl.height}</span>
+          <button class="btn sm icon ghost danger" title="Delete template">✕</button>
+        </div>`;
+      card.querySelector('button').addEventListener('click', async () => {
+        try {
+          await api(`/api/templates/${encodeURIComponent(tpl.name)}`, { method: 'DELETE' });
+          toast(`removed ${tpl.name}.png`, 'ok');
+          templatesKey = '';
+          await pollState();
+          await pollEvents();
+        } catch (err) {
+          toast(err.message, 'err');
+        }
+      });
+      grid.appendChild(card);
+    }
+  }
+
+  const dropZone = $('#dropZone');
+  dropZone.addEventListener('click', () => toast('Use the Control tab to capture, or drop PNG files here'));
+
+  ['dragenter', 'dragover'].forEach((name) => {
+    dropZone.addEventListener(name, (ev) => { ev.preventDefault(); dropZone.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach((name) => {
+    dropZone.addEventListener(name, (ev) => { ev.preventDefault(); dropZone.classList.remove('over'); });
+  });
+
+  dropZone.addEventListener('drop', async (ev) => {
+    const files = [...(ev.dataTransfer?.files || [])].filter((f) => f.type === 'image/png' || f.name.toLowerCase().endsWith('.png'));
+    if (!files.length) {
+      toast('drop PNG files', 'err');
+      return;
+    }
+    for (const file of files) {
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error(`could not read ${file.name}`));
+          reader.readAsDataURL(file);
+        });
+        const name = file.name.replace(/\.png$/i, '');
+        const info = await api('/api/templates', { method: 'POST', body: { name, png: dataUrl } });
+        toast(`saved ${info.name}.png`, 'ok');
+      } catch (err) {
+        toast(`${file.name}: ${err.message}`, 'err');
+      }
+    }
+    templatesKey = '';
+    await pollState();
+    await pollEvents();
+  });
+
+  /* ── speed view ──────────────────────────────────────────────── */
+  $('#btnCopyLua').addEventListener('click', async () => {
+    const text = $('#luaCode').textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('lua copied', 'ok');
+    } catch (err) {
+      toast('clipboard blocked — select and copy manually', 'err');
+    }
+  });
+
+  /* ── boot ────────────────────────────────────────────────────── */
+  setView('control');
+  pollState();
+  pollEvents();
+  setInterval(pollState, 600);
+  setInterval(pollEvents, 800);
+})();

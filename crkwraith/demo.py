@@ -1,0 +1,132 @@
+"""Synthetic device used by --demo, the test suite and UI screenshots.
+
+Renders a fake CRK-ish screen and answers taps by moving to the next scene,
+so the whole pipeline (capture -> match -> tap) can be exercised with no emulator.
+"""
+from __future__ import annotations
+
+import threading
+import time
+
+import cv2
+import numpy as np
+
+W, H = 1280, 720
+FONT = cv2.FONT_HERSHEY_DUPLEX
+
+# name -> (x, y, w, h, label)
+BUTTONS: dict[str, tuple[int, int, int, int, str]] = {
+    "play":    (540, 470, 200, 76, "PLAY"),
+    "replay":  (250, 560, 220, 76, "REPLAY"),
+    "claim":   (810, 560, 220, 76, "CLAIM"),
+    "confirm": (460, 430, 360, 84, "CONFIRM"),
+}
+
+# scene -> buttons visible on it
+SCENES: dict[str, tuple[str, ...]] = {
+    "home":   ("play",),
+    "result": ("replay", "claim"),
+    "reward": ("confirm",),
+}
+
+# tap on (scene, button) moves to the next scene
+TRANSITIONS: dict[tuple[str, str], str] = {
+    ("home", "play"): "result",
+    ("result", "replay"): "home",
+    ("result", "claim"): "reward",
+    ("reward", "confirm"): "home",
+}
+
+
+def round_rect(img: np.ndarray, x: int, y: int, w: int, h: int, colour, radius: int = 16) -> None:
+    radius = min(radius, w // 2, h // 2)
+    cv2.rectangle(img, (x + radius, y), (x + w - radius, y + h), colour, -1)
+    cv2.rectangle(img, (x, y + radius), (x + w, y + h - radius), colour, -1)
+    for cx, cy in (
+        (x + radius, y + radius),
+        (x + w - radius, y + radius),
+        (x + radius, y + h - radius),
+        (x + w - radius, y + h - radius),
+    ):
+        cv2.circle(img, (cx, cy), radius, colour, -1)
+
+
+def draw_button(img: np.ndarray, x: int, y: int, w: int, h: int, label: str, hot: bool) -> None:
+    body = (40, 170, 255) if hot else (70, 120, 200)   # BGR
+    edge = (80, 215, 255) if hot else (110, 160, 230)
+    round_rect(img, x, y, w, h, body, 18)
+    cv2.rectangle(img, (x + 18, y + 4), (x + w - 18, y + 10), edge, -1)
+    (tw, th), _ = cv2.getTextSize(label, FONT, 0.9, 2)
+    cv2.putText(img, label, (x + (w - tw) // 2, y + (h + th) // 2), FONT, 0.9, (255, 255, 255), 2, cv2.LINE_AA)
+
+
+class DemoDevice:
+    """Drop-in replacement for crkwraith.adb.Device: same surface, no subprocesses."""
+
+    def __init__(self, width: int = W, height: int = H) -> None:
+        self.size = (width, height)
+        self.connected = True
+        self.adb_path = "demo"
+        self.port = 0
+        self.serial = "demo"
+        self.scene = "home"
+        self.taps: list[tuple[int, int]] = []
+        self._lock = threading.Lock()
+        self._t0 = time.monotonic()
+
+    def connect(self) -> tuple[int, int]:
+        self.connected = True
+        return self.size
+
+    def screen_size(self) -> tuple[int, int]:
+        return self.size
+
+    def capture(self) -> np.ndarray:
+        with self._lock:
+            scene = self.scene
+        return self._render(scene)
+
+    def tap(self, x: int, y: int) -> None:
+        with self._lock:
+            self.taps.append((int(x), int(y)))
+            for button in SCENES[self.scene]:
+                bx, by, bw, bh, _ = BUTTONS[button]
+                if bx <= x <= bx + bw and by <= y <= by + bh:
+                    nxt = TRANSITIONS.get((self.scene, button))
+                    if nxt:
+                        self.scene = nxt
+                    return
+
+    def _render(self, scene: str) -> np.ndarray:
+        w, h = self.size
+        img = np.zeros((h, w, 3), np.uint8)
+        # vertical gradient, warm at the bottom
+        ramp = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
+        img[:, :, 0] = (18 + ramp * 24).astype(np.uint8)          # B
+        img[:, :, 1] = (22 + ramp * 26).astype(np.uint8)          # G
+        img[:, :, 2] = (26 + ramp * 34).astype(np.uint8)          # R
+
+        # header bar
+        cv2.rectangle(img, (0, 0), (w, 86), (30, 24, 18), -1)
+        cv2.putText(img, "COOKIE RUN KINGDOM", (36, 56), FONT, 1.1, (120, 200, 255), 2, cv2.LINE_AA)
+        cv2.putText(img, "DEMO FEED", (w - 250, 56), FONT, 1.0, (150, 150, 150), 2, cv2.LINE_AA)
+
+        # "cookies" row: static-ish circles so the feed is recognisable in screenshots
+        for i, colour in enumerate([(90, 160, 240), (120, 190, 250), (70, 130, 215), (150, 160, 235)]):
+            cx = 150 + i * 150
+            cv2.circle(img, (cx, 220), 46, colour, -1)
+            cv2.circle(img, (cx - 14, 210), 8, (20, 20, 20), -1)
+            cv2.circle(img, (cx + 14, 210), 8, (20, 20, 20), -1)
+            cv2.ellipse(img, (cx, 236), (20, 12), 0, 0, 180, (30, 30, 40), 3)
+
+        # a bar that moves with time so the MJPEG feed visibly updates
+        t = (time.monotonic() - self._t0) % 3.0 / 3.0
+        cv2.rectangle(img, (100, 330), (w - 100, 352), (40, 40, 48), -1)
+        cv2.rectangle(img, (100, 330), (100 + int((w - 200) * t), 352), (62, 230, 180), -1)
+
+        cv2.putText(img, f"scene: {scene}", (40, 690), FONT, 0.7, (120, 130, 140), 1, cv2.LINE_AA)
+
+        for button in SCENES[scene]:
+            bx, by, bw, bh, label = BUTTONS[button]
+            draw_button(img, bx, by, bw, bh, label, hot=True)
+        return img

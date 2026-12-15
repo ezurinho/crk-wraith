@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRK Wraith</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1116'/%3E%3Cpath d='M14 18l8 28 10-20 10 20 8-28' fill='none' stroke='%23ffb347' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<div class="shell">
+
+  <!-- ── sidebar ─────────────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7 10l5.5 20L20 15l7.5 15L33 10"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <div class="brand-name">CRK WRAITH</div>
+        <div class="brand-sub">MuMu · ADB · autoplay</div>
+      </div>
+    </div>
+
+    <nav class="nav" id="nav">
+      <button class="nav-btn active" data-view="control">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+        <span>Control</span>
+      </button>
+      <button class="nav-btn" data-view="actions">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+        <span>Actions</span>
+      </button>
+      <button class="nav-btn" data-view="templates">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v4H3M17 3v4h4M7 21v-4H3M17 21v-4h4"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
+        <span>Templates</span>
+      </button>
+      <button class="nav-btn" data-view="speed">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L5 14h6l-1 8 8-12h-6l1-8z"/></svg>
+        <span>Speed</span>
+      </button>
+    </nav>
+
+    <div class="side-foot">
+      <div class="status" id="deviceStatus"><i class="dot off"></i><span id="deviceStatusText">no device</span></div>
+      <div class="ver" id="verLine">CRK Wraith</div>
+    </div>
+  </aside>
+
+  <!-- ── main ────────────────────────────────────────────────── -->
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1 id="viewTitle">Control</h1>
+        <p id="viewSub">Live screen, template capture and the engine.</p>
+      </div>
+      <div class="topbar-actions">
+        <label class="toggle" title="Match and log without tapping">
+          <input type="checkbox" id="dryToggle">
+          <span class="track"></span>
+          <span class="label">dry run</span>
+        </label>
+        <button class="btn ghost" id="btnStop" disabled>Stop</button>
+        <button class="btn primary" id="btnStart">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>
+          Start engine
+        </button>
+      </div>
+    </header>
+
+    <div class="views">
+
+      <!-- CONTROL -->
+      <section class="view active" id="view-control">
+        <div class="layout">
+          <div class="card preview-card">
+            <div class="card-head">
+              <div class="card-title">Live screen</div>
+              <div class="card-tools">
+                <input id="tplName" class="input sm" placeholder="template name" spellcheck="false" autocomplete="off">
+                <button class="btn sm" id="btnCapture">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v4H3M17 3v4h4M7 21v-4H3M17 21v-4h4"/></svg>
+                  Capture template
+                </button>
+              </div>
+            </div>
+            <div class="preview" id="preview">
+              <img id="stream" alt="device screen">
+              <canvas id="crop"></canvas>
+              <div class="preview-empty" id="previewEmpty">No device connected. Hit <b>Connect</b> or launch with <code>--demo</code>.</div>
+              <div class="preview-hint" id="previewHint">Drag a box around the button · <kbd>Esc</kbd> cancels</div>
+            </div>
+            <div class="preview-foot">
+              <span class="muted" id="previewMeta">—</span>
+              <span class="muted" id="captureState"></span>
+            </div>
+          </div>
+
+          <div class="col">
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">Device</div>
+                <span class="pill" id="devicePill">offline</span>
+              </div>
+              <div class="kv"><span>adb</span><code id="devAdb">—</code></div>
+              <div class="kv"><span>serial</span><code id="devSerial">—</code></div>
+              <div class="kv"><span>screen</span><code id="devSize">—</code></div>
+              <div class="row connect-row">
+                <input class="input sm" id="portInput" placeholder="ADB port · 16384" inputmode="numeric" spellcheck="false">
+                <button class="btn sm" id="btnConnect">Connect</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">Engine</div>
+                <span class="pill" id="enginePill">idle</span>
+              </div>
+              <div class="stat-grid">
+                <div class="stat"><b id="stTicks">0</b><span>ticks</span></div>
+                <div class="stat"><b id="stTaps">0</b><span>taps</span></div>
+                <div class="stat"><b id="stIdle">0</b><span>idle</span></div>
+                <div class="stat"><b id="stFps">0</b><span>fps</span></div>
+              </div>
+              <div class="kv"><span>last action</span><code id="stLast">—</code></div>
+              <div class="kv"><span>target</span><code id="stTarget">—</code></div>
+              <div class="kv"><span>missing</span><code id="stMissing">—</code></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card log-card">
+          <div class="card-head">
+            <div class="card-title">Log</div>
+            <button class="btn sm ghost" id="btnClearLog">clear</button>
+          </div>
+          <div class="log" id="log"></div>
+        </div>
+      </section>
+
+      <!-- ACTIONS -->
+      <section class="view" id="view-actions">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Engine settings</div>
+          </div>
+          <div class="settings-grid">
+            <label class="field">
+              <span>Tick (ms)</span>
+              <input class="input sm" id="cfgTick" type="number" min="150" max="10000" step="50">
+            </label>
+            <label class="field">
+              <span>Default threshold</span>
+              <input class="input sm" id="cfgConfidence" type="number" min="0.05" max="0.999" step="0.01">
+            </label>
+            <label class="field">
+              <span>Template width (0 = no scaling)</span>
+              <input class="input sm" id="cfgTplWidth" type="number" min="0" max="8192" step="1">
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Actions <span class="muted">— first match wins, top to bottom</span></div>
+            <button class="btn sm" id="btnAddAction">+ Add action</button>
+          </div>
+          <div class="table-wrap">
+            <table class="table" id="actionsTable">
+              <thead>
+                <tr>
+                  <th class="c-on">on</th>
+                  <th>name</th>
+                  <th>template</th>
+                  <th class="c-thresh">match ≥</th>
+                  <th class="c-cd">cooldown ms</th>
+                  <th class="c-tap">tap override (x,y)</th>
+                  <th class="c-order"></th>
+                </tr>
+              </thead>
+              <tbody id="actionsBody"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="actionsEmpty" hidden>No actions yet. Add one and point it at a template.</div>
+        </div>
+
+        <div class="savebar">
+          <span class="muted" id="configHint"></span>
+          <div class="savebar-btns">
+            <button class="btn ghost" id="btnResetDraft">Reset</button>
+            <button class="btn primary" id="btnSaveConfig">Save config</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TEMPLATES -->
+      <section class="view" id="view-templates">
+        <div class="card drop-zone" id="dropZone">
+          <div class="drop-zone-inner">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>
+            <div>
+              <b>Drop PNG crops here</b>
+              <span class="muted">The filename becomes the template name. You can also capture from the Control tab.</span>
+            </div>
+          </div>
+        </div>
+        <div class="tpl-grid" id="tplGrid"></div>
+        <div class="empty" id="tplEmpty" hidden>No templates yet. Capture one from the live screen or drop PNG files above.</div>
+      </section>
+
+      <!-- SPEED -->
+      <section class="view" id="view-speed">
+        <div class="speed-grid">
+          <div class="card">
+            <div class="card-head"><div class="card-title">GameGuardian speed hack</div></div>
+            <ol class="steps">
+              <li>Install GameGuardian inside the MuMu instance (APK → drag onto the window).</li>
+              <li>Open Cookie Run Kingdom, reach the lobby, then open GameGuardian and pick the CRK process.</li>
+              <li>Menu → <b>Speed hack</b> → drag to <b>2.5</b>. Values above 4× desync server timers and eat runs.</li>
+              <li>Or run <code>tools/crk_speed.lua</code> from GameGuardian's script list — same thing, one tap.</li>
+            </ol>
+            <div class="note">Speed hack only affects local time. Use it to farm; leave it off in arena.</div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">crk_speed.lua</div>
+              <button class="btn sm ghost" id="btnCopyLua">copy</button>
+            </div>
+            <pre class="code" id="luaCode">-- crk_speed.lua — run inside GameGuardian with CRK already attached.
+gg.setRanges(gg.REGION_ANONYMOUS | gg.REGION_C_ALLOC | gg.REGION_C_BSS)
+gg.setSpeed(2.5)
+gg.toast("CRK speed 2.5x set")</pre>
+            <div class="note">Same file ships in <code>tools/crk_speed.lua</code>.</div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<script src="/assets/app.js"></script>
+</body>
+</html>
