@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import threading
 import webbrowser
 from pathlib import Path
@@ -9,7 +10,9 @@ from pathlib import Path
 import uvicorn
 
 from . import __version__
+from .adb import DEFAULT_PORT as DEFAULT_ADB_PORT
 from .config import default_home
+from .doctor import format_report, has_failures, run_checks
 from .server import create_app
 from .state import AppState
 
@@ -28,6 +31,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--demo", action="store_true", help="drive a synthetic screen, no emulator required")
     parser.add_argument("--autoconnect", action="store_true", help="connect the emulator on startup")
     parser.add_argument("--no-browser", action="store_true", help="do not open the dashboard in a browser")
+    parser.add_argument("--doctor", action="store_true",
+                        help="check python deps, config, templates, adb and the emulator, then exit")
+    parser.add_argument("--adb", default=None,
+                        help="path to adb.exe (sets CRK_WRAITH_ADB for doctor, server and autoconnect)")
+    parser.add_argument("--adb-port", type=int, default=None,
+                        help=f"MuMu adb port for --doctor (default {DEFAULT_ADB_PORT}, instance N is 16384+32*N)")
     parser.add_argument("--version", action="version", version=f"crk-wraith {__version__}")
     return parser
 
@@ -35,6 +44,13 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     home = Path(args.home) if args.home else default_home()
+    if args.adb:
+        os.environ["CRK_WRAITH_ADB"] = args.adb     # detect_adb() reads this first
+    if args.doctor:
+        adb_port = args.adb_port if args.adb_port else DEFAULT_ADB_PORT
+        checks = run_checks(home, port=adb_port, adb_path=args.adb)
+        print(format_report(checks, adb_port))
+        return 1 if has_failures(checks) else 0
     state = AppState(home, demo=args.demo)
 
     if args.autoconnect and not args.demo:

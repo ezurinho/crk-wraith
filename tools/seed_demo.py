@@ -19,7 +19,7 @@ import cv2
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from crkwraith.demo import BUTTONS, DemoDevice  # noqa: E402
+from crkwraith.demo import BUTTONS, DemoDevice
 
 # button -> scene it is visible on in the demo state machine
 BUTTON_SCENE = {

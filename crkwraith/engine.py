@@ -87,6 +87,9 @@ class EngineStats:
     started_at: float = 0.0
     stop_reason: str = ""
     missing: list[str] = field(default_factory=list)
+    failures: int = 0            # failed ticks (adb or engine errors), cleared only on restart
+    reconnects: int = 0          # device.connect() calls that succeeded mid-run
+    last_error: str = ""         # text of the most recent failed tick; cleared on the next good tick
 
     @property
     def uptime(self) -> float:
@@ -107,6 +110,9 @@ class EngineStats:
             "uptime": round(self.uptime, 1),
             "stop_reason": self.stop_reason,
             "missing": list(self.missing),
+            "failures": self.failures,
+            "reconnects": self.reconnects,
+            "last_error": self.last_error,
         }
 
 
@@ -184,6 +190,8 @@ class Engine:
         focus_checked = 0.0
         focus_pkg: str | None = None
         period = 0.7
+        fail_streak = 0
+        last_cfg: Config | None = None
 
         while not self._stop.is_set():
             tick_start = time.monotonic()
@@ -196,6 +204,7 @@ class Engine:
                 streaks.clear()
             try:
                 cfg = self._config()
+                last_cfg = cfg
                 period = self._period(cfg)
 
                 # focus gate: stay idle while another app owns the screen
@@ -210,6 +219,9 @@ class Engine:
                         self.stats.paused = True
                         self.stats.idle += 1
                         self.stats.ticks += 1
+                        if fail_streak:
+                            fail_streak = 0
+                            self.stats.last_error = ""
                         if cfg.max_runtime_s and self.stats.uptime >= cfg.max_runtime_s:
                             self.stats.stop_reason = f"max runtime reached ({cfg.max_runtime_s}s)"
                             log.info(f"stopping — {self.stats.stop_reason}")
@@ -336,6 +348,10 @@ class Engine:
                 if not matched:
                     self.stats.idle += 1
                 self.stats.ticks += 1
+                if fail_streak:
+                    log.info(f"recovered after {fail_streak} failed tick(s)")
+                    fail_streak = 0
+                self.stats.last_error = ""
                 post_tap = cfg.post_tap_ms / 1000.0 if (fired and not dry) else 0.0
                 dt = time.monotonic() - tick_start
                 if dt > 1e-6:
@@ -349,12 +365,10 @@ class Engine:
                     self._stop.set()
                     break
             except AdbError as exc:
-                log.error(f"adb: {exc}")
-                self._stop.wait(1.0)
+                fail_streak = self._failed_tick(f"adb: {exc}", fail_streak, last_cfg)
                 continue
             except Exception as exc:
-                log.error(f"engine: {type(exc).__name__}: {exc}")
-                self._stop.wait(1.0)
+                fail_streak = self._failed_tick(f"engine: {type(exc).__name__}: {exc}", fail_streak, last_cfg)
                 continue
 
             elapsed = time.monotonic() - tick_start
@@ -369,6 +383,42 @@ class Engine:
         log.add("info", f"engine stopped{detail}")
 
     # -- helpers -------------------------------------------------------
+    def _failed_tick(self, text: str, streak: int, cfg: Config | None) -> int:
+        """Book a failed tick, back off exponentially, and attempt a device reconnect on schedule."""
+        streak += 1
+        self.stats.failures += 1
+        self.stats.last_error = text
+        base = (cfg.retry_base_ms if cfg else 1000) / 1000.0
+        cap = (cfg.retry_max_ms if cfg else 15000) / 1000.0
+        wait = min(cap, base * (2 ** min(streak - 1, 16)))     # cap the exponent so it never overflows
+        if streak == 1:
+            self._log.error(text)
+        if cfg and cfg.reconnect_after and streak % cfg.reconnect_after == 0 and self._reconnect():
+            streak = 0          # fresh connection: reset the backoff and let the next tick prove it
+            wait = min(base, 0.25)      # a working reconnect should not sit out the old backoff
+        else:
+            prev = base * (2 ** min(max(streak - 2, 0), 16))
+            if streak > 1 and wait >= cap and prev < cap:
+                self._log.warn(f"retry backoff capped at {cap:.0f}s — retrying every {cap:.0f}s")
+        self._stop.wait(wait)
+        return streak
+
+    def _reconnect(self) -> bool:
+        """Call device.connect() when the device exposes it. Test doubles may not."""
+        if self._stop.is_set():
+            return False
+        connect = getattr(self._hub.device, "connect", None)
+        if not callable(connect):
+            return False
+        try:
+            connect()
+        except Exception as exc:
+            self._log.warn(f"reconnect failed: {exc}")
+            return False
+        self.stats.reconnects += 1
+        self._log.info("adb reconnected — retrying")
+        return True
+
     def _period(self, cfg: Config) -> float:
         base = cfg.tick_ms / 1000.0
         if cfg.tick_jitter_pct:

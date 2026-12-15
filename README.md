@@ -6,8 +6,8 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-153%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.6.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-190%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.7.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](assets/screenshot-control.png)
@@ -44,7 +44,9 @@ cropped PNGs need refreshing, never the engine.
 - **Fast capture** — raw `screencap` (RGBA, no PNG encode on the device) by default, transparent fallback to PNG when the header is unexpected.
 - **Grayscale matching** — `match_grayscale: true` converts the frame and templates to luminance before matching: about 1.7× faster per template, at the cost of hue — two buttons that differ only in colour score 1.0 against each other.
 - **Dry run** — logs every match and score without tapping, so you can tune thresholds safely.
-- **Resilient** — adb hiccups are logged and retried; a missing template is reported, not fatal.
+- **Self-healing** — a failed tick does not spin: `retry_base_ms` doubles per consecutive failure up to `retry_max_ms`, and every `reconnect_after` consecutive failures the engine calls `device.connect()` to re-attach a dropped emulator. A reconnect that works resets the streak and retries after at most 250 ms instead of sitting out the grown backoff. The first failure logs at error level, the capped backoff is announced once, a reconnect logs `adb reconnected — retrying`, and a good tick logs `recovered after N failed tick(s)`. `failures`, `reconnects` and `last_error` are in the stats, and the Engine card shows a `failures` row plus the current error in amber while the engine runs.
+- **Doctor** — `python -m crkwraith --doctor` runs one pass over python and its deps, config, templates and their references, adb, the emulator, capture speed and the focus gate, prints a row per check with a `-> hint` under anything not ok, and exits 1 if any row failed.
+- **Resilient** — adb hiccups are logged and retried with the backoff above; a missing template is reported, not fatal.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
 - **Speed hack** — `tools/crk_speed.lua` for GameGuardian (2.5× local time, farm only).
 
@@ -116,6 +118,13 @@ every tick (tick_ms, default 700 ms, ± tick_jitter_pct)
   ├─ nothing matched → idle streak + 1; a matched-but-cooling or -waiting action resets nothing
   ├─ stop conditions: max_runtime_s reached / idle_limit_ticks consecutive misses
   └─ sleep the rest of the tick, and at least post_tap_ms after any real tap
+
+on a failed tick (adb or engine exception):
+  stats.failures++, stats.last_error = the text
+  first failure in the streak logs at error level
+  wait min(retry_max_ms, retry_base_ms × 2^(streak-1)) on the stop event
+  every reconnect_after failures: device.connect()  → stats.reconnects++, streak reset, retry within 250 ms
+  the next good tick logs "recovered after N failed tick(s)" and clears last_error
 ```
 
 Matching is `TM_CCOEFF_NORMED` (normalised cross-correlation). Constant-colour
@@ -215,6 +224,9 @@ helper.
 | `max_runtime_s` | 0 – 86400 | 0 | Stop the engine after this many seconds of uptime. 0 = run until stopped. |
 | `idle_limit_ticks` | 0 – 1000000 | 0 | Stop the engine after this many consecutive ticks with no match. 0 = never stop on misses. |
 | `post_tap_ms` | 0 – 10000 | 0 | Minimum wait after any real tap before the next capture, so the game has time to react instead of the loop matching the old screen again. |
+| `retry_base_ms` | 200 – 60000 | 1000 | First wait after a failed tick (adb error or any engine exception); it doubles on each consecutive failure. |
+| `retry_max_ms` | 1000 – 120000 | 15000 | Ceiling on that backoff. Raised to `retry_base_ms` when set lower. |
+| `reconnect_after` | 0 – 100 | 3 | After this many consecutive failed ticks, call `device.connect()` once before retrying. `0` never reconnects. |
 | `stop_template` | slug or `""` | `""` | Stop template: when this template matches at `confidence`, the engine stops and sets `stop_reason` (`stop template matched (<name>, score 0.93)`). Empty = disabled. |
 | `actions` | list | default outline | Ordered action list. First match wins. |
 
@@ -368,7 +380,8 @@ dashboard has the same steps and a copy button.
 
 ```
 python -m crkwraith [--host 127.0.0.1] [--port 8791] [--home DIR]
-                    [--demo] [--autoconnect] [--no-browser] [--version]
+                    [--demo] [--autoconnect] [--no-browser]
+                    [--doctor] [--adb PATH] [--adb-port 16384] [--version]
 ```
 
 | Flag | Effect |
@@ -379,6 +392,9 @@ python -m crkwraith [--host 127.0.0.1] [--port 8791] [--home DIR]
 | `--demo` | Synthetic device, no emulator. |
 | `--autoconnect` | Try `127.0.0.1:16384` on startup. |
 | `--no-browser` | Do not open the browser. |
+| `--doctor` | Run the diagnostics, print the report and exit — 1 when any row is `fail`, 0 otherwise. Never starts the server. |
+| `--adb` | Path to `adb.exe` for this run, overriding detection (sets `CRK_WRAITH_ADB`, so the doctor, the server and `--autoconnect` all use it). |
+| `--adb-port` | MuMu adb port the doctor probes (default `16384`, instance 0 — `16384 + 32 × n`). |
 | `--version` | Print `crk-wraith <version>` and exit. |
 
 MuMu 12 instance ports: instance 0 → `16384`, 1 → `16416`, 2 → `16448`
@@ -426,11 +442,12 @@ crk-wraith/
 │  ├─ templates.py   TemplateStore: PNGs on disk, hot reload, scale cache, 4 MB payload guard
 │  ├─ engine.py      FrameHub cache + Engine thread: focus gate, cooldown, jitter, stop conditions, stats
 │  ├─ probe.py       probe_actions: score every action on one frame, predicted tap point
+│  ├─ doctor.py      environment checks: python/deps, config, templates, adb, emulator, capture ms, focus gate
 │  ├─ state.py       AppState wiring (device, engine, config, templates, profiles, log) + StateError
 │  ├─ server.py      FastAPI app, MJPEG stream, JSON API, lifespan shutdown
 │  ├─ demo.py        Synthetic 1280×720 screen with scene transitions
 │  ├─ events.py      Ring-buffer log
-│  └─ cli.py         argparse + uvicorn
+│  └─ cli.py         argparse (--doctor, --adb, --demo …) + uvicorn
 ├─ web/              index.html · style.css · app.js  (no build step)
 ├─ docs/             ARCHITECTURE.md · TEMPLATE_GUIDE.md
 ├─ presets/          crk-farm.json  (starter action outline)
@@ -440,7 +457,7 @@ crk-wraith/
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
 ├─ profiles/         saved config profiles (<name>.json, gitignored)
-└─ tests/            153 tests, pytest
+└─ tests/            190 tests, pytest
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
@@ -453,13 +470,14 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 python -m pytest -q
 ```
 
-153 tests across nine files:
+190 tests across ten files:
 
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 6 | raw `screencap` decoder: 12/16-byte headers, RGBA → BGR, size guards, truncated payloads |
-| `tests/test_config.py` | 45 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip |
-| `tests/test_engine.py` | 40 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, grayscale match on a colour template, grayscale colour-blindness on a hue-swapped screen, single grayscale match at the expected centre |
+| `tests/test_config.py` | 53 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip, retry defaults, retry disk round-trip, retry clamps, `retry_max_ms` raised to the base, `reconnect_after` `0` surviving the pipeline, missing/null falling back to 3, numeric strings, pre-1.7 configs on defaults |
+| `tests/test_doctor.py` | 24 | python and dependency rows, missing/valid/corrupt config, missing and present template refs, adb detection and explicit paths, a connect failure as a `fail` row instead of a crash, happy path, wrong-package and right-package focus rows, `run_checks` clean and with no adb, report formatting with `-> hint` lines, `has_failures` on `fail` rows only, frozen `Check`, CLI parser accepts `--doctor` / `--adb` / `--adb-port`, `main --doctor` exits 1 and reports the adb port |
+| `tests/test_engine.py` | 45 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, grayscale match on a colour template, grayscale colour-blindness on a hue-swapped screen, single grayscale match at the expected centre, flaky device recovering after two failures, `reconnect_after` calling `connect()`, `reconnect_after` 0 never reconnecting and a device without `connect`, waits growing between failed ticks, stats JSON exposing `failures`/`reconnects`/`last_error` |
 | `tests/test_matcher.py` | 19 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize, `all_matches` ordering, NMS suppression, limit cap, threshold cut, ROI window, degenerate inputs |
 | `tests/test_presets.py` | 4 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), `start.ps1` and `start.bat` present |
 | `tests/test_probe.py` | 9 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only |
@@ -467,7 +485,60 @@ python -m pytest -q
 | `tests/test_server.py` | 10 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end |
 | `tests/test_templates.py` | 4 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits |
 
+## Doctor / troubleshooting
+
+```pwsh
+python -m crkwraith --doctor
+python -m crkwraith --doctor --adb "C:\Program Files\Netease\MuMuPlayer-12.0\shell\adb.exe"
+```
+
+One pass, one row per check, nothing started — the server does not come up and
+no taps are sent. Exit code is **1** when any row is `fail`, **0** otherwise, so
+a launcher or CI step can gate on it. `--adb PATH` (or `CRK_WRAITH_ADB`) points
+the adb checks at a specific binary instead of detection.
+
+```
+CRK Wraith doctor - MuMu adb port 16384
+[ok  ] python          3.14.6
+[ok  ] import cv2      importable
+[warn] config          no config yet - defaults apply
+                       -> the dashboard writes it on the first Save
+[FAIL] template refs   missing: claim, confirm, ok, play, ready, replay
+                       -> capture those crops in the dashboard Templates tab
+[ok  ] adb             C:\…\adb.exe
+[FAIL] emulator        adb -s 127.0.0.1:16384 get-state: error: device '127.0.0.1:16384' not found
+                       -> start MuMu Player 12 and open Cookie Run Kingdom, then retry
+```
+
+The emulator, capture and focus rows only appear when adb itself resolved —
+they need **MuMu Player 12 running** (and, for the focus row, Cookie Run
+Kingdom in front, since the check reads the foreground package). The doctor
+probes the MuMu adb port from `--adb-port` (default 16384, instance 0 — the
+same `16384 + 32 × n` rule as the dashboard's Device card); `--port` stays the
+dashboard port.
+
+| Row | Status | What it means |
+|---|---|---|
+| `python` | ok / fail | Interpreter version; fails under 3.10 (`MIN_PYTHON`). |
+| `import cv2`, `import numpy`, `import fastapi`, `import uvicorn` | ok / fail | One row per runtime dependency. A fail prints the exception and hints `pip install -r requirements.txt`. |
+| `config` | ok / warn / fail | Action count, how many are enabled and the `confidence` in `config/crk_config.json`. `warn` when there is no config yet (defaults apply, the dashboard writes it on the first save) or when it holds no actions; `fail` when the file cannot be read. |
+| `config stop template` | ok | Only shown when `stop_template` is set — names it. |
+| `templates` | ok / warn | Count of `*.png` crops in `templates/` and the folder path. `warn` when the folder is empty. |
+| `template refs` | ok / warn / fail | Templates referenced by enabled actions and the stop template. `fail` names the missing ones so you know which crop to recapture; `warn` when nothing references a template. |
+| `adb` | ok / fail | The resolved `adb.exe` (flag, `CRK_WRAITH_ADB`, MuMu install paths, `PATH`). `fail` when it is not found or the path is not a file. |
+| `emulator` | ok / fail | `device.connect()` on the port given to `--port` — serial and screen size from `wm size`. `fail` means MuMu is not running, ADB debugging is off, or the port is wrong (`16384 + 32 × n`). |
+| `capture` | ok / warn / fail | One raw (`fast`) screencap: resolution and milliseconds. `warn` above 900 ms (`CAPTURE_WARN_MS`) — a capture that slow caps the tick rate under ~1 fps. |
+| `focus` | ok / warn | Only when `require_package` is set: the foreground package. `ok` when it matches, `warn` when it is another app or unreadable (the gate will pause or not engage). |
+
+It never raises: every problem becomes a row with a hint. For the engine's
+side of the same story, the Engine card's `failures` row counts failed ticks
+(as `N · M reconnected` once reconnects have happened) and the amber line under
+it is the live `last_error` — `adb: …` or `engine: …` for the tick that failed.
+
 ## Troubleshooting
+
+Start with `python -m crkwraith --doctor` — it answers most of the rows below
+before you have to read a log. Then:
 
 | Symptom | Cause | Fix |
 |---|---|---|

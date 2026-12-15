@@ -435,3 +435,89 @@ def test_match_grayscale_survives_normalised_and_roundtrips_through_disk(tmp_pat
     assert again.match_grayscale is True
     assert again.to_json() == cfg.to_json()
     assert again.to_json()["match_grayscale"] is True
+
+
+# -- v1.7 retry/backoff fields -------------------------------------------
+
+
+def test_retry_defaults_are_the_documented_values():
+    raw = Config().to_json()
+    assert raw["retry_base_ms"] == 1000
+    assert raw["retry_max_ms"] == 15000
+    assert raw["reconnect_after"] == 3
+    cfg = Config().normalised()
+    assert cfg.retry_base_ms == 1000
+    assert cfg.retry_max_ms == 15000
+    assert cfg.reconnect_after == 3
+
+
+def test_retry_fields_roundtrip_through_disk(tmp_path):
+    cfg = Config(retry_base_ms=250, retry_max_ms=4000, reconnect_after=5, actions=[]).normalised()
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    again = Config.load(path)
+    assert again.retry_base_ms == 250
+    assert again.retry_max_ms == 4000
+    assert again.reconnect_after == 5
+    assert again.to_json() == cfg.to_json()
+    assert again.to_json()["retry_base_ms"] == 250
+    assert again.to_json()["retry_max_ms"] == 4000
+    assert again.to_json()["reconnect_after"] == 5
+
+
+def test_retry_numbers_are_clamped():
+    low = Config(retry_base_ms=100, retry_max_ms=999999, reconnect_after=-5).normalised()
+    assert low.retry_base_ms == 200
+    assert low.retry_max_ms == 120000
+    assert low.reconnect_after == 0
+
+    high = Config(retry_base_ms=999999, retry_max_ms=999999, reconnect_after=500).normalised()
+    assert high.retry_base_ms == 60000
+    assert high.retry_max_ms == 120000
+    assert high.reconnect_after == 100
+
+
+def test_retry_max_is_raised_to_the_base_when_lower():
+    cfg = Config.from_json({"retry_base_ms": 5000, "retry_max_ms": 1000, "actions": []})
+    assert cfg.retry_base_ms == 5000
+    assert cfg.retry_max_ms == 5000
+
+
+def test_reconnect_after_zero_survives_the_whole_pipeline(tmp_path):
+    cfg = Config.from_json({"reconnect_after": 0, "actions": []})
+    assert cfg.reconnect_after == 0
+    assert cfg.normalised().reconnect_after == 0
+    assert cfg.to_json()["reconnect_after"] == 0
+
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    assert Config.load(path).reconnect_after == 0
+
+
+def test_reconnect_after_missing_or_null_falls_back_to_three():
+    assert Config.from_json({"actions": []}).reconnect_after == 3
+    assert Config.from_json({"reconnect_after": None, "actions": []}).reconnect_after == 3
+    assert Config.from_json({"reconnect_after": True, "actions": []}).reconnect_after == 3
+    assert Config.from_json({"reconnect_after": "garbage", "actions": []}).reconnect_after == 3
+
+
+def test_reconnect_after_accepts_a_numeric_string():
+    assert Config.from_json({"reconnect_after": "5", "actions": []}).reconnect_after == 5
+    assert Config.from_json({"reconnect_after": "0", "actions": []}).reconnect_after == 0
+
+
+def test_old_config_without_retry_keys_gets_defaults():
+    legacy = {
+        "confidence": 0.85,
+        "tick_ms": 600,
+        "template_width": 1280,
+        "actions": [{"name": "play", "template": "play", "threshold": 0.9, "cooldown_ms": 1000}],
+    }
+    cfg = Config.from_json(legacy)
+    assert cfg.retry_base_ms == 1000
+    assert cfg.retry_max_ms == 15000
+    assert cfg.reconnect_after == 3
+    payload = cfg.to_json()
+    assert payload["retry_base_ms"] == 1000
+    assert payload["retry_max_ms"] == 15000
+    assert payload["reconnect_after"] == 3

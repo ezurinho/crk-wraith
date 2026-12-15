@@ -10,15 +10,16 @@ build step. Everything travels through `adb` — no root, no device-side agent.
 |---|---|---|
 | `crkwraith/adb.py` | Find adb, attach to a MuMu instance (`127.0.0.1:16384 + 32·n`), read `wm size`, capture (`screencap` raw or `-p` PNG), read the focused package from `dumpsys window`, `input tap`. `decode_raw_screencap` parses the raw RGBA buffer. | `Device.size`, `Device.connected`. Raises `AdbError` on any adb or emulator failure. |
 | `crkwraith/matcher.py` | Pure OpenCV matching. `_score_map` (the similarity map: CCOEFF_NORMED, SQDIFF_NORMED fallback for flat templates), `_correlate` (best score + centre off that map), `best_score` (score + centre, optional ROI), `best_match` (threshold + geometry), `all_matches` (every distinct hit above threshold, greedy non-max suppression with a blanking radius of `max(4, min(tw, th) // 2)` around each accepted hit, `limit` cap, optional ROI), `resize_template`. | Nothing. |
-| `crkwraith/config.py` | `ActionSpec` and `Config` dataclasses, validation and clamping in `normalised()`, JSON round-trip, atomic save (tmp + `replace`), `sanitize_name`, `default_config` / `default_home`. `Config` top-level fields: `confidence`, `tick_ms`, `tap_jitter_px`, `tick_jitter_pct`, `template_width`, `fast_capture`, `match_grayscale`, `require_package`, `max_runtime_s`, `idle_limit_ticks`, `post_tap_ms`, `stop_template`, `actions`; `ActionSpec` fields: `name`, `template`, `threshold`, `cooldown_ms`, `tap`, `offset`, `roi`, `require_gone`, `tap_all`, `confirm_ticks` (clamped 1–10 in `normalised()`; `from_json` reads `int(raw.get("confirm_ticks") or 1)` so pre-1.4 configs default to 1), `enabled`. | The config file on disk. |
+| `crkwraith/config.py` | `ActionSpec` and `Config` dataclasses, validation and clamping in `normalised()`, JSON round-trip, atomic save (tmp + `replace`), `sanitize_name`, `default_config` / `default_home`. `Config` top-level fields: `confidence`, `tick_ms`, `tap_jitter_px`, `tick_jitter_pct`, `template_width`, `fast_capture`, `match_grayscale`, `require_package`, `max_runtime_s`, `idle_limit_ticks`, `post_tap_ms`, `retry_base_ms`, `retry_max_ms`, `reconnect_after`, `stop_template`, `actions`; `retry_base_ms` (200–60000, default 1000) and `retry_max_ms` (1000–120000, default 15000) drive the engine's failure backoff, `retry_max_ms` is raised to the base when set lower, and `reconnect_after` (0–100, default 3) is read through `_as_int_default` so `0` (never reconnect) survives instead of falling back to the default; `ActionSpec` fields: `name`, `template`, `threshold`, `cooldown_ms`, `tap`, `offset`, `roi`, `require_gone`, `tap_all`, `confirm_ticks` (clamped 1–10 in `normalised()`; `from_json` reads `int(raw.get("confirm_ticks") or 1)` so pre-1.4 configs default to 1), `enabled`. | The config file on disk. |
 | `crkwraith/templates.py` | `TemplateStore`: owns `templates/*.png`, decodes and caches images in memory, re-scans mtimes for hot reload, caches resized copies per scale, atomic PNG writes, 4 MB data-URL guard. | In-memory images + scale cache, protected by an `RLock`. |
-| `crkwraith/engine.py` | `FrameHub`: single-flight frame cache with a lock, fast-capture toggle callback, tap passthrough, foreground package passthrough. `Engine`: the autoplay thread, stats, stop conditions, stop template, focus gate, jitter, cooldown bookkeeping, `require_gone` arming, `confirm_ticks` confirmation streaks, post-tap settle, `TAP_ALL_LIMIT` (12) capping a `tap_all` batch. | `EngineStats`, `_fired` timestamps, `gone_waiting`, `streaks` (consecutive matching ticks per action), `_stop` event. |
+| `crkwraith/engine.py` | `FrameHub`: single-flight frame cache with a lock, fast-capture toggle callback, tap passthrough, foreground package passthrough. `Engine`: the autoplay thread, stats, stop conditions, stop template, focus gate, jitter, cooldown bookkeeping, `require_gone` arming, `confirm_ticks` confirmation streaks, post-tap settle, `TAP_ALL_LIMIT` (12) capping a `tap_all` batch, failure handling (`_failed_tick` backoff, `_reconnect`). | `EngineStats` (incl. `failures`, `reconnects`, `last_error`), `_fired` timestamps, `gone_waiting`, `streaks` (consecutive matching ticks per action), `_stop` event. |
 | `crkwraith/probe.py` | `probe_actions`: score every configured action against one frame, compute the predicted tap point. Pure function over frame/config/store. | Nothing. |
+| `crkwraith/doctor.py` | Environment diagnostics behind `--doctor`: `Check` (frozen: `name`, `status` `ok`/`warn`/`fail`, `detail`, `hint`), `check_python` (interpreter ≥ `MIN_PYTHON` 3.10 plus `cv2`/`numpy`/`fastapi`/`uvicorn`), `check_config` (missing file → warn + defaults, unreadable → fail, else action counts and `confidence`), `check_templates` (PNG count and every template reference resolved, missing names listed), `check_adb` (detection or an explicit path), `check_device` (`connect()`, screen size, one raw capture timed against `CAPTURE_WARN_MS` 900 ms, focus-gate package), `run_checks` (full sweep, never raises), `has_failures`, `format_report` (ASCII rows, `-> hint` under anything not ok). | Nothing — reads the filesystem and talks to adb. |
 | `crkwraith/state.py` | `AppState`: the composition root. Holds device, hub, engine, config, template store, event log; exposes the operations the HTTP layer calls (`connect`, `set_config`, `frame`, `probe`, `engine_start/stop`, `save_template`, `delete_template`, `list_profiles`, `profile_name`, `save_profile`, `load_profile`, `delete_profile`, `snapshot`, `shutdown`). Raises `StateError` for anything the dashboard can fix. | Runtime wiring behind an `RLock`, plus the profile files under `<home>/profiles/`. |
 | `crkwraith/server.py` | FastAPI app: static dashboard, JSON API (including `GET /api/profiles`, `POST /api/profiles/{name}`, `POST /api/profiles/{name}/load`, `DELETE /api/profiles/{name}`), JPEG frame, MJPEG stream, OpenAPI docs, lifespan hook that stops the engine on shutdown. | Nothing beyond the app object. |
 | `crkwraith/events.py` | `EventLog`: thread-safe ring buffer (`deque(maxlen=400)`), monotonic `seq`, incremental `since(cursor)`. | The ring buffer behind a `Lock`. |
 | `crkwraith/demo.py` | `DemoDevice`: drop-in replacement for `Device` — 1280×720 synthetic screen, three scenes (home → result → reward), answers taps by changing scene, reports package `com.devsisters.ck` while `focused` is true. | Scene, tap list. |
-| `crkwraith/cli.py` | argparse (`--host`, `--port`, `--home`, `--demo`, `--autoconnect`, `--no-browser`, `--version`), builds `AppState`, optional autoconnect, opens the browser, runs uvicorn. | Nothing. |
+| `crkwraith/cli.py` | argparse (`--host`, `--port`, `--home`, `--demo`, `--autoconnect`, `--no-browser`, `--doctor`, `--adb`, `--adb-port`, `--version`). `--adb PATH` sets `CRK_WRAITH_ADB` before anything else, so detection in the doctor, the server and `--autoconnect` all see it. `--doctor` calls `run_checks(home, port=adb_port, adb_path=args.adb)` with `adb_port` from `--adb-port` (default 16384, the MuMu instance-0 adb port — not the dashboard port), prints `format_report(...)` and returns `1` when `has_failures(...)`, `0` otherwise, without touching `AppState` or uvicorn. Otherwise it builds `AppState`, optionally autoconnects, opens the browser, runs uvicorn. | Nothing. |
 | `web/index.html`, `web/style.css`, `web/app.js` | Dashboard: four views (Control, Actions, Templates, Speed), polled state every 600 ms, events every 800 ms, MJPEG `<img>` stream, canvas crop overlay, Probe panel, settings grid, actions table, template grid. | Browser-side draft config and UI state only. |
 
 ## Data flow
@@ -63,7 +64,7 @@ The dashboard never taps on its own; it reads snapshots and posts commands.
 
 | Owner | Concurrency | Notes |
 |---|---|---|
-| Engine thread (`crk-engine`, daemon) | One per `Engine.start()`. Loops until `_stop` is set. | Reads config through the callable every tick, so dashboard edits apply next tick with no restart. `AdbError` and any other exception are logged; the loop waits 1 s and continues. Only the requested exception classes are broad-caught on purpose: the thread must survive a bad config edit. |
+| Engine thread (`crk-engine`, daemon) | One per `Engine.start()`. Loops until `_stop` is set. | Reads config through the callable every tick, so dashboard edits apply next tick with no restart. `AdbError` and any other exception go through `_failed_tick`: stats, backoff wait and a scheduled reconnect, then the loop continues. Only the requested exception classes are broad-caught on purpose: the thread must survive a bad config edit. |
 | `FrameHub._lock` | Held during `device.capture` | One capture at a time across engine, `/api/frame`, `/api/probe` and the MJPEG generator. The engine asks for `max_age=0.0` (fresh); the preview reuses the frame up to 120 ms (`max_age`). A slow adb call serialises preview and engine — by design, because concurrent `screencap` on one emulator is slower and flakier. |
 | `TemplateStore._lock` (`RLock`) | Guards image cache, mtime map and scale cache | `scaled()` keeps only the most recent scale key: the engine runs one resolution at a time. A scale change rebuilds the cache. |
 | `EventLog._lock` (`Lock`) | Guards sequence counter and deque | `since(cursor)` returns `(latest_seq, events_after_cursor)`. The dashboard keeps `cursor` and never re-renders lines it already has. |
@@ -163,6 +164,53 @@ for actions that are no longer enabled are pruned every tick. An action whose
 cooldown holds it — matched, not idle, not fired. The increment happens before
 the `require_gone` and cooldown checks, so those gates still apply once the
 streak is satisfied.
+
+## Failure path
+
+`Engine._run` keeps two locals for this: `fail_streak` (consecutive failed ticks,
+reset to 0 on every good tick and after a successful reconnect) and `last_cfg`
+(the config read at the top of the current tick, so a failure in the very first
+tick — before `self._config()` returned — still backs off on the documented
+defaults of 1000 ms base / 15000 ms cap).
+
+Both `except` arms around the tick body (`AdbError` and `Exception`) do nothing
+but `fail_streak = self._failed_tick(text, fail_streak, last_cfg)` and
+`continue`, where `text` is `adb: <exc>` or `engine: <Type>: <exc>`.
+`_failed_tick` then:
+
+1. `streak += 1`, `stats.failures += 1`, `stats.last_error = text`.
+2. Computes `wait = min(cap, base * 2 ** min(streak - 1, 16))` — the exponent is
+   capped so a long outage cannot overflow, the `min` against `retry_max_ms`
+   caps the wait at 15 s by default.
+3. Logs the text **once per streak**, at error level, on `streak == 1` only.
+   The capped backoff is announced too, but once: when this failure's wait
+   reaches the cap and the previous step's wait did not (`prev < cap &&
+   wait >= cap`), it logs `retry backoff capped at <cap>s — retrying every
+   <cap>s`. Nothing is logged per tick while the wait sits at the cap.
+4. When `cfg.reconnect_after` is non-zero and `streak % reconnect_after == 0`,
+   calls `_reconnect()`. `_reconnect` returns `False` immediately when `_stop`
+   is already set, then does `getattr(self._hub.device, "connect", None)` and
+   stays silent when the device does not expose one — test doubles need not
+   implement it (`Device` and `DemoDevice` both do). A `connect()` that raises
+   logs `reconnect failed: <exc>` and returns `False`; a success bumps
+   `stats.reconnects`, logs `adb reconnected — retrying` and returns `True`,
+   which resets `streak` to 0 so the next failure logs at error level again.
+   On a successful reconnect the wait is shortened to `min(base, 0.25)` s — a
+   working reconnect should not sit out the old exponential backoff.
+5. Waits `wait` on `self._stop`, so `stop()` still lands immediately.
+
+The reconnect therefore happens *before* the wait and only on the scheduled
+failure counts — a run whose `reconnect_after` is 0 never calls `connect()`.
+
+Recovery is detected on the next good tick: when `fail_streak` is non-zero the
+loop logs `recovered after <N> failed tick(s)`, resets the streak and clears
+`stats.last_error`. A focus-gate pause counts as a good tick for the same
+purpose: a paused tick also resets `fail_streak` and clears `last_error`, so a
+stale `adb: …` line does not sit in the Engine card while the gate is waiting. `stats.failures` and `stats.reconnects` are counters for the
+whole run; `last_error` is the *current* error, empty while healthy, and
+`EngineStats.to_json()` carries all three so `/api/state` → `engine.failures`,
+`engine.reconnects`, `engine.last_error` drives the dashboard's `failures` row
+and the amber `#stError` line (shown only while `running` is true).
 
 ## Profiles
 
