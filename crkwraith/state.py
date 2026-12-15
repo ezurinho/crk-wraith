@@ -7,8 +7,9 @@ from pathlib import Path
 from uuid import uuid4
 
 from . import __version__
-from .adb import AdbError, Device, detect_adb
+from .adb import DEFAULT_PORT, AdbError, Device, detect_adb
 from .config import Config, default_config, sanitize_name
+from .doctor import has_failures, run_checks
 from .engine import Engine, FrameHub
 from .events import EventLog
 from .probe import probe_actions
@@ -30,6 +31,8 @@ class AppState:
         self.store = TemplateStore(self.home / "templates")
         self._lock = threading.RLock()
         self.config = self._load_config()
+        self._doctor_lock = threading.Lock()
+        self._doctor_cache: dict | None = None
         self.device: Device | None = None
         self.hub: FrameHub | None = None
         self.engine: Engine | None = None
@@ -235,6 +238,106 @@ class AppState:
                 self.config.save(self.config_path)
         self.log.info(f"template saved: {info.name}.png ({info.width}x{info.height})")
         return info.to_json()
+
+    def rename_template(self, old: str, new: str) -> dict:
+        """Rename the PNG and repoint any action, stop template or profile that referenced it."""
+        try:
+            info = self.store.rename(old, new)
+        except ValueError as exc:
+            raise StateError(str(exc)) from exc
+        old_clean = sanitize_name(old)
+        new_clean = info.name
+        if new_clean == old_clean:
+            # same name after sanitising ("play" -> "Play"): nothing to repoint, nothing to write
+            return {"template": info.to_json(), "config": self.config_json(),
+                    "repinned": False, "profiles_updated": []}
+        with self._lock:
+            repinned_actions = [a for a in self.config.actions if a.template == old_clean]
+            repinned_stop = self.config.stop_template == old_clean
+            changed = bool(repinned_actions) or repinned_stop
+            if changed:
+                for action in repinned_actions:
+                    action.template = new_clean
+                if repinned_stop:
+                    self.config.stop_template = new_clean
+                try:
+                    self._save_active(self.config)
+                except StateError:
+                    # put memory and disk back the way they were before the rename
+                    for action in repinned_actions:
+                        action.template = old_clean
+                    if repinned_stop:
+                        self.config.stop_template = old_clean
+                    try:
+                        self.store.rename(new_clean, old_clean)
+                    except ValueError:
+                        pass        # the PNG stays renamed; the config still points at the old name
+                    raise
+        # profiles can reference the old name even when the live config does not
+        profiles_updated = self._repoint_profiles(old_clean, new_clean)
+        self.log.info(f"template renamed: {old_clean}.png -> {new_clean}.png"
+                      + (" (config updated)" if changed else ""))
+        return {"template": info.to_json(), "config": self.config_json(),
+                "repinned": changed, "profiles_updated": profiles_updated}
+
+    def _repoint_profiles(self, old_clean: str, new_clean: str) -> list[str]:
+        """Saved profiles hold full configs: swap the template name there too so loading one stays valid."""
+        directory = self._profiles_dir()
+        if not directory.is_dir():
+            return []
+        updated: list[str] = []
+        for path in sorted(directory.glob("*.json")):
+            if not path.is_file() or path.stem != path.stem.lower():
+                continue
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not isinstance(raw, dict):
+                continue
+            touched = False
+            for action in raw.get("actions") or []:
+                if isinstance(action, dict) and action.get("template") == old_clean:
+                    action["template"] = new_clean
+                    touched = True
+            if raw.get("stop_template") == old_clean:
+                raw["stop_template"] = new_clean
+                touched = True
+            if not touched:
+                continue
+            tmp = path.with_suffix(f".{uuid4().hex[:8]}.tmp")
+            tmp.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+            tmp.replace(path)
+            updated.append(path.stem)
+        return updated
+
+    def doctor(self) -> dict:
+        """Run the environment checks against the live state (demo mode skips the emulator probe).
+
+        One sweep at a time: a second caller while adb is still answering gets the last result.
+        """
+        if not self._doctor_lock.acquire(blocking=False):
+            cached = self._doctor_cache
+            if cached is not None:
+                return {**cached, "cached": True}
+            return {"checks": [{"name": "doctor", "status": "warn", "detail": "a check is already running",
+                                "hint": "retry in a moment"}], "failures": 0, "ok": True, "cached": False}
+        try:
+            port = getattr(self.device, "port", None) or DEFAULT_PORT
+            adb_path = None if self.demo else getattr(self.device, "adb_path", None)
+            checks = run_checks(self.home, port=port, adb_path=adb_path, probe_device=not self.demo)
+            result = {
+                "checks": [
+                    {"name": c.name, "status": c.status, "detail": c.detail, "hint": c.hint} for c in checks
+                ],
+                "failures": len([c for c in checks if c.status == "fail"]),
+                "ok": not has_failures(checks),
+                "cached": False,
+            }
+            self._doctor_cache = result
+            return result
+        finally:
+            self._doctor_lock.release()
 
     def delete_template(self, name: str) -> None:
         try:

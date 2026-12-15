@@ -220,6 +220,64 @@ def test_api_profile_unknown_load_is_400_and_delete_is_404(client):
     assert "no profile" in res.json()["detail"]
 
 
+def _png(w: int = 40, h: int = 30) -> bytes:
+    import cv2
+    import numpy as np
+
+    img = np.full((h, w, 3), 120, dtype=np.uint8)
+    img[5:15, 5:20] = 250
+    ok, buf = cv2.imencode(".png", img)
+    assert ok
+    return buf.tobytes()
+
+
+def test_rename_template_repoints_actions_and_stop_template(state):
+    state.store.save_png("play", _png())
+    state.store.save_png("stop", _png())
+    state.set_config({
+        "stop_template": "stop",
+        "actions": [
+            {"name": "a1", "template": "play", "threshold": 0.85, "cooldown_ms": 100},
+            {"name": "a2", "template": "play", "threshold": 0.85, "cooldown_ms": 100},
+            {"name": "a3", "template": "stop", "threshold": 0.85, "cooldown_ms": 100},
+        ],
+    })
+
+    result = state.rename_template("stop", "done")
+    assert result["repinned"] is True
+    assert result["template"]["name"] == "done"
+    assert result["config"]["stop_template"] == "done"
+    assert [a["template"] for a in result["config"]["actions"]] == ["play", "play", "done"]
+
+    on_disk = json.loads(state.config_path.read_text(encoding="utf-8"))
+    assert on_disk["stop_template"] == "done"
+    assert [a["template"] for a in on_disk["actions"]] == ["play", "play", "done"]
+
+    result = state.rename_template("play", "tap")
+    assert result["repinned"] is True
+    on_disk = json.loads(state.config_path.read_text(encoding="utf-8"))
+    assert [a["template"] for a in on_disk["actions"]] == ["tap", "tap", "done"]
+
+
+def test_rename_unreferenced_template_leaves_config_untouched(state):
+    state.store.save_png("loose", _png())
+    state.set_config({
+        "actions": [{"name": "a1", "template": "other", "threshold": 0.85, "cooldown_ms": 100}],
+    })
+    before = state.config_path.read_bytes()
+
+    result = state.rename_template("loose", "moved")
+    assert result["repinned"] is False
+    assert result["template"]["name"] == "moved"
+    assert state.config_path.read_bytes() == before
+    assert [a["template"] for a in result["config"]["actions"]] == ["other"]
+
+
+def test_rename_missing_template_raises_state_error(state):
+    with pytest.raises(StateError, match="no template named ghost"):
+        state.rename_template("ghost", "other")
+
+
 def test_api_profile_corrupt_is_400(client):
     assert client.put("/api/config", json=distinctive_config()).status_code == 200
     live = client.get("/api/config").json()
@@ -234,3 +292,41 @@ def test_api_profile_corrupt_is_400(client):
     assert res.status_code == 400
     assert "unreadable" in res.json()["detail"]
     assert client.get("/api/config").json()["tick_ms"] == 900
+
+
+def test_rename_template_repoints_saved_profiles(state):
+    state.store.save_png("play", _png())
+    state.set_config({
+        "stop_template": "play",
+        "actions": [{"name": "a1", "template": "play", "threshold": 0.85, "cooldown_ms": 100}],
+    })
+    state.save_profile("farm")
+    other = state.config.to_json()
+    other["actions"][0]["template"] = "something-else"
+    other["stop_template"] = ""
+    assert state.set_config(other)["actions"][0]["template"] == "something-else"
+    state.save_profile("arena")
+
+    result = state.rename_template("play", "tap")
+    assert result["profiles_updated"] == ["farm"]
+
+    farm = json.loads((state.home / "profiles" / "farm.json").read_text(encoding="utf-8"))
+    assert farm["stop_template"] == "tap"
+    assert farm["actions"][0]["template"] == "tap"
+    arena = json.loads((state.home / "profiles" / "arena.json").read_text(encoding="utf-8"))
+    assert arena["actions"][0]["template"] == "something-else"
+    assert arena["stop_template"] == ""
+
+
+def test_rename_template_same_slug_is_a_noop(state):
+    state.store.save_png("play", _png())
+    state.set_config({
+        "actions": [{"name": "a1", "template": "play", "threshold": 0.85, "cooldown_ms": 100}],
+    })
+    before = state.config_path.read_bytes()
+
+    result = state.rename_template("play", "Play")
+    assert result["repinned"] is False
+    assert result["profiles_updated"] == []
+    assert result["template"]["name"] == "play"
+    assert state.config_path.read_bytes() == before

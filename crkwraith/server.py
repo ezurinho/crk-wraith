@@ -32,6 +32,11 @@ class TemplateBody(BaseModel):
     png: str
 
 
+class TemplateRenameBody(BaseModel):
+    old: str
+    new: str
+
+
 def encode_jpeg(frame, quality: int = 72) -> bytes:
     ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
     if not ok:
@@ -210,6 +215,18 @@ def create_app(state: AppState) -> FastAPI:
         except StateError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return {"deleted": name}
+
+    @app.post("/api/templates/rename")
+    def api_template_rename(body: TemplateRenameBody) -> dict:
+        try:
+            return state.rename_template(body.old, body.new)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # -- diagnostics ---------------------------------------------------
+    @app.get("/api/doctor")
+    def api_doctor() -> dict:
+        return state.doctor()
 
     # -- log -----------------------------------------------------------
     @app.get("/api/events")

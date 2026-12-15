@@ -1123,9 +1123,45 @@
         <div class="tpl-info">
           <div class="tpl-name" title="${esc(tpl.name)}">${esc(tpl.name)}.png</div>
           <span class="tpl-dims">${tpl.width}×${tpl.height}</span>
-          <button class="btn sm icon ghost danger" title="Delete template">✕</button>
+          <div class="tpl-actions">
+            <button class="btn sm icon ghost tpl-ren" title="Rename template">✎</button>
+            <button class="btn sm icon ghost danger tpl-del" title="Delete template">✕</button>
+          </div>
         </div>`;
-      card.querySelector('button').addEventListener('click', async () => {
+      card.querySelector('.tpl-ren').addEventListener('click', async () => {
+        const answer = window.prompt(`New name for ${tpl.name}`, tpl.name);
+        if (answer === null) return;
+        const value = answer.trim();
+        if (!value || value === tpl.name) return;
+        try {
+          const res = await api('/api/templates/rename', { method: 'POST', body: { old: tpl.name, new: value } });
+          if (res.template.name === tpl.name) {
+            toast(`name unchanged: ${tpl.name}`, 'ok');     // sanitised to the same slug — keep the draft
+            templatesKey = '';
+            await pollState();
+            return;
+          }
+          // the server rewrote action.template / stop_template: adopt the saved config, even over a dirty draft
+          const dropped = state.dirty;
+          const note = dropped ? ' · server config applied, draft replaced' : '';
+          const pins = res.profiles_updated && res.profiles_updated.length
+            ? ` · profile${res.profiles_updated.length > 1 ? 's' : ''} updated: ${res.profiles_updated.join(', ')}`
+            : '';
+          toast(`renamed ${tpl.name} → ${res.template.name}${note}${pins}`, 'ok');
+          templatesKey = '';
+          resetProbe();
+          if (!state.roiDraw) {
+            // a live ROI draw still points at the old name; leave the draft dirty so it is not swapped under it
+            state.dirty = false;
+            state.actionsKey = '';
+          }
+          await pollState();
+          await pollEvents();
+        } catch (err) {
+          toast(err.message, 'err');
+        }
+      });
+      card.querySelector('.tpl-del').addEventListener('click', async () => {
         try {
           await api(`/api/templates/${encodeURIComponent(tpl.name)}`, { method: 'DELETE' });
           toast(`removed ${tpl.name}.png`, 'ok');
@@ -1181,6 +1217,49 @@
     resetProbe();
     await pollState();
     await pollEvents();
+  });
+
+  /* ── doctor panel ────────────────────────────────────────────── */
+  const DOC_STATUS = { ok: 'ok', warn: 'warn', fail: 'err' };
+
+  function doctorRowHtml(check) {
+    const cls = DOC_STATUS[check.status] || 'err';
+    const hint = cls !== 'ok' && check.hint ? `<div class="doc-hint">${esc(check.hint)}</div>` : '';
+    return `<div class="doc-row ${cls}">
+      <div class="doc-top">
+        <span class="doc-name" title="${esc(check.name)}">${esc(check.name)}</span>
+        <span class="pill ${cls}">${esc(check.status)}</span>
+      </div>
+      <div class="doc-detail">${esc(check.detail)}</div>
+      ${hint}
+    </div>`;
+  }
+
+  function renderDoctor(res) {
+    const checks = Array.isArray(res.checks) ? res.checks : [];
+    const counts = { ok: 0, warn: 0, fail: 0 };
+    for (const check of checks) {
+      const bucket = check.status === 'ok' ? 'ok' : check.status === 'warn' ? 'warn' : 'fail';
+      counts[bucket] += 1;
+    }
+    $('#doctorSummary').textContent = res.ok
+      ? 'all checks passed'
+      : `${counts.ok} ok · ${counts.warn} warn · ${counts.fail} fail`;
+    $('#doctorRows').innerHTML = checks.map(doctorRowHtml).join('');
+  }
+
+  $('#btnDoctor').addEventListener('click', async () => {
+    const btn = $('#btnDoctor');
+    btn.disabled = true;
+    btn.textContent = 'Running…';
+    try {
+      renderDoctor(await api('/api/doctor'));
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Run checks';
+    }
   });
 
   /* ── speed view ──────────────────────────────────────────────── */

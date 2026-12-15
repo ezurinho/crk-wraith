@@ -145,7 +145,8 @@ def _guard(name: str, call) -> list[Check]:
         return [Check(name, "fail", f"{type(exc).__name__}: {exc}", "run with an adb shell to see the full error")]
 
 
-def run_checks(home: Path, port: int = DEFAULT_PORT, adb_path: str | None = None) -> list[Check]:
+def run_checks(home: Path, port: int = DEFAULT_PORT, adb_path: str | None = None,
+               probe_device: bool = True) -> list[Check]:
     """Full diagnostic sweep. Never raises: every problem becomes a row."""
     rows = _guard("python", check_python)
     cfg_box: list[Config] = [default_config()]
@@ -167,7 +168,7 @@ def run_checks(home: Path, port: int = DEFAULT_PORT, adb_path: str | None = None
         return adb_rows
 
     rows.extend(_guard("adb", _adb))
-    if adb_box:
+    if adb_box and probe_device:
         rows.extend(_guard("emulator", lambda: check_device(adb_box[0], port, cfg)[0]))
     return rows
 

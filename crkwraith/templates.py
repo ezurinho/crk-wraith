@@ -170,3 +170,27 @@ class TemplateStore:
         path.unlink()
         self.reload()
         return True
+
+    def rename(self, old: str, new: str) -> TemplateInfo:
+        """Rename the PNG on disk. Refuses to overwrite an existing template."""
+        old_clean = sanitize_name(old)
+        new_clean = sanitize_name(new)
+        with self._lock:
+            self._refresh()
+            if old_clean == new_clean:
+                info = self.info(old_clean)
+                if info is None:
+                    raise ValueError(f"no template named {old_clean}")
+                return info
+            src = self.folder / f"{old_clean}.png"
+            dst = self.folder / f"{new_clean}.png"
+            if not src.is_file():
+                raise ValueError(f"no template named {old_clean}")
+            if dst.exists():
+                raise ValueError(f"template {new_clean} already exists")
+            os.replace(src, dst)
+            self.reload()
+        info = self.info(new_clean)
+        if info is None:
+            raise ValueError("template vanished right after renaming")
+        return info

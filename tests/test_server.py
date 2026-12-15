@@ -166,6 +166,59 @@ def test_engine_stops_itself_on_max_runtime(client):
     assert engine["taps"] >= 1
 
 
+def test_api_template_rename_repins_config(client):
+    frame = demo_frame(client)
+    assert client.post("/api/templates", json={"name": "play", "png": crop_png(frame, "play")}).status_code == 200
+    cfg = client.get("/api/config").json()
+    cfg["stop_template"] = "play"
+    cfg["actions"] = [
+        {"name": "play", "template": "play", "threshold": 0.85, "cooldown_ms": 100},
+    ]
+    assert client.put("/api/config", json=cfg).status_code == 200
+
+    res = client.post("/api/templates/rename", json={"old": "play", "new": "tapped"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["repinned"] is True
+    assert body["template"]["name"] == "tapped"
+    assert body["config"]["stop_template"] == "tapped"
+    assert [a["template"] for a in body["config"]["actions"]] == ["tapped"]
+
+    assert [t["name"] for t in client.get("/api/templates").json()] == ["tapped"]
+    assert client.get("/api/templates/tapped").status_code == 200
+    assert client.get("/api/templates/play").status_code == 404
+
+
+def test_api_template_rename_missing_and_collision_are_400(client):
+    frame = demo_frame(client)
+    assert client.post("/api/templates", json={"name": "play", "png": crop_png(frame, "play")}).status_code == 200
+    assert client.post("/api/templates", json={"name": "claim", "png": crop_png(frame, "claim")}).status_code == 200
+
+    missing = client.post("/api/templates/rename", json={"old": "ghost", "new": "anything"})
+    assert missing.status_code == 400
+    assert "no template named ghost" in missing.json()["detail"]
+
+    collision = client.post("/api/templates/rename", json={"old": "play", "new": "claim"})
+    assert collision.status_code == 400
+    assert "already exists" in collision.json()["detail"]
+    assert {t["name"] for t in client.get("/api/templates").json()} == {"play", "claim"}
+
+
+def test_api_doctor_demo_skips_emulator_probe(client):
+    res = client.get("/api/doctor")
+    assert res.status_code == 200
+    body = res.json()
+    assert isinstance(body["checks"], list) and body["checks"]
+    assert isinstance(body["failures"], int)
+    assert isinstance(body["ok"], bool)
+    assert body["ok"] is (body["failures"] == 0)
+    names = [row["name"] for row in body["checks"]]
+    assert "emulator" not in names
+    assert any(row["name"] == "python" and row["status"] == "ok" for row in body["checks"])
+    adb_rows = [row for row in body["checks"] if row["name"] == "adb"]
+    assert all(row["detail"] != "not a file: demo" for row in adb_rows), adb_rows
+
+
 def test_engine_stops_itself_on_idle_limit(client):
     # no template uploaded at all: every tick is a miss, so the idle limit ends the run
     cfg = {

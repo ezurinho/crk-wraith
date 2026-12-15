@@ -250,6 +250,35 @@ def test_run_checks_clean_when_everything_is_wired(tmp_path, monkeypatch):
     assert has_failures(rows) is False, [(r.name, r.status, r.detail) for r in rows]
 
 
+def test_run_checks_probe_device_false_never_builds_a_device(tmp_path, monkeypatch):
+    adb = tmp_path / "adb.exe"
+    adb.write_bytes(b"MZ")
+    monkeypatch.setattr(doctor, "detect_adb", lambda: str(adb))
+
+    def boom(*args, **kwargs):
+        raise AssertionError("Device must not be constructed when probe_device=False")
+
+    monkeypatch.setattr(doctor, "Device", boom)
+    rows = run_checks(tmp_path, port=16400, probe_device=False)
+    names = [row.name for row in rows]
+    assert "emulator" not in names
+    assert by_name(rows, "adb")[0].status == "ok"
+    assert "python" in names
+
+
+def test_run_checks_probe_device_true_probes_the_emulator(tmp_path, monkeypatch):
+    adb = tmp_path / "adb.exe"
+    adb.write_bytes(b"MZ")
+    monkeypatch.setattr(doctor, "detect_adb", lambda: str(adb))
+    install_device(monkeypatch, FakeDevice(connect_error=AdbError("emulator at 127.0.0.1:16400 is not answering")))
+
+    rows = run_checks(tmp_path, port=16400, probe_device=True)
+    emulator = by_name(rows, "emulator")
+    assert emulator, [row.name for row in rows]
+    assert emulator[0].status == "fail"
+    assert "not answering" in emulator[0].detail
+
+
 def test_format_report_prints_every_check_and_failure_hints():
     checks = [
         Check("python", "ok", "3.14.0"),

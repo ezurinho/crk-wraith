@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-190%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.7.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-207%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.8.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](assets/screenshot-control.png)
 
-*Screenshots are from the current dashboard (1.6.0).*
+*Screenshots are from the 1.6.0 dashboard — the Control view has since gained the Doctor card and the Templates view a rename button; the images were not regenerated.*
 
 ---
 
@@ -45,7 +45,8 @@ cropped PNGs need refreshing, never the engine.
 - **Grayscale matching** — `match_grayscale: true` converts the frame and templates to luminance before matching: about 1.7× faster per template, at the cost of hue — two buttons that differ only in colour score 1.0 against each other.
 - **Dry run** — logs every match and score without tapping, so you can tune thresholds safely.
 - **Self-healing** — a failed tick does not spin: `retry_base_ms` doubles per consecutive failure up to `retry_max_ms`, and every `reconnect_after` consecutive failures the engine calls `device.connect()` to re-attach a dropped emulator. A reconnect that works resets the streak and retries after at most 250 ms instead of sitting out the grown backoff. The first failure logs at error level, the capped backoff is announced once, a reconnect logs `adb reconnected — retrying`, and a good tick logs `recovered after N failed tick(s)`. `failures`, `reconnects` and `last_error` are in the stats, and the Engine card shows a `failures` row plus the current error in amber while the engine runs.
-- **Doctor** — `python -m crkwraith --doctor` runs one pass over python and its deps, config, templates and their references, adb, the emulator, capture speed and the focus gate, prints a row per check with a `-> hint` under anything not ok, and exits 1 if any row failed.
+- **Template rename** — the `✎` button on a template card renames the PNG and the server repoints every action and the `stop_template` that referenced the old name, saving the config only when something changed. `POST /api/templates/rename` with `{ old, new }` returns the renamed template, the updated config, `repinned` and `profiles_updated` (saved profiles that referenced the old name are rewritten too); a missing source, a name that already exists or a same-slug rename (`play` → `Play`) is handled without touching the config.
+- **Doctor** — `python -m crkwraith --doctor` runs one pass over python and its deps, config, templates and their references, adb, the emulator, capture speed and the focus gate, prints a row per check with a `-> hint` under anything not ok, and exits 1 if any row failed. The same sweep runs from the dashboard: Control → **Doctor** → **Run checks** hits `GET /api/doctor` and renders the rows; in demo mode the emulator row is skipped.
 - **Resilient** — adb hiccups are logged and retried with the backoff above; a missing template is reported, not fatal.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
 - **Speed hack** — `tools/crk_speed.lua` for GameGuardian (2.5× local time, farm only).
@@ -167,12 +168,20 @@ How to tune with it:
 | Where | What |
 |---|---|
 | `templates/<name>.png` | One crop per button. The filename stem **is** the template name. |
-| Dashboard → Templates | Thumbnail grid: dimensions, delete, drag-and-drop PNG import. |
+| Dashboard → Templates | Thumbnail grid: dimensions, rename, delete, drag-and-drop PNG import. |
 | `template_width` in config | Reference resolution of the crops. Set automatically to the device width on the first capture. `0` means templates already match the device. |
 
 Rules of thumb: crop tight; avoid animated areas; after a UI change recapture
 instead of lowering the threshold below ~0.80. The full workflow, thresholds
 per situation and the resolution rules live in [docs/TEMPLATE_GUIDE.md](docs/TEMPLATE_GUIDE.md).
+
+Rename a template with `✎` on its card. The server moves the PNG and updates
+every `action.template` and `stop_template` that pointed at the old name (the
+config is written only when something was repinned), and the dashboard adopts
+the rewritten config — a dirty draft is replaced, and the toast says so. The
+API is `POST /api/templates/rename` with `{"old", "new"}` → `{"template",
+"config", "repinned", "profiles_updated"}`; a same-slug rename is a no-op; a missing source or a colliding target name is a 400
+and leaves both files untouched.
 
 ## Config
 
@@ -392,7 +401,7 @@ python -m crkwraith [--host 127.0.0.1] [--port 8791] [--home DIR]
 | `--demo` | Synthetic device, no emulator. |
 | `--autoconnect` | Try `127.0.0.1:16384` on startup. |
 | `--no-browser` | Do not open the browser. |
-| `--doctor` | Run the diagnostics, print the report and exit — 1 when any row is `fail`, 0 otherwise. Never starts the server. |
+| `--doctor` | Run diagnostics, print the report, exit — 1 when any row is `fail`, 0 otherwise. Never starts the server. The dashboard's Control → Doctor card runs the same sweep; in demo mode the emulator row is skipped. |
 | `--adb` | Path to `adb.exe` for this run, overriding detection (sets `CRK_WRAITH_ADB`, so the doctor, the server and `--autoconnect` all use it). |
 | `--adb-port` | MuMu adb port the doctor probes (default `16384`, instance 0 — `16384 + 32 × n`). |
 | `--version` | Print `crk-wraith <version>` and exit. |
@@ -425,7 +434,9 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | GET | `/api/templates` | List templates with dimensions and mtime |
 | GET | `/api/templates/{name}` | Template PNG |
 | POST | `/api/templates` | Upload `{ name, png }`, `png` is a base64 data URL; 4 MB guard |
+| POST | `/api/templates/rename` | `{ old, new }` → `{ template, config, repinned, profiles_updated }`; repoints actions, `stop_template` and saved profiles; same-slug rename is a no-op with `repinned: false`; 400 on missing source or collision |
 | DELETE | `/api/templates/{name}` | Delete; 404 when missing |
+| GET | `/api/doctor` | `{ checks: [{name, status, detail, hint}], failures, ok }` — environment diagnostics; demo mode skips the emulator probe |
 | GET | `/api/events?since=N` | Incremental log: `{ cursor, events }` |
 
 OpenAPI docs at `/api/docs`. The engine is stopped on server shutdown by the
@@ -439,11 +450,11 @@ crk-wraith/
 │  ├─ adb.py         MuMu adb bridge: connect, wm size, screencap (raw + PNG), dumpsys focus, input tap
 │  ├─ matcher.py     _correlate / best_score / best_match / resize_template, flat-template fallback, ROI
 │  ├─ config.py      ActionSpec + Config: validation, clamping, atomic save, default outline
-│  ├─ templates.py   TemplateStore: PNGs on disk, hot reload, scale cache, 4 MB payload guard
+│  ├─ templates.py   TemplateStore: PNGs on disk, rename, hot reload, scale cache, 4 MB payload guard
 │  ├─ engine.py      FrameHub cache + Engine thread: focus gate, cooldown, jitter, stop conditions, stats
 │  ├─ probe.py       probe_actions: score every action on one frame, predicted tap point
-│  ├─ doctor.py      environment checks: python/deps, config, templates, adb, emulator, capture ms, focus gate
-│  ├─ state.py       AppState wiring (device, engine, config, templates, profiles, log) + StateError
+│  ├─ doctor.py      environment checks: python/deps, config, templates, adb, emulator (skippable), capture ms, focus gate
+│  ├─ state.py       AppState wiring (device, engine, config, templates, profiles, log), rename_template, doctor + StateError
 │  ├─ server.py      FastAPI app, MJPEG stream, JSON API, lifespan shutdown
 │  ├─ demo.py        Synthetic 1280×720 screen with scene transitions
 │  ├─ events.py      Ring-buffer log
@@ -457,7 +468,7 @@ crk-wraith/
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
 ├─ profiles/         saved config profiles (<name>.json, gitignored)
-└─ tests/            190 tests, pytest
+└─ tests/            207 tests, pytest
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
@@ -470,20 +481,20 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 python -m pytest -q
 ```
 
-190 tests across ten files:
+207 tests across ten files:
 
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 6 | raw `screencap` decoder: 12/16-byte headers, RGBA → BGR, size guards, truncated payloads |
 | `tests/test_config.py` | 53 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip, retry defaults, retry disk round-trip, retry clamps, `retry_max_ms` raised to the base, `reconnect_after` `0` surviving the pipeline, missing/null falling back to 3, numeric strings, pre-1.7 configs on defaults |
-| `tests/test_doctor.py` | 24 | python and dependency rows, missing/valid/corrupt config, missing and present template refs, adb detection and explicit paths, a connect failure as a `fail` row instead of a crash, happy path, wrong-package and right-package focus rows, `run_checks` clean and with no adb, report formatting with `-> hint` lines, `has_failures` on `fail` rows only, frozen `Check`, CLI parser accepts `--doctor` / `--adb` / `--adb-port`, `main --doctor` exits 1 and reports the adb port |
+| `tests/test_doctor.py` | 26 | python and dependency rows, missing/valid/corrupt config, missing and present template refs, adb detection and explicit paths, a connect failure as a `fail` row instead of a crash, happy path, wrong-package and right-package focus rows, `run_checks` clean and with no adb, `probe_device=False` never constructing a `Device` while the adb row still passes, `probe_device=True` probing the emulator, report formatting with `-> hint` lines, `has_failures` on `fail` rows only, frozen `Check`, CLI parser accepts `--doctor` / `--adb` / `--adb-port`, `main --doctor` exits 1 and reports the adb port |
 | `tests/test_engine.py` | 45 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, grayscale match on a colour template, grayscale colour-blindness on a hue-swapped screen, single grayscale match at the expected centre, flaky device recovering after two failures, `reconnect_after` calling `connect()`, `reconnect_after` 0 never reconnecting and a device without `connect`, waits growing between failed ticks, stats JSON exposing `failures`/`reconnects`/`last_error` |
 | `tests/test_matcher.py` | 19 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize, `all_matches` ordering, NMS suppression, limit cap, threshold cut, ROI window, degenerate inputs |
 | `tests/test_presets.py` | 4 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), `start.ps1` and `start.bat` present |
 | `tests/test_probe.py` | 9 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only |
-| `tests/test_profiles.py` | 16 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles` |
-| `tests/test_server.py` | 10 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end |
-| `tests/test_templates.py` | 4 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits |
+| `tests/test_profiles.py` | 21 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles`, `rename_template` repointing actions and `stop_template` and saving to disk, an unreferenced rename leaving the config file untouched with `repinned` false, a missing template raising `StateError`, saved profiles rewritten on rename, a same-slug rename leaving the config byte-identical with `repinned` false |
+| `tests/test_server.py` | 13 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end, `POST /api/templates/rename` 200 with the repinned config, rename 400 for a missing source and a colliding name, `GET /api/doctor` in demo mode (rows, `failures`, `ok`, no `emulator` row, no bogus `demo` adb path) |
+| `tests/test_templates.py` | 11 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits, rename preserving PNG bytes and the listing, same-name rename returning info, same-name rename of a missing template, missing source, collision keeping both files, sanitization of both names, noise crop staying readable |
 
 ## Doctor / troubleshooting
 
@@ -496,6 +507,14 @@ One pass, one row per check, nothing started — the server does not come up and
 no taps are sent. Exit code is **1** when any row is `fail`, **0** otherwise, so
 a launcher or CI step can gate on it. `--adb PATH` (or `CRK_WRAITH_ADB`) points
 the adb checks at a specific binary instead of detection.
+
+The same sweep is in the dashboard: **Control → Doctor → Run checks** calls
+`GET /api/doctor` and renders one row per check (status badge, name, detail,
+and the hint under anything not `ok`) with a summary line — `all checks
+passed` or the `ok · warn · fail` counts. It runs against the live state: the
+attached device's adb path and port, or the defaults. In demo mode the
+emulator row is skipped and the rest of the checks still run, so the panel is
+usable with no MuMu running.
 
 ```
 CRK Wraith doctor - MuMu adb port 16384

@@ -156,6 +156,15 @@
           <div class="log" id="log"></div>
         </div>
         <div class="hotkey-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> start/stop · <kbd>1</kbd>–<kbd>4</kbd> views · <kbd>Esc</kbd> cancel crop</div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Doctor <span class="muted">— environment diagnostics</span></div>
+            <button class="btn sm" id="btnDoctor">Run checks</button>
+          </div>
+          <div class="doc-summary muted" id="doctorSummary">not run yet — checks python, config, templates, adb and the emulator</div>
+          <div class="doc-rows" id="doctorRows"></div>
+        </div>
       </section>
 
       <!-- ACTIONS -->
