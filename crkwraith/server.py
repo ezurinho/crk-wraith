@@ -150,6 +150,13 @@ def create_app(state: AppState) -> FastAPI:
     def api_stop() -> dict:
         return state.engine_stop()
 
+    @app.post("/api/engine/reset")
+    def api_reset() -> dict:
+        try:
+            return state.engine_reset()
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     # -- config --------------------------------------------------------
     @app.get("/api/config")
     def api_config() -> dict:

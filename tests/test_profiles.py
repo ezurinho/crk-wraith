@@ -330,3 +330,37 @@ def test_rename_template_same_slug_is_a_noop(state):
     assert result["profiles_updated"] == []
     assert result["template"]["name"] == "play"
     assert state.config_path.read_bytes() == before
+
+
+# -- v1.10: engine reset --------------------------------------------------
+
+
+def test_state_engine_reset_returns_engine_json(state):
+    payload = state.engine_reset()
+    assert payload["running"] is False
+    assert payload["ticks"] == 0
+    assert payload["taps"] == 0
+    assert payload["failures"] == 0
+    assert payload["reconnects"] == 0
+    assert payload["last_error"] == ""
+
+
+def test_state_engine_reset_without_device_raises(tmp_path):
+    fresh = AppState(tmp_path)
+    assert fresh.engine is None
+    with pytest.raises(StateError, match="no device connected"):
+        fresh.engine_reset()
+
+
+def test_api_engine_reset_returns_zeroed_engine_json(client):
+    res = client.post("/api/engine/reset")
+    assert res.status_code == 200
+    body = res.json()
+    for key in ("running", "dry", "ticks", "taps", "failures", "reconnects", "last_error"):
+        assert key in body, (key, sorted(body))
+    assert body["running"] is False
+    assert body["ticks"] == 0
+    assert body["taps"] == 0
+    assert body["failures"] == 0
+    assert body["reconnects"] == 0
+    assert body["last_error"] == ""

@@ -1141,3 +1141,80 @@ def test_stats_json_exposes_failures_reconnects_and_last_error():
     assert payload["failures"] == 4
     assert payload["reconnects"] == 2
     assert payload["last_error"] == "adb: device offline"
+
+
+# -- v1.10: reset_stats ---------------------------------------------------
+
+
+def test_reset_stats_when_idle_zeroes_counters_and_keeps_dry(tmp_path):
+    device, engine, log = make_engine(tmp_path, config_with())
+    engine.stats.ticks = 12
+    engine.stats.taps = 4
+    engine.stats.failures = 3
+    engine.stats.last_error = "adb: device offline"
+    engine.stats.dry = True
+
+    engine.reset_stats()
+
+    assert engine.running is False
+    assert engine.stats.running is False
+    assert engine.stats.dry is True
+    assert engine.stats.ticks == 0
+    assert engine.stats.taps == 0
+    assert engine.stats.failures == 0
+    assert engine.stats.last_error == ""
+    payload = engine.stats.to_json()
+    assert payload["ticks"] == 0
+    assert payload["taps"] == 0
+    assert payload["failures"] == 0
+    assert payload["last_error"] == ""
+    assert payload["running"] is False
+    assert payload["dry"] is True
+    assert any(ev["text"] == "engine counters reset" for ev in log.since(0)[1])
+
+
+def test_reset_stats_while_running_clears_cooldowns_and_keeps_the_loop(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = SmallDevice(frame)
+    log = EventLog()
+    cfg = play_config(tick_ms=150)          # play_config already ships a 10 s cooldown
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: len(device.taps) >= 1, timeout=2.0), "engine never tapped"
+        engine.reset_stats()
+        fresh = engine.stats
+        assert fresh.running is True
+        assert engine.running is True
+        assert fresh.dry is False
+        assert fresh.ticks <= 1          # a tick can land between the reset and this read
+        assert fresh.taps == 0
+        assert any(ev["text"] == "engine counters reset" for ev in log.since(0)[1])
+        # the 10 s cooldown was forgotten: the same screen fires again right away
+        assert wait_until(lambda: len(device.taps) >= 2, timeout=2.0), (
+            f"cooldown survived reset_stats: taps={device.taps}"
+        )
+    finally:
+        engine.stop()
+    assert engine.stats.taps >= 1
+
+
+def test_reset_stats_after_a_failed_tick_clears_last_error(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = FlakyDevice(frame, fail_first=1)
+    log = EventLog()
+    cfg = play_config(tick_ms=150, retry_base_ms=400, retry_max_ms=400, reconnect_after=0)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.failures >= 1, timeout=2.0), "no failed tick booked"
+        assert engine.stats.last_error.startswith("adb: ")
+        engine.reset_stats()
+        fresh = engine.stats
+        assert fresh.failures == 0
+        assert fresh.last_error == ""
+        assert fresh.running is True
+        assert wait_until(lambda: bool(device.taps), timeout=2.0), "no tap after recovery"
+    finally:
+        engine.stop()
+    assert engine.stats.last_error == ""

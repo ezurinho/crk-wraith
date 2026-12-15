@@ -132,7 +132,10 @@
             <div class="card">
               <div class="card-head">
                 <div class="card-title">Engine</div>
-                <span class="pill" id="enginePill">idle</span>
+                <div class="card-tools">
+                  <button class="btn sm ghost" id="btnResetStats" title="zero ticks, taps, fires and errors — keeps the engine running" disabled>reset counters</button>
+                  <span class="pill" id="enginePill">idle</span>
+                </div>
               </div>
               <div class="stat-grid">
                 <div class="stat"><b id="stTicks">0</b><span>ticks</span></div>

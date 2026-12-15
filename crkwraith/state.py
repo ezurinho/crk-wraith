@@ -224,6 +224,14 @@ class AppState:
                 self.engine.stop()
         return self.snapshot()["engine"]
 
+    def engine_reset(self) -> dict:
+        """Replace the engine's counters with a fresh EngineStats (running/dry kept)."""
+        with self._lock:
+            if self.engine is None:
+                raise StateError("no device connected")
+            self.engine.reset_stats()
+        return self.snapshot()["engine"]
+
     # -- templates -----------------------------------------------------
     def save_template(self, name: str, png: str) -> dict:
         try:

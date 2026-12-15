@@ -20,6 +20,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.10.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "reset counters button in the Engine card (POST /api/engine/reset)",
+            "startup profile: --profile NAME loads a saved config on boot",
+            "action reorder buttons in the actions table",
+        ],
+    },
+    {
         "version": "1.9.0",
         "date": "2026-12-15",
         "bullets": [

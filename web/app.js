@@ -27,6 +27,7 @@
     actionsKey: '',
     probe: null,
     probeBusy: false,
+    resetBusy: false,
     update: null,
     updateBusy: false,
   };
@@ -164,6 +165,8 @@
     }
     $('#btnStart').disabled = !!(eng && eng.running) || !dev.connected;
     $('#btnStop').disabled = !(eng && eng.running);
+    // reset works whenever a device exists — the engine may be idle or running
+    $('#btnResetStats').disabled = !dev.connected || state.resetBusy;
     // Keep the user's dry toggle when the engine is idle; only mirror it while running.
     if (eng && eng.running) $('#dryToggle').checked = !!eng.dry;
 
@@ -391,6 +394,22 @@
       toast(err.message, 'err');
     }
   }
+
+  $('#btnResetStats').addEventListener('click', async () => {
+    if (state.resetBusy) return;
+    state.resetBusy = true;
+    $('#btnResetStats').disabled = true;
+    try {
+      await api('/api/engine/reset', { method: 'POST' });
+      toast('counters reset', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      state.resetBusy = false;
+      $('#btnResetStats').disabled = !(state.snapshot && state.snapshot.device.connected);
+    }
+  });
 
   $('#btnProbe').addEventListener('click', async () => {
     const btn = $('#btnProbe');

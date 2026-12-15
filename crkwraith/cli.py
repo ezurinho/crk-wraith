@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 import threading
 import webbrowser
 from pathlib import Path
@@ -37,6 +38,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="path to adb.exe (sets CRK_WRAITH_ADB for doctor, server and autoconnect)")
     parser.add_argument("--adb-port", type=int, default=None,
                         help=f"MuMu adb port for --doctor (default {DEFAULT_ADB_PORT}, instance N is 16384+32*N)")
+    parser.add_argument("--profile", default=None,
+                        help="load a saved config profile on startup, server only (name from the profiles folder)")
     parser.add_argument("--version", action="version", version=f"crk-wraith {__version__}")
     return parser
 
@@ -52,6 +55,14 @@ def main(argv: list[str] | None = None) -> int:
         print(format_report(checks, adb_port))
         return 1 if has_failures(checks) else 0
     state = AppState(home, demo=args.demo)
+
+    if args.profile:
+        try:
+            state.load_profile(args.profile)
+            state.log.info(f"profile loaded at startup: {args.profile}")
+        except Exception as exc:
+            state.log.error(f"could not load profile {args.profile!r}: {exc}")
+            print(f"profile {args.profile!r} not loaded: {exc}", file=sys.stderr)
 
     if args.autoconnect and not args.demo:
         try:

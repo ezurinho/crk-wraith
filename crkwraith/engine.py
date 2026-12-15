@@ -169,6 +169,20 @@ class Engine:
             self._fired.clear()
             self._epoch += 1
 
+    def reset_stats(self) -> None:
+        """Replace the counters without stopping: running/dry kept, uptime restarts, cooldowns and idle streak cleared.
+
+        A stop already in flight keeps its stop_reason; a running failed-tick backoff is cut short (the
+        epoch bump is seen by the sliced wait in `_failed_tick`).
+        """
+        with self._lock:
+            dry = self.stats.dry
+            reason = self.stats.stop_reason if self._stop.is_set() else ""
+            self.stats = EngineStats(running=self.running, dry=dry, started_at=time.time(), stop_reason=reason)
+            self._fired.clear()
+            self._epoch += 1
+        self._log.info("engine counters reset")
+
     def stop(self, timeout: float = 4.0) -> None:
         with self._lock:
             self._stop.set()
@@ -200,10 +214,11 @@ class Engine:
             post_tap = 0.0
             tapped_at = 0.0
             if self._epoch != seen_epoch:
-                # config swapped mid-run: old cooldowns/streaks/waits belong to the old profile
+                # config swapped or counters reset mid-run: old cooldowns/streaks/waits belong to the old run
                 seen_epoch = self._epoch
                 gone_waiting.clear()
                 streaks.clear()
+                idle_streak = 0
             try:
                 cfg = self._config()
                 last_cfg = cfg
@@ -403,7 +418,14 @@ class Engine:
             prev = base * (2 ** min(max(streak - 2, 0), 16))
             if streak > 1 and wait >= cap and prev < cap:
                 self._log.warn(f"retry backoff capped at {cap:.0f}s — retrying every {cap:.0f}s")
-        self._stop.wait(wait)
+        # sliced wait: a reset_stats()/config swap mid-backoff (epoch bump) cuts the sleep short
+        epoch = self._epoch
+        deadline = time.monotonic() + wait
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or self._stop.is_set() or self._epoch != epoch:
+                break
+            self._stop.wait(min(0.25, remaining))
         return streak
 
     def _reconnect(self) -> bool:

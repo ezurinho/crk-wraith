@@ -338,3 +338,12 @@ def test_cli_doctor_uses_adb_port_and_returns_one_on_failure(tmp_path, capsys):
     assert code == 1
     assert "MuMu adb port 16416" in out
     assert "not a file" in out
+
+
+def test_cli_parser_accepts_profile_flag():
+    args = build_parser().parse_args(["--profile", "farm"])
+    assert args.profile == "farm"
+
+
+def test_cli_parser_defaults_profile_none():
+    assert build_parser().parse_args([]).profile is None
