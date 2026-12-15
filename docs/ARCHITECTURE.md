@@ -6,6 +6,8 @@ build step. Everything travels through `adb` — no root, no device-side agent.
 
 ## Modules
 
+- `changelog.py` — short changelog parser (`parse_changelog`, max 4 versions, max 3 bullets each, markdown stripped), bundled fallback list, and `check_latest()` (GitHub `releases/latest`, 4 s timeout, errors returned as `{ok: False, error}`). `update_info(check)` powers `GET /api/update`: without `check=true` it never touches the network.
+
 | Module | Responsibility | State it owns |
 |---|---|---|
 | `crkwraith/adb.py` | Find adb, attach to a MuMu instance (`127.0.0.1:16384 + 32·n`), read `wm size`, capture (`screencap` raw or `-p` PNG), read the focused package from `dumpsys window`, `input tap`. `decode_raw_screencap` parses the raw RGBA buffer. | `Device.size`, `Device.connected`. Raises `AdbError` on any adb or emulator failure. |
@@ -168,6 +170,14 @@ if the template is absent, else `best_score(frame, template, scale_roi(action.ro
 and `point` = predicted tap target (`tap` override when `tap_all` is off, else
 centre + offset). It never taps and never touches `_fired`. `POST /api/probe` calls `AppState.probe()`, which pulls a fresh
 frame and raises `StateError` → 400 when no device is connected.
+
+## Update check and device recovery
+
+`GET /api/update?check=true` compares `version_tuple(latest)` with `version_tuple(__version__)` and returns `latest`, `update_available`, `url`, `checked` and `error`. The dashboard `update` button shows the last four changelog entries and the check result; Esc or an outside click closes the panel.
+
+ADB recovery: `Device._exec` runs every adb call with `stdin=DEVNULL` and `CREATE_NO_WINDOW`. `connect()` parses `adb connect` output for failure words and raises a message that names the port formula; `get-state` failures name the serial. `Device.capture()` calls `_screencap_once`; on `AdbError` it calls `connect()` once and retries the capture. Only when the reconnect or the retry fails does it set `connected = False` and `last_error`, and the raised message carries both reasons. `Device.tap()` clamps to `[0, width-1] x [0, height-1]` when `size` is known and names the point on failure.
+
+`EngineStats.action_counts` is a `{action_name: fires}` dict incremented once per fired action (dry run included, once per `tap_all` batch) and serialised in `to_json()`.
 
 ## Extending
 

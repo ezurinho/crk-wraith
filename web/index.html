@@ -57,6 +57,21 @@
         <p id="viewSub">Live screen, template capture and the engine.</p>
       </div>
       <div class="topbar-actions">
+        <div class="update-wrap">
+          <button class="btn ghost sm" id="btnUpdate" title="what changed in this version" aria-expanded="false">
+            update <span class="ver-chip" id="verChip">v—</span>
+          </button>
+          <div class="update-panel" id="updatePanel" hidden>
+            <div class="update-head">
+              <b>crk-wraith <span id="updCurrent"></span></b>
+              <button class="btn sm ghost" id="btnUpdateCheck" title="ask github for the latest release">check github</button>
+            </div>
+            <div class="update-status" id="updStatus">latest changes</div>
+            <div class="update-list" id="updList"></div>
+            <a class="update-link" id="updLink" href="https://github.com/ezurinho/crk-wraith/releases" target="_blank" rel="noopener">releases on github</a>
+          </div>
+        </div>
+        <button class="btn ghost sm" id="btnTheme" title="rgb hue theme" aria-pressed="false">rgb</button>
         <label class="toggle" title="Match and log without tapping">
           <input type="checkbox" id="dryToggle">
           <span class="track"></span>
@@ -107,6 +122,7 @@
               <div class="kv"><span>adb</span><code id="devAdb">—</code></div>
               <div class="kv"><span>serial</span><code id="devSerial">—</code></div>
               <div class="kv"><span>screen</span><code id="devSize">—</code></div>
+              <div class="kv" id="devErrorRow" hidden><span>last error</span><code id="devError">—</code></div>
               <div class="row connect-row">
                 <input class="input sm" id="portInput" placeholder="ADB port · 16384" inputmode="numeric" spellcheck="false">
                 <button class="btn sm" id="btnConnect">Connect</button>
@@ -127,6 +143,7 @@
               <div class="kv"><span>last action</span><code id="stLast">—</code></div>
               <div class="kv"><span>target</span><code id="stTarget">—</code></div>
               <div class="kv"><span>missing</span><code id="stMissing">—</code></div>
+              <div class="kv"><span>fires</span><code id="stFires">—</code></div>
               <div class="engine-reason" id="stReason" hidden></div>
             </div>
 

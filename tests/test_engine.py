@@ -829,3 +829,14 @@ def test_every_repeat_re_earns_its_confirmation(tmp_path):
     assert len(device.taps) <= (ticks + 2) // 3, (len(device.taps), ticks)
     gaps = [b - a for a, b in zip(device.tap_times, device.tap_times[1:], strict=False)]
     assert all(gap >= 0.3 for gap in gaps), gaps
+
+
+def test_action_counts_track_fires_per_action(tmp_path):
+    device, engine, log = make_engine(tmp_path, config_with())
+    assert engine.start() is True
+    time.sleep(0.8)
+    engine.stop()
+    counts = engine.stats.action_counts
+    assert counts.get("play", 0) >= 2
+    assert counts["play"] == engine.stats.taps
+    assert engine.stats.to_json()["action_counts"] == {"play": counts["play"]}

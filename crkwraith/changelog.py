@@ -1,0 +1,139 @@
+"""Update check: bundled short changelog plus an optional GitHub latest-release lookup."""
+from __future__ import annotations
+
+import json
+import re
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from . import __version__
+
+RELEASES_PAGE = "https://github.com/ezurinho/crk-wraith/releases"
+LATEST_URL = "https://api.github.com/repos/ezurinho/crk-wraith/releases/latest"
+CHANGELOG_PATH = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
+MAX_VERSIONS = 4
+MAX_BULLETS = 3
+_VERSION_RE = re.compile(r"^##\s+([0-9]+\.[0-9]+\.[0-9]+)\b\s*(?:[—-]\s*(.*))?$")
+_MARKUP_RE = re.compile(r"[`*_]")
+
+# Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
+BUNDLED: list[dict] = [
+    {
+        "version": "1.5.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "rgb theme toggle: a hue that animates across the panel, off in reduced-motion",
+            "update button with short changelog and an optional github release check",
+            "adb retries a failed capture once, clamps taps to the screen and explains connect errors",
+            "per-action fire counters in the engine stats",
+        ],
+    },
+    {
+        "version": "1.4.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "confirm_ticks: wait N matching ticks before an action may fire",
+            "download log exports every event as text",
+        ],
+    },
+    {
+        "version": "1.3.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "tap_all taps every match in one tick",
+            "roi draw on the live frame",
+            "config export and import",
+        ],
+    },
+]
+
+
+def version_tuple(version: str) -> tuple[int, int, int]:
+    """'v1.5.0' -> (1, 5, 0); anything unreadable counts as 0.0.0."""
+    parts = re.findall(r"\d+", str(version or ""))
+    nums = [int(part) for part in parts[:3]]
+    while len(nums) < 3:
+        nums.append(0)
+    return nums[0], nums[1], nums[2]
+
+
+def parse_changelog(text: str, max_versions: int = MAX_VERSIONS, max_bullets: int = MAX_BULLETS) -> list[dict]:
+    """Pull the newest versions from CHANGELOG.md with their first few bullets."""
+    versions: list[dict] = []
+    current: dict | None = None
+    for line in text.splitlines():
+        heading = _VERSION_RE.match(line.strip())
+        if heading:
+            if current is not None:
+                versions.append(current)
+            if len(versions) >= max_versions:
+                current = None
+                break
+            current = {"version": heading.group(1), "date": (heading.group(2) or "").strip(), "bullets": []}
+            continue
+        if current is None:
+            continue
+        stripped = line.strip()
+        if stripped.startswith("###") or not stripped.startswith("- "):
+            continue
+        if len(current["bullets"]) >= max_bullets:
+            continue
+        bullet = _MARKUP_RE.sub("", stripped[2:]).strip()
+        if bullet:
+            current["bullets"].append(bullet)
+    if current is not None and len(versions) < max_versions:
+        versions.append(current)
+    return versions
+
+
+def changelog_entries() -> list[dict]:
+    try:
+        parsed = parse_changelog(CHANGELOG_PATH.read_text(encoding="utf-8"))
+    except OSError:
+        parsed = []
+    return parsed or [dict(item) for item in BUNDLED]
+
+
+def check_latest(timeout: float = 4.0) -> dict:
+    """Ask GitHub for the latest release. Always returns a dict, never raises."""
+    request = urllib.request.Request(LATEST_URL, headers={"User-Agent": f"crk-wraith/{__version__}"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = json.loads(response.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        return {"ok": False, "error": f"could not reach github: {exc}"}
+    if not isinstance(data, dict) or not data.get("tag_name"):
+        return {"ok": False, "error": "github returned no release tag"}
+    tag = str(data["tag_name"]).strip()
+    latest = tag.lstrip("vV")
+    return {
+        "ok": True,
+        "latest": latest,
+        "url": str(data.get("html_url") or RELEASES_PAGE),
+        "published_at": str(data.get("published_at") or ""),
+    }
+
+
+def update_info(check: bool = False) -> dict:
+    info = {
+        "version": __version__,
+        "changelog": changelog_entries(),
+        "latest": "",
+        "update_available": False,
+        "url": RELEASES_PAGE,
+        "checked": False,
+        "error": "",
+    }
+    if not check:
+        return info
+    result = check_latest()
+    info["checked"] = True
+    if not result.get("ok"):
+        info["error"] = str(result.get("error") or "update check failed")
+        return info
+    latest = str(result.get("latest") or "")
+    info["latest"] = latest
+    info["url"] = str(result.get("url") or RELEASES_PAGE)
+    info["update_available"] = version_tuple(latest) > version_tuple(__version__)
+    return info

@@ -6,11 +6,11 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-124%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.4.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-152%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.5.0-ffb347">
 </p>
 
-![CRK Wraith control panel](assets/screenshot-control.png)
+![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
 ---
 
@@ -38,7 +38,10 @@ cropped PNGs need refreshing, never the engine.
 - **Log export** — **download log** in the Log card pulls `/api/events?since=0` and saves `crk-wraith-log.txt`, one line per event: `[YYYY-MM-DD HH:MM:SS] LEVEL  text` (date is the export day, time comes from the event).
 - **Fast capture** — raw `screencap` (RGBA, no PNG encode on the device) by default, transparent fallback to PNG when the header is unexpected.
 - **Dry run** — logs every match and score without tapping, so you can tune thresholds safely.
-- **Resilient** — adb hiccups are logged and retried; a missing template is reported, not fatal.
+- **Resilient** — a dropped adb transport is healed in place: a failed capture reconnects (`adb connect`, `get-state`, `wm size`) and retries once before the device is marked offline. Connect errors say what to fix (port, ADB debugging, unlock); taps clamp to the screen bounds; a missing template is reported, not fatal.
+- **Fires per action** — the Engine card shows `fires — play ×3 · claim ×1`, counted every time an action fires (dry run included; a `tap_all` batch counts once).
+- **RGB panel theme** — the `rgb` button switches the accent set to a hue that animates across brand mark, slider knobs, probe bars and the 1 px shell frame (`@property --crk-hue`, 12 s loop). Dark is the default; the choice is saved in `localStorage` (`crk-theme`). Under `prefers-reduced-motion: reduce` the hue stays fixed and no transition or animation runs.
+- **Update button** — `update v1.5.0` opens a short changelog (newest four versions, max three bullets each) and **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
 - **Speed hack** — `tools/crk_speed.lua` for GameGuardian (2.5× local time, farm only).
 
@@ -228,7 +231,7 @@ only, templates missing until you capture them:
 The dashboard shows the missing ones under Engine → **missing**; the engine
 logs each missing template once per run.
 
-![CRK Wraith actions view](assets/screenshot-actions.png)
+![CRK Wraith actions view](docs/renders/actions-1920x1080.png)
 
 ### ROI
 
@@ -306,8 +309,6 @@ off only if you want to pin the PNG path.
 
 Hotkeys are ignored while typing in an input.
 
-![CRK Wraith templates view](assets/screenshot-templates.png)
-
 ## Speed hack (optional)
 
 GameGuardian inside the emulator plus `tools/crk_speed.lua`:
@@ -353,6 +354,7 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | GET | `/assets/{asset}` | `style.css`, `app.js` from `web/` |
 | GET | `/api/state` | Version, device, engine stats, templates, config (`no-store`) |
 | GET | `/api/adb` | Detected adb path and whether one was found |
+| GET | `/api/update?check=false` | `{version, changelog, latest, update_available, url, checked, error}`; `check=true` asks GitHub `releases/latest` (4 s timeout, errors returned in `error`) |
 | POST | `/api/device/connect` | `{ adb_path?, port? }` |
 | GET | `/api/frame` | Current frame, JPEG |
 | GET | `/api/stream` | MJPEG live feed |
@@ -367,15 +369,17 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | GET | `/api/events?since=N` | Incremental log: `{ cursor, events }` |
 
 OpenAPI docs at `/api/docs`. The engine is stopped on server shutdown by the
-FastAPI lifespan hook.
+FastAPI lifespan hook. `GET /api/state` includes `engine.action_counts`
+(`{name: fires}`) and `device.last_error` (empty string when healthy).
 
 ## Layout
 
 ```
 crk-wraith/
 ├─ crkwraith/
-│  ├─ adb.py         MuMu adb bridge: connect, wm size, screencap (raw + PNG), dumpsys focus, input tap
+│  ├─ adb.py         MuMu adb bridge: connect, wm size, screencap (raw + PNG + reconnect retry), dumpsys focus, clamped tap
 │  ├─ matcher.py     _correlate / best_score / best_match / resize_template, flat-template fallback, ROI
+│  ├─ changelog.py   short changelog parser + bundled fallback + optional GitHub latest-release check
 │  ├─ config.py      ActionSpec + Config: validation, clamping, atomic save, default outline
 │  ├─ templates.py   TemplateStore: PNGs on disk, hot reload, scale cache, 4 MB payload guard
 │  ├─ engine.py      FrameHub cache + Engine thread: focus gate, cooldown, jitter, stop conditions, stats
@@ -387,10 +391,11 @@ crk-wraith/
 │  └─ cli.py         argparse + uvicorn
 ├─ web/              index.html · style.css · app.js  (no build step)
 ├─ docs/             ARCHITECTURE.md · TEMPLATE_GUIDE.md
-├─ tools/            crk_speed.lua
+├─ tools/            crk_speed.lua, demo_server.py, seed_demo.py, ui_check.py, render_dashboard.py
+├─ docs/renders/     dark 1920x1080 and 1366x768 renders (control, actions, rgb)
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
-└─ tests/            124 tests, pytest
+└─ tests/            152 tests, pytest
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
@@ -403,23 +408,43 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 python -m pytest -q
 ```
 
-124 tests across seven files:
+152 tests across eight files:
 
 | File | Tests | Covers |
 |---|---|---|
-| `tests/test_adb.py` | 6 | raw `screencap` decoder: 12/16-byte headers, RGBA → BGR, size guards, truncated payloads |
+| `tests/test_adb.py` | 20 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
+| `tests/test_changelog.py` | 11 | version comparison, changelog parsing and limits, bundled fallback, `update_info` without network, newer / same-version / error replies, GitHub payload and network-error paths |
 | `tests/test_config.py` | 42 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip |
-| `tests/test_engine.py` | 35 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle |
+| `tests/test_engine.py` | 36 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, per-action fire counters |
 | `tests/test_matcher.py` | 19 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize, `all_matches` ordering, NMS suppression, limit cap, threshold cut, ROI window, degenerate inputs |
 | `tests/test_probe.py` | 8 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point) |
-| `tests/test_server.py` | 10 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end |
+| `tests/test_server.py` | 12 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end, `/api/update` with and without `check` |
 | `tests/test_templates.py` | 4 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits |
+
+### Headless browser checks and renders
+
+```pwsh
+python tools/ui_check.py          # 48 end-to-end checks in headless Chromium, no window
+python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
+```
+
+Both start a throwaway `--demo` server on a free port in a temp folder, seed the
+four demo templates, drive the real page with Playwright and stop the server
+before exiting. `tools/ui_check.py` clicks every control: probe, start, stop,
+Ctrl+Enter, view keys, add action, duplicate-name error, save, export, import,
+reset, template delete, connect error toast, RGB toggle (hue changes over time,
+fixed under reduce-motion, survives reload), update panel (changelog, newer
+release, error reply, Esc, outside click), log export and the MJPEG feed. CI
+runs it in the `ui` job.
 
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | `adb not found` | PATH has no adb | Set `CRK_WRAITH_ADB` to `adb.exe`, or install MuMu 12 in the default path. |
+| `emulator not listening on 127.0.0.1:…` | ADB debugging off, wrong port, emulator closed | Start the MuMu instance, enable ADB debugging, use port `16384 + 32 × instance`. |
+| `not ready (get-state: offline)` | Emulator is booting or locked | Wait for the home screen and unlock it; the Connect button can be pressed again. |
+| `screen capture failed (…); reconnect failed: …` | adb dropped and the one-shot reconnect did not bring it back | Read both halves of the message; the Device card keeps the reason under `last error`. |
 | Connect fails, `get-state: unknown` | ADB debugging off, wrong port | Enable ADB debugging in MuMu; port is `16384 + 32 × instance`. |
 | Preview black / `no signal` | No device connected | Hit **Connect**; in demo mode check `--demo`. |
 | `template missing: ok.png` | Action points at a crop that does not exist | Capture `ok` from the live screen, or disable the action. |

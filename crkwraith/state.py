@@ -184,6 +184,7 @@ class AppState:
                 "width": device.size[0] if device and device.size else 0,
                 "height": device.size[1] if device and device.size else 0,
                 "demo": self.demo,
+                "last_error": getattr(device, "last_error", "") if device else "",
             }
             return {
                 "version": __version__,

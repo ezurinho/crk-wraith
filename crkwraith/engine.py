@@ -86,6 +86,7 @@ class EngineStats:
     started_at: float = 0.0
     stop_reason: str = ""
     missing: list[str] = field(default_factory=list)
+    action_counts: dict[str, int] = field(default_factory=dict)
 
     @property
     def uptime(self) -> float:
@@ -106,6 +107,7 @@ class EngineStats:
             "uptime": round(self.uptime, 1),
             "stop_reason": self.stop_reason,
             "missing": list(self.missing),
+            "action_counts": dict(self.action_counts),
         }
 
 
@@ -306,6 +308,7 @@ class Engine:
                     if action.require_gone:
                         gone_waiting.add(action.name)
                     self.stats.last_action = action.name
+                    self.stats.action_counts[action.name] = self.stats.action_counts.get(action.name, 0) + 1
                     fired = True
                     break
 

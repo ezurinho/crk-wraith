@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.5.0 — 2026-12-15
+
+### Added
+
+- **RGB panel theme** — the `rgb` button in the top bar switches the accent set to a hue that animates on the page root (`@property --crk-hue`, `@keyframes crk-hue`, 12 s loop). Brand mark, primary button, pills, probe fills, slider knobs and the 1 px shell border follow it; the choice is saved in `localStorage` (`crk-theme`) and restored on reload. Dark stays the default. With `prefers-reduced-motion: reduce` the hue stays fixed at 280 and no animation or transition runs.
+- **Update button with short changelog** — `update v1.5.0` in the top bar opens a panel with the newest four versions from `CHANGELOG.md` (max three bullets each, markdown stripped; bundled fallback when the file is missing) and a `check github` button that asks `GET /api/update?check=true`. The server compares `releases/latest` with the running version and returns `{version, changelog, latest, update_available, url, checked, error}`; network failures come back as an error string, never a 500. New module `crkwraith/changelog.py`.
+- **Per-action fire counters** — `engine.action_counts` (`{name: fires}`) in `EngineStats`, `GET /api/state` and the dashboard Engine card (`fires — play ×3 · claim ×1`). Dry-run fires count too; each fire counts once even when `tap_all` lands a batch.
+- **`last_error` on the device** — the Device card shows the last adb error under `last error` when one exists; `demo.py` initialises it empty.
+
+### Fixed
+
+- **ADB connect errors explain the fix** — refused or unparsable `adb connect` output now raises `emulator not listening on 127.0.0.1:<port> — start the emulator, turn on ADB debugging, and check the port (16384 + 32 x instance)` instead of a bare exit code; `get-state` failures name the serial and say to unlock the emulator; every `adb` subprocess gets `stdin=DEVNULL` so it cannot wait on console input.
+- **Capture heals a dropped transport** — `Device.capture` retries once after a failed `screencap`: it reconnects (`connect()`), retries, and only marks the device offline (`connected = False`, `last_error`) when the reconnect or the retry fails. Error text keeps both the first failure and the reconnect reason. Empty or undecodable captures have their own messages.
+- **Taps clamp to the screen** — `Device.tap` clamps x/y into `[0, width-1] x [0, height-1]` once the screen size is known and names the point in a tap error.
+- **No style leftovers** — gradients, text glows, box-shadow accents and sub-120 ms colour transitions are gone from the dashboard; labels lowercase, tabular numbers everywhere, transitions only `transform`/`opacity` at 160–200 ms, pop-in/view-in 180 ms, toasts 200 ms.
+- **Frame errors surface the server reason** — template capture and ROI drawing show the `/api/frame` detail (for example `no device connected`) instead of a generic message.
+
+### Tests
+
+- 124 → 152 (`tests/test_adb.py` 6 → 20, `tests/test_changelog.py` 11 new, `tests/test_engine.py` 35 → 36, `tests/test_server.py` 10 → 12): refused port / missing adb / non-device state / get-state failures, successful connect clearing `last_error`, capture reconnect and both failure branches, empty / undecodable / raw-fallback screencap, tap clamping and error text, per-action fire counters, changelog parsing and limits, bundled fallback, version comparison, GitHub payload and network-error paths, `/api/update` with and without `check`.
+- `tools/ui_check.py` (not pytest): 48 headless-Chromium checks against a throwaway `--demo` server — dark default, flat stylesheet, lowercase labels, 120–220 ms transform/opacity timings, RGB hue changing over time and fixed under reduce-motion, persistence after reload, update panel with mocked newer-release and error replies, probe, start/stop, Ctrl+Enter, view keys, add action, duplicate-name 400 toast, save, export, import, reset, template delete, connect-error toast, MJPEG paint, log export, no stray console errors.
+
 ## 1.4.0 — 2026-12-15
 
 ### Added
