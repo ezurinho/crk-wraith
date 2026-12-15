@@ -53,6 +53,7 @@ class ActionSpec:
     offset: list[int] = field(default_factory=lambda: [0, 0])
     roi: list[int] | None = None          # [x, y, w, h] search window; None = whole screen
     require_gone: bool = False            # after firing, wait until the template leaves the screen
+    tap_all: bool = False                 # tap every match above threshold, not just the best
     enabled: bool = True
 
     def normalised(self) -> ActionSpec:
@@ -82,6 +83,7 @@ class ActionSpec:
             offset=[int(offset[0]), int(offset[1])],
             roi=roi,
             require_gone=bool(self.require_gone),
+            tap_all=bool(self.tap_all),
             enabled=bool(self.enabled),
         )
 
@@ -95,6 +97,7 @@ class ActionSpec:
             "offset": list(self.offset),
             "roi": list(self.roi) if self.roi else None,
             "require_gone": self.require_gone,
+            "tap_all": self.tap_all,
             "enabled": self.enabled,
         }
 
@@ -123,6 +126,7 @@ class ActionSpec:
                 offset=list(raw.get("offset", [0, 0])),
                 roi=list(roi) if roi is not None else None,
                 require_gone=_as_bool(raw.get("require_gone", False)),
+                tap_all=_as_bool(raw.get("tap_all", False)),
                 enabled=_as_bool(raw.get("enabled", True)),
             )
         except KeyError as exc:
@@ -204,7 +208,7 @@ class Config:
             template_width=int(raw.get("template_width", 0)),
             tap_jitter_px=int(raw.get("tap_jitter_px", 0)),
             tick_jitter_pct=int(raw.get("tick_jitter_pct", 0)),
-            fast_capture=bool(raw.get("fast_capture", True)),
+            fast_capture=_as_bool(raw.get("fast_capture", True)),
             require_package=str(raw.get("require_package", "")),
             max_runtime_s=int(raw.get("max_runtime_s", 0)),
             idle_limit_ticks=int(raw.get("idle_limit_ticks", 0)),

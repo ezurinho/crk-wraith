@@ -4,8 +4,10 @@ from __future__ import annotations
 import numpy as np
 
 from .config import Config
-from .matcher import best_score, scale_roi
+from .matcher import all_matches, best_score, scale_roi
 from .templates import TemplateStore
+
+TAP_ALL_LIMIT = 12           # mirrors engine.TAP_ALL_LIMIT so the probe predicts the same batch
 
 
 def probe_actions(frame: np.ndarray, cfg: Config, store: TemplateStore) -> list[dict]:
@@ -25,16 +27,24 @@ def probe_actions(frame: np.ndarray, cfg: Config, store: TemplateStore) -> list[
             "missing": template is None,
             "score": 0.0,
             "hit": False,
+            "hits": 0,
             "point": None,
         }
         if template is not None:
-            hit = best_score(frame, template, scale_roi(action.roi, scale))
+            roi = scale_roi(action.roi, scale)
+            hit = best_score(frame, template, roi)
             if hit is not None:
                 score, cx, cy = hit
                 entry["score"] = round(score, 4)
                 entry["hit"] = score >= action.threshold
+                if action.tap_all:
+                    # how many taps this action would land in one fire
+                    entry["hits"] = len(all_matches(frame, template, action.threshold,
+                                                    action.name, roi, limit=TAP_ALL_LIMIT))
+                elif entry["hit"]:
+                    entry["hits"] = 1
                 # predicted tap target: the fixed override wins over the match centre + offset
-                if action.tap:
+                if action.tap and not action.tap_all:
                     entry["point"] = [int(action.tap[0]), int(action.tap[1])]
                 else:
                     entry["point"] = [int(cx + action.offset[0]), int(cy + action.offset[1])]

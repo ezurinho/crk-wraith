@@ -308,3 +308,46 @@ def test_string_booleans_in_action_json():
     on = ActionSpec.from_json({"name": "play", "template": "play", "require_gone": "true", "enabled": 1})
     assert on.require_gone is True
     assert on.enabled is True
+
+
+# -- v1.3 fields ---------------------------------------------------------
+
+
+def test_tap_all_roundtrips_through_json(tmp_path):
+    action = ActionSpec.from_json({"name": "play", "template": "play", "tap_all": True})
+    assert action.tap_all is True
+    assert action.to_json()["tap_all"] is True
+    assert action.normalised().tap_all is True
+
+    cfg = Config(actions=[action]).normalised()
+    assert cfg.actions[0].tap_all is True
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    again = Config.load(path)
+    assert again.actions[0].tap_all is True
+    assert again.to_json() == cfg.to_json()
+
+    assert ActionSpec(name="ok", template="ok").normalised().tap_all is False
+    assert ActionSpec(name="ok", template="ok").to_json()["tap_all"] is False
+
+
+def test_old_config_without_tap_all_key_defaults_false():
+    legacy = {
+        "confidence": 0.85,
+        "tick_ms": 600,
+        "template_width": 1280,
+        "actions": [{"name": "play", "template": "play", "threshold": 0.9, "cooldown_ms": 1000}],
+    }
+    cfg = Config.from_json(legacy)
+    assert cfg.actions[0].tap_all is False
+    assert cfg.to_json()["actions"][0]["tap_all"] is False
+
+
+def test_tap_all_string_booleans():
+    off = ActionSpec.from_json({"name": "play", "template": "play", "tap_all": "false"})
+    assert off.tap_all is False
+    assert ActionSpec.from_json({"name": "a", "template": "a", "tap_all": "0"}).tap_all is False
+    on = ActionSpec.from_json({"name": "play", "template": "play", "tap_all": "true"})
+    assert on.tap_all is True
+    assert ActionSpec.from_json({"name": "a", "template": "a", "tap_all": "TRUE"}).tap_all is True
+    assert ActionSpec.from_json({"name": "a", "template": "a", "tap_all": 1}).tap_all is True

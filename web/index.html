@@ -227,6 +227,7 @@
                   <th class="c-thresh">match ≥</th>
                   <th class="c-cd">cooldown ms</th>
                   <th class="c-gone">wait gone</th>
+                  <th class="c-all">all</th>
                   <th class="c-tap">tap override (x,y)</th>
                   <th class="c-roi">roi (x,y,w,h)</th>
                   <th class="c-order"></th>
@@ -241,6 +242,9 @@
         <div class="savebar">
           <span class="muted" id="configHint"></span>
           <div class="savebar-btns">
+            <button class="btn ghost" id="btnExport" title="download the config as json">export json</button>
+            <button class="btn ghost" id="btnImport" title="load a config json">import json</button>
+            <input type="file" id="fileImportConfig" accept=".json,application/json" hidden>
             <button class="btn ghost" id="btnResetDraft">Reset</button>
             <button class="btn primary" id="btnSaveConfig">Save config</button>
           </div>

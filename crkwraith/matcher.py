@@ -19,8 +19,8 @@ class Match:
     h: int
 
 
-def _correlate(screen: np.ndarray, template: np.ndarray) -> tuple[float, int, int] | None:
-    """Best score and centre of a single template against a region. None if it cannot fit."""
+def _score_map(screen: np.ndarray, template: np.ndarray) -> np.ndarray | None:
+    """Similarity map (higher = better) of a template against a region. None if it cannot fit."""
     sh, sw = screen.shape[:2]
     th, tw = template.shape[:2]
     if tw == 0 or th == 0 or tw > sw or th > sh:
@@ -31,15 +31,19 @@ def _correlate(screen: np.ndarray, template: np.ndarray) -> tuple[float, int, in
     if float(template.std()) < 1e-3:
         result = cv2.matchTemplate(screen, template, cv2.TM_SQDIFF_NORMED)
         result = np.nan_to_num(result, nan=1.0, posinf=1.0, neginf=1.0)
-        min_val, _, loc, _ = cv2.minMaxLoc(result)
-        score = 1.0 - float(min_val)
-    else:
-        result = cv2.matchTemplate(screen, template, cv2.TM_CCOEFF_NORMED)
-        result = np.nan_to_num(result, nan=-1.0, posinf=-1.0, neginf=-1.0)
-        _, best, _, loc = cv2.minMaxLoc(result)
-        score = float(best)
+        return 1.0 - result
+    result = cv2.matchTemplate(screen, template, cv2.TM_CCOEFF_NORMED)
+    return np.nan_to_num(result, nan=-1.0, posinf=-1.0, neginf=-1.0)
 
-    return score, loc[0] + tw // 2, loc[1] + th // 2
+
+def _correlate(screen: np.ndarray, template: np.ndarray) -> tuple[float, int, int] | None:
+    """Best score and centre of a single template against a region. None if it cannot fit."""
+    sim = _score_map(screen, template)
+    if sim is None:
+        return None
+    _, best, _, loc = cv2.minMaxLoc(sim)
+    th, tw = template.shape[:2]
+    return float(best), loc[0] + tw // 2, loc[1] + th // 2
 
 
 def best_score(
@@ -97,6 +101,68 @@ def best_match(
         w=tw,
         h=th,
     )
+
+
+def all_matches(
+    screen: np.ndarray,
+    template: np.ndarray,
+    threshold: float = 0.8,
+    name: str = "",
+    roi: list[int] | tuple[int, int, int, int] | None = None,
+    limit: int = 12,
+) -> list[Match]:
+    """Every distinct hit above threshold, best score first.
+
+    Greedy non-max suppression: after taking the best location, a box of half the
+    template width and half its height around it is blanked so a neighbour inside
+    the same button does not come back as a second hit. `limit` caps the list; `roi` is
+    `[x, y, w, h]` in screen pixels, centres are returned in screen coordinates.
+    """
+    if screen is None or template is None or limit <= 0:
+        return []
+    rx, ry = 0, 0
+    region = screen
+    if roi is not None:
+        height, width = screen.shape[:2]
+        rx = max(0, int(roi[0]))
+        ry = max(0, int(roi[1]))
+        rw = int(roi[2])
+        rh = int(roi[3])
+        if rw <= 0 or rh <= 0 or rx >= width or ry >= height:
+            return []
+        region = screen[ry:min(height, ry + rh), rx:min(width, rx + rw)]
+
+    sim = _score_map(region, template)
+    if sim is None:
+        return []
+
+    th, tw = template.shape[:2]
+    # per-axis blank: a wide button must suppress along its own width, not a square of min(w,h)
+    rx_radius = max(4, tw // 2)
+    ry_radius = max(4, th // 2)
+    work = sim.copy()
+    matches: list[Match] = []
+    while len(matches) < limit:
+        _, best, _, loc = cv2.minMaxLoc(work)
+        if not np.isfinite(best) or best < threshold:
+            break
+        x, y = loc
+        matches.append(Match(
+            name=name,
+            score=float(best),
+            cx=x + tw // 2 + rx,
+            cy=y + th // 2 + ry,
+            x=x + rx,
+            y=y + ry,
+            w=tw,
+            h=th,
+        ))
+        x0 = max(0, x - rx_radius)
+        x1 = min(work.shape[1], x + rx_radius + 1)
+        y0 = max(0, y - ry_radius)
+        y1 = min(work.shape[0], y + ry_radius + 1)
+        work[y0:y1, x0:x1] = -np.inf
+    return matches
 
 
 def resize_template(template: np.ndarray, scale: float) -> np.ndarray:

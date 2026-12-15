@@ -554,3 +554,116 @@ def test_require_gone_rearms_after_action_is_toggled_off_and_on(tmp_path):
     finally:
         engine.stop()
     assert len(device.taps) == 2, f"require_gone stayed wedged after re-enable: {device.taps}"
+
+
+# -- v1.3: tap_all --------------------------------------------------------
+
+TAP_BOXES = [(20, 20), (140, 20), (20, 110)]     # x, y of three copies of the same 40x30 crop
+TAP_CENTRES = [(x + 20, y + 15) for x, y in TAP_BOXES]
+
+
+def three_button_setup(tmp_path) -> tuple[SmallDevice, TemplateStore]:
+    crop = noise_crop(31)
+    frame = small_frame(*[(x, y, crop) for x, y in TAP_BOXES])
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, (TAP_BOXES[0][0], TAP_BOXES[0][1], 40, 30))
+    return SmallDevice(frame), store
+
+
+def tap_all_config(**overrides) -> Config:
+    action = ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=10_000, tap_all=True)
+    for key, value in overrides.items():
+        setattr(action, key, value)
+    return Config(tick_ms=150, confidence=0.9, actions=[action]).normalised()
+
+
+def assert_points_match(taps: list[tuple[int, int]], expected: list[tuple[int, int]]) -> None:
+    """Same points as a set, tolerating a pixel of integer centre rounding."""
+    assert len(taps) == len(expected), taps
+    remaining = list(expected)
+    for tx, ty in taps:
+        hit = next((p for p in remaining if abs(p[0] - tx) <= 1 and abs(p[1] - ty) <= 1), None)
+        assert hit is not None, f"tap {(tx, ty)} is not one of {expected}"
+        remaining.remove(hit)
+    assert remaining == []
+
+
+def test_tap_all_taps_every_matching_button_in_one_tick(tmp_path):
+    device, store = three_button_setup(tmp_path)
+    cfg = tap_all_config(cooldown_ms=10_000)
+    log = EventLog()
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(0.5)
+        ticks = engine.stats.ticks
+    finally:
+        engine.stop()
+    assert len(device.taps) == 3, device.taps
+    assert_points_match(device.taps, TAP_CENTRES)
+    assert engine.stats.taps == 3
+    assert engine.stats.last_action == "play"
+    assert ticks <= 7, f"three taps should land in a single tick, saw {ticks} ticks"
+    events = [ev["text"] for ev in log.since(0)[1] if ev["level"] == "tap"]
+    assert len(events) == 3
+    assert "x3" in events[0], events
+    assert all("x3" not in text for text in events[1:]), events
+
+
+def test_tap_all_repeats_without_cooldown(tmp_path):
+    device, store = three_button_setup(tmp_path)
+    cfg = tap_all_config(cooldown_ms=0)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(0.6)
+    finally:
+        engine.stop()
+    assert len(device.taps) > 3, device.taps
+    assert len(device.taps) % 3 == 0, device.taps
+    assert engine.stats.taps == len(device.taps)
+
+
+def test_tap_all_with_require_gone_holds_to_one_batch(tmp_path):
+    device, store = three_button_setup(tmp_path)
+    cfg = tap_all_config(cooldown_ms=0, require_gone=True)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(0.6)
+        still_running = engine.running
+    finally:
+        engine.stop()
+    assert len(device.taps) == 3, device.taps
+    assert_points_match(device.taps, TAP_CENTRES)
+    assert engine.stats.taps == 3
+    assert still_running is True, f"waiting out require_gone counted as idle: {engine.stats.stop_reason}"
+
+
+def test_tap_all_applies_offset_to_every_hit(tmp_path):
+    device, store = three_button_setup(tmp_path)
+    cfg = tap_all_config(cooldown_ms=10_000, offset=[7, -3])
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(0.45)
+    finally:
+        engine.stop()
+    assert len(device.taps) == 3, device.taps
+    assert_points_match(device.taps, [(x + 7, y - 3) for x, y in TAP_CENTRES])
+    assert all((x, y) not in TAP_CENTRES for x, y in device.taps)
+
+
+def test_without_tap_all_only_the_best_match_is_tapped(tmp_path):
+    device, store = three_button_setup(tmp_path)
+    cfg = tap_all_config(cooldown_ms=10_000, tap_all=False)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(0.45)
+    finally:
+        engine.stop()
+    assert len(device.taps) == 1, device.taps
+    assert engine.stats.taps == 1
+    tx, ty = device.taps[0]
+    assert any(abs(cx - tx) <= 1 and abs(cy - ty) <= 1 for cx, cy in TAP_CENTRES), device.taps

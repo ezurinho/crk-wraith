@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.3.0 — 2026-12-15
+
+### Added
+
+- **`tap_all`** — per-action bool (default `false`): instead of tapping only the best match, the engine asks the matcher for every distinct hit above threshold (`all_matches(frame, template, threshold, name, roi, limit=TAP_ALL_LIMIT)`, `TAP_ALL_LIMIT = 12`) and taps each one once per fire, best score first. `offset` is applied to every hit, the `tap` override is ignored in `tap_all` mode (`action.tap and not action.tap_all`), `tap_jitter_px` is rolled per hit, `stats.last_score` / `last_target` hold the last hit, and the log line gains ` · xN` when more than one hit is tapped. Cooldown and `require_gone` still apply to the action as a whole; dry mode taps nothing but logs every hit. Dashboard: Actions table `all` column (`.c-all` / `.a-all`).
+- **`all_matches` + `_score_map`** — `matcher.py` splits the similarity map out of `_correlate` into `_score_map` (shared by `best_score`, `best_match`, `all_matches`), and adds `all_matches(screen, template, threshold, name, roi, limit)`: greedy non-max suppression blanks a box of half the template width by half its height (`max(4, tw // 2)` x `max(4, th // 2)`) around each accepted hit, honours `roi` (centres back in screen coordinates) and returns `[]` for `None` inputs, `limit <= 0`, oversized templates or an invalid ROI.
+- **ROI draw on the live frame** — the Actions table has a `▭` button per action (`.a-roi-draw`): it switches to the Control view, arms a box drag on the frame, converts the box from frame pixels to template pixels by `template_width / frameWidth` and writes the result to the action's `roi`. Esc cancels, a tiny drag (< 6 px) stays armed for another attempt, and a draft refresh never swaps the action out from under an armed draw.
+- **Config export / import** — `#btnExport` downloads the current config as `crk-wraith-config.json`; `#btnImport` (backed by `#fileImportConfig`) parses the chosen file and PUTs it to `/api/config`, then reloads state. Bad JSON or a 400 from validation leaves the saved config untouched and shows a toast.
+
+### Fixed
+
+- Matcher NMS is per-axis (a wide button suppresses across its whole width) and blanks cells with `-inf`, so a threshold at or below `-1.0` can never return a blanked cell as a hit.
+- `tap_all` log lines carry ` · xN` on the first tap of the batch only, not on every line.
+- Probe reports `hits` per action: the predicted tap count in one fire (`len(all_matches(...))` for a `tap_all` action, 1 for a normal hit, 0 otherwise), and `point` honours the `tap` override only when `tap_all` is off.
+- `fast_capture` sent as the string `"false"` in an imported config parses as a boolean instead of truthy.
+
+### Tests
+
+- 97 → 113 (`tests/test_config.py` 36 → 39, `tests/test_engine.py` 25 → 30, `tests/test_matcher.py` 11 → 19): `tap_all` JSON round-trip, legacy default and string booleans; every match tapped in one tick, repeat after cooldown, `require_gone` holding a batch to one, `offset` on every hit, best-only when `tap_all` is off; `all_matches` ordering, NMS radius suppression, limit cap, threshold cut, ROI window and screen coordinates, degenerate/out-of-bounds ROI, flat template via SQDIFF, `None` / oversized inputs.
+
 ## 1.2.0 — 2026-12-15
 
 ### Added

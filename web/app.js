@@ -23,6 +23,7 @@
     crop: null,
     cropSource: null,
     drag: null,
+    roiDraw: null,           // action being edited while ROI box-drawing is armed
     actionsKey: '',
     probe: null,
     probeBusy: false,
@@ -170,7 +171,8 @@
 
     // config draft (first load or after an external change when clean)
     const key = JSON.stringify(snap.config);
-    if (!state.draft || (!state.dirty && state.actionsKey !== key)) {
+    // a roi draw holds a reference to a draft action; never swap the draft under it
+    if (!state.draft || (!state.dirty && !state.roiDraw && state.actionsKey !== key)) {
       state.draft = structuredClone(snap.config);
       state.actionsKey = key;
       resetProbe();               // scores belong to the old config
@@ -182,7 +184,7 @@
 
     // footer
     $('#verLine').textContent = `CRK Wraith v${snap.version}${dev.demo ? ' · demo' : ''}`;
-    $('#captureState').textContent = state.cropMode ? 'crop mode — drag a box on the frame' : '';
+    $('#captureState').textContent = cropStateText();
   }
 
   async function pollState() {
@@ -386,12 +388,18 @@
   });
 
   /* ── template capture from the live frame ────────────────────── */
+  function cropStateText() {
+    if (!state.cropMode) return '';
+    if (state.roiDraw) return `roi mode — drag a box around the button for ${state.roiDraw.name} (Esc cancels)`;
+    return 'crop mode — drag a box on the frame';
+  }
+
   function setCropUi(on) {
     state.cropMode = on;
     cropCanvas.classList.toggle('on', on);
     $('#previewHint').classList.toggle('show', on);
-    $('#btnCapture').textContent = on ? 'Cancel capture' : 'Capture template';
-    $('#captureState').textContent = on ? 'crop mode — drag a box on the frame' : '';
+    $('#btnCapture').textContent = on ? (state.roiDraw ? 'Cancel roi' : 'Cancel capture') : 'Capture template';
+    $('#captureState').textContent = cropStateText();
   }
 
   function redrawCrop() {
@@ -419,11 +427,27 @@
   }
 
   function exitCrop() {
+    state.roiDraw = null;
     state.crop = null;
     state.drag = null;
+    state.cropSource?.close?.();
     state.cropSource = null;
     cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
     setCropUi(false);
+  }
+
+  // one frame fetch shared by template capture and ROI drawing
+  async function loadFrame() {
+    const res = await fetch(`/api/frame?t=${Date.now()}`);
+    if (!res.ok) throw new Error('no frame — is the device connected?');
+    const bitmap = await createImageBitmap(await res.blob());
+    state.cropSource = bitmap;
+    cropCanvas.width = bitmap.width;
+    cropCanvas.height = bitmap.height;
+    state.crop = null;
+    state.drag = null;
+    redrawCrop();
+    return bitmap;
   }
 
   async function startCapture() {
@@ -435,19 +459,65 @@
       return;
     }
     try {
-      const res = await fetch(`/api/frame?t=${Date.now()}`);
-      if (!res.ok) throw new Error('no frame — is the device connected?');
-      const blob = await res.blob();
-      const bitmap = await createImageBitmap(blob);
-      state.cropSource = bitmap;
-      cropCanvas.width = bitmap.width;
-      cropCanvas.height = bitmap.height;
-      state.crop = null;
-      redrawCrop();
+      await loadFrame();
       setCropUi(true);
     } catch (err) {
       toast(err.message, 'err');
     }
+  }
+
+  async function startRoiDraw(action, index) {
+    try {
+      // stable handle: the draft gets swapped/rebuilt while the draw is armed
+      state.roiDraw = { index, name: action.name };
+      await loadFrame();
+      setCropUi(true);
+      setView('control');
+      toast(`roi mode — drag a box around the button for ${action.name} (Esc cancels)`);
+    } catch (err) {
+      state.roiDraw = null;
+      setCropUi(false);
+      toast(err.message, 'err');
+    }
+  }
+
+  // box is in frame pixels; the backend scales roi by template_width, so convert
+  function applyRoiFromBox() {
+    const handle = state.roiDraw;
+    const c = state.crop;
+    if (!handle || !c) return;
+    const actions = state.draft?.actions || [];
+    const target = actions.find((a) => a.name === handle.name) ?? actions[handle.index];
+    if (!target) {
+      toast('roi target is gone', 'err');
+      exitCrop();
+      return;
+    }
+    const x = Math.min(c.x0, c.x1), y = Math.min(c.y0, c.y1);
+    const w = Math.abs(c.x1 - c.x0), h = Math.abs(c.y1 - c.y0);
+    if (w < 6 || h < 6) {
+      toast('Selection too small — drag a bigger box', 'err');
+      state.crop = null;
+      redrawCrop();
+      return;                       // stay armed so the next drag lands
+    }
+    const frameW = state.cropSource?.width || cropCanvas.width || 0;
+    const frameH = state.cropSource?.height || cropCanvas.height || 0;
+    const tplW = state.draft?.template_width || frameW;
+    const tplH = frameW ? tplW * (frameH / frameW) : frameH;
+    const k = frameW ? tplW / frameW : 1;
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const rx = clamp(Math.round(x * k), 0, tplW - 4);
+    const ry = clamp(Math.round(y * k), 0, tplH - 4);
+    const rw = Math.max(4, Math.min(Math.round(w * k), tplW - rx));
+    const rh = Math.max(4, Math.min(Math.round(h * k), tplH - ry));
+    const roi = [rx, ry, rw, rh];
+    target.roi = roi;
+    state.roiDraw = null;
+    markDirty();
+    renderDraft();
+    exitCrop();
+    toast(`roi set for ${target.name}: ${roi.join(',')}`, 'ok');
   }
 
   $('#btnCapture').addEventListener('click', () => {
@@ -484,6 +554,10 @@
     state.crop.y1 = p.y;
     state.drag = null;
     redrawCrop();
+    if (state.roiDraw) {
+      applyRoiFromBox();
+      return;
+    }
     await saveCrop();
   });
 
@@ -531,7 +605,11 @@
 
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
-      if (state.cropMode) exitCrop();
+      if (state.cropMode) {
+        const wasRoi = !!state.roiDraw;
+        exitCrop();
+        if (wasRoi) toast('roi draw cancelled');
+      }
       return;
     }
     if (isTyping()) return;
@@ -602,8 +680,14 @@
       </td>
       <td class="c-cd"><input class="input sm a-cd" type="number" min="0" max="600000" step="50" value="${Number(action.cooldown_ms)}"></td>
       <td class="c-gone"><input type="checkbox" class="chk a-gone" title="wait until the template leaves the screen before firing again" ${action.require_gone ? 'checked' : ''}></td>
-      <td class="c-tap"><input class="input sm cell-tap a-tap" placeholder="auto" value="${action.tap ? `${action.tap[0]},${action.tap[1]}` : ''}" spellcheck="false"></td>
-      <td class="c-roi"><input class="input sm cell-roi a-roi" placeholder="full screen" value="${action.roi ? action.roi.join(',') : ''}" spellcheck="false"></td>
+      <td class="c-all"><input type="checkbox" class="chk a-all" title="tap every match in one tick" ${action.tap_all ? 'checked' : ''}></td>
+      <td class="c-tap"><input class="input sm cell-tap a-tap" placeholder="auto" value="${action.tap ? `${action.tap[0]},${action.tap[1]}` : ''}" spellcheck="false" ${action.tap_all ? 'disabled title="ignored when all is on"' : ''}></td>
+      <td class="c-roi">
+        <div class="roi-cell">
+          <input class="input sm cell-roi a-roi" placeholder="full screen" value="${action.roi ? action.roi.join(',') : ''}" spellcheck="false">
+          <button class="btn sm icon ghost a-roi-draw" title="draw ROI on the frame" ${state.snapshot?.device?.connected ? '' : 'disabled'}>▭</button>
+        </div>
+      </td>
       <td class="c-order">
         <div class="order-btns">
           <button class="btn sm icon ghost a-up" title="Move up" ${index === 0 ? 'disabled' : ''}>↑</button>
@@ -627,6 +711,14 @@
     });
     tr.querySelector('.a-cd').addEventListener('input', (ev) => { action.cooldown_ms = Number(ev.target.value || 0); markDirty(); });
     tr.querySelector('.a-gone').addEventListener('change', (ev) => { action.require_gone = ev.target.checked; markDirty(); });
+    tr.querySelector('.a-all').addEventListener('change', (ev) => {
+      action.tap_all = ev.target.checked;
+      const tapInput = tr.querySelector('.a-tap');
+      tapInput.disabled = ev.target.checked;
+      if (ev.target.checked) tapInput.title = 'ignored when all is on';
+      else tapInput.removeAttribute('title');
+      markDirty();
+    });
     tr.querySelector('.a-tap').addEventListener('input', (ev) => {
       const text = ev.target.value.trim();
       if (!text) { action.tap = null; markDirty(); return; }
@@ -640,6 +732,10 @@
       const match = text.match(/^\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*$/);
       action.roi = match ? [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4])] : action.roi;
       markDirty();
+    });
+    tr.querySelector('.a-roi-draw').addEventListener('click', (ev) => {
+      if (ev.currentTarget.disabled) return;
+      startRoiDraw(action, index);
     });
     tr.querySelector('.a-up').addEventListener('click', () => {
       if (index > 0) {
@@ -656,6 +752,7 @@
       }
     });
     tr.querySelector('.a-del').addEventListener('click', () => {
+      exitCrop();
       state.draft.actions.splice(index, 1);
       markDirty(); refresh();
     });
@@ -711,6 +808,7 @@
       threshold: state.draft.confidence,
       cooldown_ms: 900,
       require_gone: false,
+      tap_all: false,
       tap: null,
       offset: [0, 0],
       roi: null,
@@ -725,6 +823,7 @@
 
   $('#btnResetDraft').addEventListener('click', () => {
     if (!state.snapshot) return;
+    exitCrop();
     state.draft = structuredClone(state.snapshot.config);
     state.dirty = false;
     renderDraft();
@@ -732,6 +831,7 @@
 
   $('#btnSaveConfig').addEventListener('click', async () => {
     if (!state.draft) return;
+    exitCrop();
     try {
       const saved = await api('/api/config', { method: 'PUT', body: state.draft });
       state.draft = structuredClone(saved);
@@ -740,6 +840,57 @@
       renderDraft();
       resetProbe();
       toast('config saved', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  /* ── config export / import ──────────────────────────────────── */
+  $('#btnExport').addEventListener('click', () => {
+    const cfg = (state.dirty && state.draft) ? state.draft : (state.snapshot?.config ?? state.draft);
+    if (!cfg) return;
+    const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'crk-wraith-config.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('config exported', 'ok');
+  });
+
+  $('#btnImport').addEventListener('click', () => $('#fileImportConfig').click());
+
+  $('#fileImportConfig').addEventListener('change', async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = '';                 // same file twice still fires change
+    if (!file) return;
+    let parsed;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch (err) {
+      toast(`invalid json: ${err.message}`, 'err');
+      return;
+    }
+    if (state.dirty) {
+      if (!confirm('replace the unsaved draft and the saved config?')) {
+        ev.target.value = '';
+        return;
+      }
+    }
+    try {
+      // api() sets the json content-type only for non-string bodies
+      const saved = await api('/api/config', { method: 'PUT', body: parsed });
+      exitCrop();
+      state.draft = structuredClone(saved);
+      state.dirty = false;
+      state.actionsKey = JSON.stringify(saved);
+      renderDraft();
+      resetProbe();
+      toast('config imported', 'ok');
       await pollState();
     } catch (err) {
       toast(err.message, 'err');

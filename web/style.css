@@ -360,11 +360,15 @@ select.input { appearance: none; padding-right: 26px; }
 .c-cd { width: 118px; }
 .c-gone { width: 78px; }
 .c-gone input { cursor: pointer; accent-color: var(--amber); }
+.c-all { width: 52px; }
+.c-all input { cursor: pointer; accent-color: var(--amber); }
 .c-tap { width: 150px; }
-.c-roi { width: 160px; }
+.c-roi { width: 196px; }
 .c-order { width: 108px; }
 
 .cell-name, .cell-tap, .cell-roi { width: 100%; }
+.roi-cell { display: flex; align-items: center; gap: 6px; }
+.roi-cell .a-roi-draw { flex: none; line-height: 1; }
 .thresh-cell { display: flex; align-items: center; gap: 8px; }
 .thresh-cell input[type="range"] { flex: 1; accent-color: var(--amber); }
 .thresh-cell b { width: 38px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); text-align: right; }

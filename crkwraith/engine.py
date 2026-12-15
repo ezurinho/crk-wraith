@@ -12,10 +12,11 @@ import numpy as np
 from .adb import AdbError
 from .config import Config
 from .events import EventLog
-from .matcher import best_match, best_score, scale_roi
+from .matcher import all_matches, best_match, best_score, scale_roi
 from .templates import TemplateStore
 
 FOCUS_CHECK_S = 1.0          # how often the focus gate re-reads the foreground package
+TAP_ALL_LIMIT = 12           # ceiling on taps per tick for a tap_all action
 
 
 class FrameHub:
@@ -254,9 +255,14 @@ class Engine:
                     if template is None:
                         gone_waiting.discard(action.name)    # cannot judge gone-ness without the template
                         continue
-                    match = best_match(frame, template, action.threshold, action.name,
-                                       scale_roi(action.roi, scale))
-                    if match is None:
+                    roi = scale_roi(action.roi, scale)
+                    if action.tap_all:
+                        hits = all_matches(frame, template, action.threshold, action.name, roi,
+                                           limit=TAP_ALL_LIMIT)
+                    else:
+                        one = best_match(frame, template, action.threshold, action.name, roi)
+                        hits = [one] if one is not None else []
+                    if not hits:
                         gone_waiting.discard(action.name)   # button left the screen, re-arm
                         continue
                     # matched but still cooling down / waiting out a require_gone: not idle
@@ -266,27 +272,30 @@ class Engine:
                     cooldown = action.cooldown_ms / 1000.0
                     if now - self._fired.get(action.name, 0.0) < cooldown:
                         continue
-                    if action.tap:
-                        x, y = action.tap[0], action.tap[1]
-                    else:
-                        x = match.cx + action.offset[0]
-                        y = match.cy + action.offset[1]
-                    if cfg.tap_jitter_px:
-                        jitter = cfg.tap_jitter_px
-                        x += self._rng.randint(-jitter, jitter)
-                        y += self._rng.randint(-jitter, jitter)
-                    if not dry:
-                        self._hub.tap(x, y)
-                        self.stats.taps += 1
+                    for hit_index, hit in enumerate(hits):
+                        if action.tap and not action.tap_all:
+                            x, y = action.tap[0], action.tap[1]
+                        else:
+                            x = hit.cx + action.offset[0]
+                            y = hit.cy + action.offset[1]
+                        if cfg.tap_jitter_px:
+                            jitter = cfg.tap_jitter_px
+                            x += self._rng.randint(-jitter, jitter)
+                            y += self._rng.randint(-jitter, jitter)
+                        if not dry:
+                            self._hub.tap(x, y)
+                            self.stats.taps += 1
+                        self.stats.last_score = hit.score
+                        self.stats.last_target = (int(x), int(y))
+                        mode = " · dry" if dry else ""
+                        extra = f" · x{len(hits)}" if (hit_index == 0 and len(hits) > 1) else ""
+                        log.add("tap", f"{action.name} · score {hit.score:.2f} · ({int(x)}, {int(y)})"
+                                       + extra + mode)
                     self._fired[action.name] = time.monotonic()
                     tapped_at = self._fired[action.name]
                     if action.require_gone:
                         gone_waiting.add(action.name)
                     self.stats.last_action = action.name
-                    self.stats.last_score = match.score
-                    self.stats.last_target = (int(x), int(y))
-                    log.add("tap", f"{action.name} · score {match.score:.2f} · ({int(x)}, {int(y)})"
-                                   + (" · dry" if dry else ""))
                     fired = True
                     break
 

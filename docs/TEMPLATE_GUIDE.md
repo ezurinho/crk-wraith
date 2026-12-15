@@ -74,6 +74,7 @@ drawn at capture resolution keeps covering the same element:
 - One ROI per action. Full-screen actions can leave `roi` null.
 - ROI smaller than the template, or entirely off the screen edge, returns no match (no crash). An area partly off-screen is clipped to the screen.
 - The Actions view's `roi (x,y,w,h)` column takes `x,y,w,h` with no spaces, blank for whole screen. `x`/`y` are clamped to ≥ 0 and `w`/`h` to 4–8192.
+- Or draw it on the live frame: click the `▭` button in that action's ROI cell. The Actions view jumps to Control, the next drag on the frame becomes the ROI, and the box is converted from frame pixels to template pixels (`template_width / frameWidth`) before it is saved, so it matches the same element at another device width. The frame hint reads `roi mode — drag a box around the button for <name> (Esc cancels)`. `Esc` or the capture button cancels; a drag under 6 px is refused with a toast and the draw stays armed for another attempt.
 
 ROI does not change the tap point: the centre returned is still in full-screen
 device coordinates, so offsets and tap overrides work as before.
@@ -159,6 +160,34 @@ cooldown short enough to keep the loop responsive, the engine taps it twice.
   *action* until its own button is gone. Set `post_tap_ms` first (200–400 ms
   covers most CRK transitions); reach for `require_gone` when a specific
   button still double-fires.
+
+## `tap_all` — every match in one tick
+
+Some screens show the same button many times at once: a row of chests, a
+grid of reward tiles, a batch of identical claim buttons. One action with
+`tap_all` taps all of them in a single tick instead of only the best match.
+
+- Tick **all** for that action in the Actions table (`tap_all` in config).
+- How it fires: the matcher returns every distinct hit above the action's
+  threshold, best score first, up to 12 per tick, with a non-max suppression
+  box of half the smaller template dimension around each accepted hit so one
+  button cannot be counted twice. Every hit is tapped once, `offset` is added
+  to each one, `tap_jitter_px` is rolled per hit, and the `tap` override is
+  **ignored** (a fixed point makes no sense for a multi-hit action).
+- The log line carries ` · xN` when more than one hit was tapped, so a single
+  line in the Engine card tells you how many landed.
+- Cooldown and `require_gone` apply to the action as a whole: after a batch,
+  the action waits out `cooldown_ms`, and with `require_gone` it stays held
+  until **no** copy is left on screen.
+
+When to use it: repeated identical buttons you want all of in one pass —
+chest/reward grids, identical claim tiles, a row of the same "OK".
+
+When not to use it: **it taps every look-alike on screen.** The same button in
+a different panel, a dimmed copy, a reward overlay that uses the same art —
+all become extra taps. Pair it with a **ROI** around the grid (draw it with the
+`▭` button), or crop something distinctive per tile so the template cannot hit
+anything else. If the buttons differ by state, give each state its own action.
 
 ## Common failure map
 
