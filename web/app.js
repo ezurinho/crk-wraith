@@ -28,6 +28,7 @@
     probe: null,
     probeBusy: false,
     resetBusy: false,
+    pauseBusy: false,
     update: null,
     updateBusy: false,
   };
@@ -130,7 +131,7 @@
       setStopReason('');
     } else {
       if (eng.paused) {
-        pill.textContent = 'paused';
+        pill.textContent = eng.paused_manual ? 'paused (manual)' : 'paused (focus)';
         pill.className = 'pill warn';
       } else if (eng.running) {
         pill.textContent = eng.dry ? 'dry run' : 'running';
@@ -165,6 +166,9 @@
     }
     $('#btnStart').disabled = !!(eng && eng.running) || !dev.connected;
     $('#btnStop').disabled = !(eng && eng.running);
+    // pause only applies to a live engine; the label flips to Resume while held
+    $('#btnPause').disabled = !(eng && eng.running) || state.pauseBusy;
+    $('#btnPause').textContent = eng && eng.paused_manual ? 'Resume' : 'Pause';
     // reset works whenever a device exists — the engine may be idle or running
     $('#btnResetStats').disabled = !dev.connected || state.resetBusy;
     // Keep the user's dry toggle when the engine is idle; only mirror it while running.
@@ -394,6 +398,26 @@
       toast(err.message, 'err');
     }
   }
+
+  $('#btnPause').addEventListener('click', async () => {
+    if (state.pauseBusy) return;
+    const btn = $('#btnPause');
+    const eng = state.snapshot && state.snapshot.engine;
+    const next = !(eng && eng.paused_manual);
+    state.pauseBusy = true;
+    btn.disabled = true;
+    try {
+      const res = await api('/api/engine/pause', { method: 'POST', body: { paused: next } });
+      toast(res.paused_manual ? 'engine paused' : 'engine resumed', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      state.pauseBusy = false;
+      if (state.snapshot) renderSnapshot();
+      else btn.disabled = true;
+    }
+  });
 
   $('#btnResetStats').addEventListener('click', async () => {
     if (state.resetBusy) return;
@@ -1070,20 +1094,7 @@
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   }
 
-  $('#btnLogExport').addEventListener('click', async () => {
-    let events;
-    try {
-      // the DOM list is capped and the ring only holds the live set: pull since 0
-      const data = await api('/api/events?since=0');
-      events = data.events || [];
-    } catch (err) {
-      toast(`log export failed: ${err.message}`, 'err');
-      return;
-    }
-    if (!events.length) {
-      toast('log is empty', 'err');
-      return;
-    }
+  function buildLogText(events) {
     const day = todayStamp();
     const stampOf = (ev) => {
       if (typeof ev.ts === 'string' && ev.ts.length >= 19) {
@@ -1093,8 +1104,50 @@
     };
     const lines = events.map((ev) =>
       `[${stampOf(ev)}] ${String(ev.level || 'info').toUpperCase()}  ${ev.text ?? ''}`);
-    downloadText('crk-wraith-log.txt', lines.join('\n') + (lines.length ? '\n' : ''));
+    return lines.join('\n') + (lines.length ? '\n' : '');
+  }
+
+  async function fetchAllEvents() {
+    // the DOM list is capped and the ring only holds the live set: pull since 0
+    const data = await api('/api/events?since=0');
+    return data.events || [];
+  }
+
+  $('#btnLogExport').addEventListener('click', async () => {
+    let events;
+    try {
+      events = await fetchAllEvents();
+    } catch (err) {
+      toast(`log export failed: ${err.message}`, 'err');
+      return;
+    }
+    if (!events.length) {
+      toast('log is empty', 'err');
+      return;
+    }
+    downloadText('crk-wraith-log.txt', buildLogText(events));
     toast(`log exported (${events.length} events)`, 'ok');
+  });
+
+  $('#btnLogCopy').addEventListener('click', async () => {
+    let events;
+    try {
+      events = await fetchAllEvents();
+    } catch (err) {
+      toast(`log copy failed: ${err.message}`, 'err');
+      return;
+    }
+    if (!events.length) {
+      toast('log is empty', 'err');
+      return;
+    }
+    const text = buildLogText(events);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('log copied', 'ok');
+    } catch (err) {
+      toast('clipboard blocked — use download log', 'err');
+    }
   });
 
   /* ── config export / import ──────────────────────────────────── */

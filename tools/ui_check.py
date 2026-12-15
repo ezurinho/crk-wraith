@@ -245,6 +245,50 @@ def main() -> int:
                 check(download.suggested_filename == "crk-wraith-log.txt" and "TAP" in log_text and "play" in log_text,
                       "download log writes the event text file")
 
+                # ── pause / resume: pill flips, the run stays alive ──
+                check(page.is_disabled("#btnPause"), "pause is disabled while the engine is idle")
+                page.click("#btnStart")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                wait_until(page, "() => !document.querySelector('#btnPause').disabled")
+                page.click("#btnPause")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'paused (manual)'")
+                paused_state = wait_json(base, "/api/state",
+                                         lambda s: s["engine"]["running"] is True and s["engine"]["paused"] is True)
+                check(paused_state["engine"]["running"] is True and paused_state["engine"]["paused"] is True,
+                      "pause keeps the engine running and marks it paused")
+                wait_until(page, "() => document.querySelector('#btnPause').textContent.trim() === 'Resume'")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('engine paused'))")
+                check(True, "paused pill shows Resume on the button and confirms with a toast")
+                page.click("#btnPause")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                resumed_state = wait_json(base, "/api/state",
+                                          lambda s: s["engine"]["running"] is True and s["engine"]["paused"] is False)
+                check(resumed_state["engine"]["paused"] is False and resumed_state["engine"]["running"] is True,
+                      "resume clears the pause and keeps the engine running")
+                wait_until(page, "() => document.querySelector('#btnPause').textContent.trim() === 'Pause'")
+                page.click("#btnStop")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'")
+                check(get_json(base, "/api/state")["engine"]["running"] is False,
+                      "stop after pause/resume stops the engine")
+
+                # ── copy log: the clipboard stub receives the formatted event text ──
+                page.evaluate("""() => {
+                  window.__copied = null;
+                  Object.defineProperty(navigator, 'clipboard', {
+                    value: { writeText: (t) => { window.__copied = t; return Promise.resolve(); } },
+                    configurable: true,
+                  });
+                }""")
+                page.click("#btnLogCopy")
+                wait_until(page, "() => !!window.__copied")
+                copied = page.evaluate("() => window.__copied")
+                check("TAP" in copied and "play" in copied,
+                      "copy log puts the formatted event text on the clipboard")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('log copied'))")
+                check(True, "copy log confirms with a toast")
+
                 # ── keyboard: Ctrl+Enter starts, 2 opens actions ──
                 page.click("#btnStart")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")

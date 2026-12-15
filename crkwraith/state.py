@@ -224,6 +224,20 @@ class AppState:
                 self.engine.stop()
         return self.snapshot()["engine"]
 
+    def engine_pause(self, paused: bool = True) -> dict:
+        """Manual pause/resume. Pausing twice is a no-op; resuming an unpaused engine is a no-op too."""
+        with self._lock:
+            engine = self.engine
+            if engine is None:
+                raise StateError("no device connected")
+            if not engine.running:
+                raise StateError("engine is not running")
+            if paused:
+                engine.pause()
+            else:
+                engine.resume()
+        return self.snapshot()["engine"]
+
     def engine_reset(self) -> dict:
         """Replace the engine's counters with a fresh EngineStats (running/dry kept)."""
         with self._lock:
@@ -364,6 +378,8 @@ class AppState:
             engine_json = engine.stats.to_json() if engine else None
             if engine is not None and not engine.running:
                 engine_json["running"] = False
+            if engine_json is not None:
+                engine_json["paused_manual"] = bool(engine is not None and engine.running and engine.paused)
             device_json = {
                 "connected": bool(device and device.connected),
                 "serial": device.serial if device else None,

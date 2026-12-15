@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.11.0 — 2026-12-15
+
+### Added
+
+- **Manual pause / resume** — `Engine.pause()` / `Engine.resume()` (`crkwraith/engine.py`) hold the loop with a `_pause` event: ticks keep counting uptime but nothing is captured or tapped, `stats.paused` shows `true`, and the pause is cleared on `start()`. `reset_stats()` keeps the pause armed (the next tick re-asserts `paused`). `AppState.engine_pause(paused)` returns the engine JSON, `StateError("no device connected")` without an engine and `StateError("engine is not running")` when idle. `POST /api/engine/pause` with `{"paused": true|false}` (default true) drives it. The log records `engine paused (manual)` and `engine resumed`.
+- **Copy log** — dashboard Log card: a copy button next to **download log** writes the same `[date time] LEVEL text` export to the clipboard via `navigator.clipboard.writeText` and toasts `log copied`, falling back to an error toast when the browser refuses clipboard access.
+
+### Fixed
+
+- Manual pause is reported separately from the focus-gate pause: `/api/state` and the engine JSON gain `paused_manual`, the Pause/Resume button and its toast follow the real flag, and the pill reads `paused (manual)` or `paused (focus)`.
+- `reset_stats()` keeps `paused` when the manual hold is armed; `pause()` is a real no-op when already paused or when a stop is unwinding; stop clears `_pause`; the pause branch honours `max_runtime_s`; the pause tooltip says matching and taps.
+
+### Tests
+
+- 243 → 254 (+11). Per file: adb 20, changelog 11, config 53, doctor 28, engine 56, matcher 19, presets 4, probe 9, profiles 27, server 16, templates 11 = 254. New coverage: `Engine.pause()` on an idle engine as a no-op, a manual pause skipping capture and taps with `resume()` restoring the loop, `resume()` when not paused returning `False` and logging nothing, stopping while paused clearing the `paused` flag; `state.engine_pause()` round-trip on the demo engine and `StateError("no device connected")` without one; `POST /api/engine/pause` round-trip and 400 while idle. plus (review fixes) pause twice logging once, `reset_stats` preserving the hold, stop clearing `_pause`, `max_runtime_s` stopping a paused engine, `paused_manual` in the snapshot. `tools/ui_check.py` 59 → 66 (pill reads `paused (manual)`, pause disabled while idle, pause/resume pill + `engine.paused` + `engine paused` toast, stop after pause/resume, `copy log` writing the formatted export to the clipboard).
+
 ## 1.10.0 — 2026-12-15
 
 ### Added

@@ -273,3 +273,25 @@ def test_update_endpoint_forwards_check_and_handles_an_error(client, monkeypatch
     assert data["update_available"] is True
     assert data["latest"] == "9.9.9"
     assert data["url"] == "https://example.test/v9.9.9"
+
+
+def test_api_engine_pause_roundtrip(client):
+    idle = client.post("/api/engine/pause", json={"paused": True})
+    assert idle.status_code == 400
+    assert "engine is not running" in idle.json()["detail"]
+
+    assert client.post("/api/engine/start", json={"dry": True}).status_code == 200
+    try:
+        paused = client.post("/api/engine/pause", json={})
+        assert paused.status_code == 200
+        body = paused.json()
+        assert body["running"] is True
+        assert body["paused"] is True
+
+        resumed = client.post("/api/engine/pause", json={"paused": False})
+        assert resumed.status_code == 200
+        assert resumed.json()["paused"] is False
+        assert resumed.json()["running"] is True
+        assert client.get("/api/state").json()["engine"]["paused"] is False
+    finally:
+        assert client.post("/api/engine/stop").status_code == 200

@@ -364,3 +364,42 @@ def test_api_engine_reset_returns_zeroed_engine_json(client):
     assert body["failures"] == 0
     assert body["reconnects"] == 0
     assert body["last_error"] == ""
+
+
+# -- v1.11: engine pause --------------------------------------------------
+
+
+def test_state_engine_pause_roundtrip_on_the_demo_engine(state):
+    with pytest.raises(StateError, match="engine is not running"):
+        state.engine_pause()
+    state.engine_start(dry=True)
+    try:
+        paused = state.engine_pause(True)
+        assert paused["running"] is True
+        assert paused["paused"] is True
+
+        resumed = state.engine_pause(False)
+        assert resumed["running"] is True
+        assert resumed["paused"] is False
+    finally:
+        state.engine_stop()
+    assert state.snapshot()["engine"]["running"] is False
+
+
+def test_state_engine_pause_without_device_raises(tmp_path):
+    fresh = AppState(tmp_path)
+    assert fresh.engine is None
+    with pytest.raises(StateError, match="no device connected"):
+        fresh.engine_pause()
+
+
+def test_snapshot_reports_paused_manual_only_for_a_manual_hold(state):
+    assert state.engine_start(dry=True)["running"] is True
+    try:
+        assert state.snapshot()["engine"]["paused_manual"] is False
+        assert state.engine_pause(True)["paused_manual"] is True
+        assert state.snapshot()["engine"]["paused_manual"] is True
+        assert state.engine_pause(False)["paused_manual"] is False
+    finally:
+        state.engine_stop()
+    assert state.snapshot()["engine"]["paused_manual"] is False
