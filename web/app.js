@@ -29,6 +29,8 @@
     probeBusy: false,
     resetBusy: false,
     pauseBusy: false,
+    routineBusy: false,
+    routineKey: '',
     update: null,
     updateBusy: false,
   };
@@ -167,6 +169,7 @@
       errEl.textContent = errText;
       setStopReason(eng.stop_reason);
     }
+    renderRoutine(eng, dev);
     $('#btnStart').disabled = !!(eng && eng.running) || !dev.connected;
     $('#btnStop').disabled = !(eng && eng.running);
     // pause only applies to a live engine; the label flips to Resume while held
@@ -247,6 +250,79 @@
     el.hidden = !text;
     el.textContent = text ? `stopped — ${text}` : '';
   }
+
+  /* ── routine card: step timeline, per-step timing, stop reason, run history ── */
+  function clockText(epoch) {
+    const date = new Date((Number(epoch) || 0) * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
+
+  function stepChipHtml(step) {
+    const recovery = step.action === 'stuck-recovery';
+    const gap = Number(step.gap_ms) || 0;
+    const timing = gap > 0 ? `+${gap} ms` : 'start';
+    const detail = `score ${Number(step.score || 0).toFixed(2)} · ${step.taps} tap(s) at ${clockText(step.at)}`;
+    return `<span class="step-chip${recovery ? ' recovery' : ''}" title="${esc(detail)}">`
+      + `<b>${esc(step.action)}</b><i>${esc(timing)}</i></span>`;
+  }
+
+  function runRowHtml(run) {
+    const reason = String(run.stop_reason || '').trim() || 'stopped by hand';
+    const seconds = Number(run.duration_s || 0);
+    return `<div class="run-row" title="${esc(clockText(run.started_at))} → ${esc(clockText(run.ended_at))}">`
+      + `<span class="run-time">${esc(clockText(run.ended_at))}</span>`
+      + `<span class="run-meta">${seconds.toFixed(1)}s · ${Number(run.taps) || 0} taps · ${Number(run.failures) || 0} fail</span>`
+      + `<span class="run-reason">${esc(reason)}</span></div>`;
+  }
+
+  function renderRoutine(eng, dev) {
+    const pill = $('#routinePill');
+    const runBtn = $('#btnRunRoutine');
+    const stopEl = $('#routineStop');
+    const stepsEl = $('#routineTimeline');
+    const runsEl = $('#runsBody');
+    const running = !!(eng && eng.running);
+    pill.textContent = running ? (eng.paused ? 'paused' : 'running') : (eng && eng.taps > 0 ? 'finished' : 'idle');
+    pill.className = `pill${running && !eng.paused ? ' run' : eng && eng.taps > 0 && !running ? ' ok' : running ? ' warn' : ''}`;
+    runBtn.disabled = !dev.connected || running || state.routineBusy;
+    const reason = String((eng && eng.stop_reason) || '').trim();
+    stopEl.textContent = running
+      ? 'running — waiting for the stop template'
+      : reason
+        ? `stopped — ${reason}`
+        : (eng && eng.ended_at ? 'stopped by hand' : 'idle — no stop reason yet');
+    stopEl.classList.toggle('done', !running && !!reason);
+    const recent = (eng && eng.recent) || [];
+    const history = (eng && eng.history) || [];
+    const key = JSON.stringify([recent, history, running, reason, eng && eng.ended_at]);
+    if (key === state.routineKey) return;
+    state.routineKey = key;
+    stepsEl.innerHTML = recent.length
+      ? [...recent].reverse().map(stepChipHtml).join('')
+      : '<div class="routine-empty">no steps yet — start the engine or run routine once</div>';
+    runsEl.innerHTML = history.length
+      ? history.slice(0, 6).map(runRowHtml).join('')
+      : '<div class="routine-empty">no finished runs yet</div>';
+  }
+
+  $('#btnRunRoutine').addEventListener('click', async () => {
+    if (state.routineBusy) return;
+    state.routineBusy = true;
+    const btn = $('#btnRunRoutine');
+    btn.disabled = true;
+    try {
+      await api('/api/routine/run', { method: 'POST' });
+      toast('routine run started', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      state.routineBusy = false;
+      if (state.snapshot) renderSnapshot();
+      else btn.disabled = false;
+    }
+  });
 
   /* ── probe panel ─────────────────────────────────────────────── */
   function resetProbe() {
@@ -883,6 +959,11 @@
     $('#cfgReconnect').value = cfg.reconnect_after ?? 3;
     $('#cfgStopTemplate').innerHTML = stopTemplateOptions(cfg.stop_template ?? '');
     $('#cfgStopTemplate').value = cfg.stop_template ?? '';
+    $('#cfgQuietTemplate').innerHTML = stopTemplateOptions(cfg.quiet_template ?? '');
+    $('#cfgQuietTemplate').value = cfg.quiet_template ?? '';
+    $('#cfgStuckAfter').value = cfg.stuck_after_ticks ?? 0;
+    $('#cfgRecoverMax').value = cfg.recover_max ?? 3;
+    $('#cfgRecoverTap').value = Array.isArray(cfg.recover_tap) ? cfg.recover_tap.join(',') : (cfg.recover_tap ?? '');
     $('#cfgAutoRestart').checked = cfg.auto_restart ?? false;
     $('#cfgAutoRestartWait').value = cfg.auto_restart_wait_s ?? 0;
 
@@ -909,6 +990,25 @@
   $('#cfgRetryMax').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.retry_max_ms = Number(ev.target.value || 15000); markDirty(); });
   $('#cfgReconnect').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.reconnect_after = Number(ev.target.value || 3); markDirty(); });
   $('#cfgStopTemplate').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.stop_template = ev.target.value; markDirty(); });
+  $('#cfgQuietTemplate').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.quiet_template = ev.target.value; markDirty(); });
+  $('#cfgStuckAfter').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.stuck_after_ticks = Math.max(0, Math.min(1000, n));
+    markDirty();
+  });
+  $('#cfgRecoverMax').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.recover_max = Math.max(0, Math.min(100, n));
+    markDirty();
+  });
+  $('#cfgRecoverTap').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const raw = ev.target.value.trim();
+    state.draft.recover_tap = raw || null;
+    markDirty();
+  });
   $('#cfgAutoRestart').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.auto_restart = ev.target.checked; markDirty(); });
   $('#cfgAutoRestartWait').addEventListener('input', (ev) => {
     if (!state.draft) return;

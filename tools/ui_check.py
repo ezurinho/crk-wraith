@@ -209,6 +209,22 @@ def main() -> int:
                       "connect button shows the server error and returns to idle")
                 page.unroute("**/api/device/connect")
 
+                # ── routine card: clear error when the setup is not a routine ──
+                check(page.locator("#btnRunRoutine").count() == 1 and page.locator("#routineTimeline").count() == 1
+                      and page.locator("#runsBody").count() == 1, "routine card sits in the control column")
+
+                def routine_route(route):
+                    route.fulfill(status=400, content_type="application/json",
+                                  body=json.dumps({"detail": "routine is not set up — set a stop template so the run can end on its own"}))
+
+                page.route("**/api/routine/run", routine_route)
+                page.click("#btnRunRoutine")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.err')]"
+                                 ".some(t => t.textContent.includes('routine is not set up'))")
+                wait_until(page, "() => !document.querySelector('#btnRunRoutine').disabled")
+                check(True, "run routine once shows the clear error and comes back enabled")
+                page.unroute("**/api/routine/run")
+
                 # ── probe + engine start/stop + fires + log export ──
                 page.click("#btnProbe")
                 wait_until(page, "() => document.querySelectorAll('#probeRows .probe-row').length === 4")
@@ -274,6 +290,17 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'")
                 check(get_json(base, "/api/state")["engine"]["running"] is False,
                       "stop after pause/resume stops the engine")
+
+                # ── routine card shows the live step timeline, per-step timing and run history ──
+                wait_until(page, "() => document.querySelectorAll('#routineTimeline .step-chip').length >= 1")
+                wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
+                chips = page.evaluate("() => [...document.querySelectorAll('#routineTimeline .step-chip')].map(c => c.textContent)")
+                check(any("ms" in c or "start" in c for c in chips), f"step timeline carries per-step timing ({chips[:3]})")
+                row_text = page.inner_text("#runsBody .run-row")
+                check("taps" in row_text and "fail" in row_text, f"run history row carries taps and failures ({row_text})")
+                state_hist = get_json(base, "/api/state")["engine"]
+                check(len(state_hist["history"]) >= 1 and len(state_hist["recent"]) >= 1,
+                      "engine state exposes recent steps and finished-run history")
 
                 # ── copy log: the clipboard stub receives the formatted event text ──
                 page.evaluate("""() => {
@@ -472,6 +499,25 @@ def main() -> int:
                           lambda c: c.get("auto_restart") is False and c.get("auto_restart_wait_s") == 0)
                 check(True, "auto restart off and wait 0 save back to the config")
 
+                # ── stuck recovery settings: quiet template + blind point save through the config ──
+                page.wait_for_timeout(900)   # let the previous save's pollState settle before editing again
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.select_option("#cfgQuietTemplate", "play")
+                page.fill("#cfgStuckAfter", "2")
+                page.fill("#cfgRecoverMax", "2")
+                page.fill("#cfgRecoverTap", "1120,640")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("quiet_template") == "play" and c.get("stuck_after_ticks") == 2
+                          and c.get("recover_max") == 2 and c.get("recover_tap") == [1120, 640])
+                check(True, "quiet template and stuck recovery settings save to the config")
+                check(page.evaluate("() => document.querySelector('#cfgRecoverTap').value === '1120,640'"),
+                      "recovery tap comes back into the settings input")
+
                 # ── templates view: grid + delete ──
                 page.click('.nav-btn[data-view="templates"]')
                 wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 4")
@@ -504,8 +550,51 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
                 wait_until(page, "() => document.querySelector('#stream').naturalWidth > 0", timeout=12000)
                 check(True, "mjpeg live feed paints in the preview")
-                check(len(expected_400) == 2, f"only the two intended 400s hit the console ({len(expected_400)})")
+                # three intended 400s: duplicate action name, connect error stub, routine-not-set-up stub
+                check(len(expected_400) == 3, f"only the three intended 400s hit the console ({len(expected_400)})")
                 check(not errors, f"no console or page errors ({errors})")
+                browser.close()
+
+    # ── full routine dashboard: run routine once, timeline, stop reason, history, rerun ──
+    with tempfile.TemporaryDirectory(prefix="crk-ui-routine-") as rtmp:
+        with demo_server(Path(rtmp), routine=True) as base:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1600, "height": 1000})
+                errors: list[str] = []
+                page.on("pageerror", lambda exc: errors.append(f"pageerror: {exc}"))
+                page.goto(base + "/", wait_until="domcontentloaded")
+                wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
+                wait_until(page, "() => !document.querySelector('#btnRunRoutine').disabled")
+                page.click("#btnRunRoutine")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('routine run started'))")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                wait_until(page, "() => document.querySelectorAll('#routineTimeline .step-chip').length >= 2", timeout=10000)
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'"
+                                 " && document.querySelector('#routineStop').textContent.startsWith('stopped — stop template matched')",
+                           timeout=30000)
+                check(True, "run routine once runs to the stop template and shows the stop reason")
+                check(len(get_json(base, "/api/state")["engine"]["history"]) == 1,
+                      "first routine run is archived in the run history")
+                steps = page.evaluate("() => [...document.querySelectorAll('#routineTimeline .step-chip')].map(c => c.textContent)")
+                check(any("rewards" in s for s in steps) and any("stuck-recovery" in s for s in steps),
+                      f"step timeline lists the routine steps incl the popup recovery ({steps[:3]})")
+                check(any("ms" in s for s in steps), "step chips show per-step timing in ms")
+                wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
+                row_text = page.inner_text("#runsBody .run-row")
+                check("taps" in row_text and "stop template matched" in row_text,
+                      f"run history row shows taps and the stop reason ({row_text})")
+                page.click("#btnRunRoutine")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'"
+                                 " && document.querySelectorAll('#runsBody .run-row').length >= 2", timeout=30000)
+                after = get_json(base, "/api/state")["engine"]
+                check(len(after["history"]) == 2 and after["taps"] == 19,
+                      f"run routine once resets the scene and taps the whole routine again ({after['taps']} taps)")
+                timeline = page.evaluate("() => document.querySelectorAll('#routineTimeline .step-chip').length")
+                check(2 <= timeline <= 12, f"step timeline stays bounded ({timeline} chips)")
+                check(not errors, f"no page errors in the routine dashboard ({errors})")
                 browser.close()
 
     print(f"\nui check: {len(PASSES)} checks passed")

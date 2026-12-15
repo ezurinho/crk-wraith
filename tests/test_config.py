@@ -719,3 +719,55 @@ def test_old_config_without_auto_restart_keys_loads_off(tmp_path):
     loaded = Config.load(path)
     assert loaded.auto_restart is False
     assert loaded.auto_restart_wait_s == 0
+
+
+def test_stuck_recovery_defaults_and_roundtrip(tmp_path):
+    cfg = Config.from_json({"actions": []})
+    assert cfg.stuck_after_ticks == 0
+    assert cfg.recover_max == 3
+    assert cfg.recover_tap is None
+    payload = cfg.to_json()
+    assert payload["stuck_after_ticks"] == 0
+    assert payload["recover_max"] == 3
+    assert payload["recover_tap"] is None
+
+    raw = {"stuck_after_ticks": 2, "recover_max": 2, "recover_tap": "1120,640", "actions": []}
+    cfg = Config.from_json(raw)
+    assert cfg.stuck_after_ticks == 2 and cfg.recover_max == 2
+    assert cfg.recover_tap == [1120, 640]
+    again = Config.from_json(cfg.to_json())
+    assert again.to_json() == cfg.to_json()
+
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    loaded = Config.load(path)
+    assert loaded.recover_tap == [1120, 640]
+    assert loaded.to_json() == cfg.to_json()
+
+
+def test_stuck_recovery_is_clamped_and_rejects_bad_points():
+    assert Config(stuck_after_ticks=-3, actions=[]).normalised().stuck_after_ticks == 0
+    assert Config(stuck_after_ticks=5000, actions=[]).normalised().stuck_after_ticks == 1000
+    assert Config(recover_max=-1, actions=[]).normalised().recover_max == 0
+    assert Config(recover_max=999, actions=[]).normalised().recover_max == 100
+    assert Config.from_json({"stuck_after_ticks": "garbage", "recover_max": None, "actions": []}).recover_max == 3
+    for bad in ([1, 2, 3], "10", "a,b"):
+        try:
+            Config(recover_tap=bad, actions=[]).normalised()
+            raise AssertionError(f"expected ValueError for {bad!r}")
+        except ValueError:
+            pass
+    assert Config(recover_tap="", actions=[]).normalised().recover_tap is None
+    assert Config(recover_tap=" 640 , 360 ", actions=[]).normalised().recover_tap == [640, 360]
+
+
+def test_quiet_template_is_sanitised_and_optional(tmp_path):
+    assert Config.from_json({"actions": []}).quiet_template == ""
+    assert Config.from_json({"quiet_template": "Battle Screen!", "actions": []}).quiet_template == "battle-screen"
+    assert Config.from_json({"quiet_template": "...", "actions": []}).quiet_template == ""
+    assert Config.from_json({"quiet_template": None, "actions": []}).quiet_template == ""
+    cfg = Config(quiet_template="battle", actions=[]).normalised()
+    assert cfg.to_json()["quiet_template"] == "battle"
+    assert Config.from_json(cfg.to_json()).quiet_template == "battle"
+    legacy = {"actions": [{"name": "play", "template": "play"}]}
+    assert Config.from_json(legacy).quiet_template == ""

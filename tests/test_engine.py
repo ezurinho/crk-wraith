@@ -1870,3 +1870,80 @@ def test_auto_restart_starts_a_fresh_run_with_caps_rearmed(tmp_path):
     # one fire per run: the restarted run fired again instead of inheriting the parked cap
     assert engine.stats.restarts >= 2
     assert engine.stats.taps >= 2, f"cap was inherited across the restart: {engine.stats.taps} tap(s)"
+
+
+def test_stuck_recovery_taps_blind_point_then_stops_when_exhausted(tmp_path):
+    store, _frame = play_store(tmp_path)
+    log = EventLog()
+    cfg = Config(
+        tick_ms=150, confidence=0.9, stuck_after_ticks=2, recover_max=2, recover_tap=[100, 200],
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0)],
+    ).normalised()
+    device = SmallDevice(blank_small_frame())
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: not engine.running, timeout=6.0)
+        assert wait_until(lambda: len(engine.history()) == 1, timeout=2.0)
+    finally:
+        engine.stop()
+    assert device.taps == [(100, 200), (100, 200)]
+    assert engine.stats.recoveries == 2
+    assert engine.stats.stop_reason == "stuck recovery exhausted (2 taps)"
+    texts = [ev["text"] for ev in log.since(0)[1]]
+    assert sum(1 for t in texts if t.startswith("stuck-recovery · tap (100, 200)")) == 2
+    assert any("stopping — stuck recovery exhausted (2 taps)" in t for t in texts)
+    assert [s["action"] for s in engine.stats.recent] == ["stuck-recovery", "stuck-recovery"]
+    assert engine.history()[0]["recoveries"] == 2
+    assert engine.history()[0]["stop_reason"] == "stuck recovery exhausted (2 taps)"
+
+
+def test_quiet_template_holds_off_stuck_recovery(tmp_path):
+    store, frame = play_store(tmp_path)
+    log = EventLog()
+    cfg = Config(
+        tick_ms=150, confidence=0.9, stuck_after_ticks=2, recover_max=1, recover_tap=[100, 200],
+        quiet_template="play",
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0, enabled=False)],
+    ).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.ticks >= 6, timeout=4.0)
+        assert engine.running is True
+    finally:
+        engine.stop()
+    assert device.taps == []
+    assert engine.stats.recoveries == 0
+    assert engine.stats.missing == []
+
+
+def test_finished_runs_are_archived_and_recent_records_gaps(tmp_path):
+    store, frame = play_store(tmp_path)
+    log = EventLog()
+    cfg = Config(
+        tick_ms=150, confidence=0.9,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0)],
+    ).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.taps >= 2, timeout=4.0)
+        engine.stop()
+        assert wait_until(lambda: len(engine.history()) == 1, timeout=2.0)
+        first = engine.history()[0]
+        assert first["taps"] == engine.stats.taps and first["stop_reason"] == ""
+        assert first["duration_s"] >= 0 and first["ended_at"] > 0
+        recent = engine.stats.recent
+        assert len(recent) >= 2 and recent[0]["gap_ms"] == 0 and recent[-1]["taps"] == 1
+        assert all({"action", "at", "score", "taps", "dry", "gap_ms"} <= set(r) for r in recent)
+        engine.start()
+        assert wait_until(lambda: engine.stats.taps >= 1, timeout=4.0)
+        engine.stop()
+        assert wait_until(lambda: len(engine.history()) == 2, timeout=2.0)
+        assert engine.history()[0]["started_at"] >= first["started_at"]
+        assert engine.stats.ended_at > 0
+    finally:
+        engine.stop()

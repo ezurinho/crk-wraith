@@ -18,6 +18,8 @@ from .templates import TemplateStore
 
 FOCUS_CHECK_S = 1.0          # how often the focus gate re-reads the foreground package
 TAP_ALL_LIMIT = 12           # ceiling on taps per tick for a tap_all action
+RECENT_MAX = 12              # fire entries kept in stats.recent for the step timeline
+HISTORY_MAX = 20             # finished runs kept for the run history card
 
 
 class FrameHub:
@@ -92,6 +94,9 @@ class EngineStats:
     reconnects: int = 0          # device.connect() calls that succeeded mid-run
     restarts: int = 0            # auto-restarts after a stop condition (auto_restart on)
     last_error: str = ""         # text of the most recent failed tick; cleared on the next good tick
+    recoveries: int = 0          # blind recovery taps fired after stuck_after_ticks idle ticks
+    ended_at: float = 0.0        # wall-clock time the loop exited; 0 while running or never started
+    recent: list[dict] = field(default_factory=list)   # last fires, newest last (step timeline)
 
     @property
     def uptime(self) -> float:
@@ -117,6 +122,9 @@ class EngineStats:
             "reconnects": self.reconnects,
             "restarts": self.restarts,
             "last_error": self.last_error,
+            "recoveries": self.recoveries,
+            "ended_at": self.ended_at,
+            "recent": [dict(item) for item in self.recent],
         }
 
 
@@ -143,6 +151,8 @@ class Engine:
         self._epoch = 0                     # bumped by reset_state(): clears per-action memory on the next tick
         self._fired: dict[str, float] = {}
         self._lock = threading.Lock()
+        self._history: list[dict] = []      # archived finished runs, oldest first (max HISTORY_MAX)
+        self._last_fire: float | None = None  # monotonic time of the last fire or recovery tap
 
     @property
     def running(self) -> bool:
@@ -162,6 +172,7 @@ class Engine:
             self._stop.clear()
             self._pause.clear()
             self._fired.clear()
+            self._last_fire = None
             self.stats = EngineStats(running=True, dry=dry, started_at=time.time())
             self._thread = threading.Thread(target=self._run, name="crk-engine", daemon=True)
             self._thread.start()
@@ -172,6 +183,48 @@ class Engine:
         with self._lock:
             self._fired.clear()
             self._epoch += 1
+
+    def history(self) -> list[dict]:
+        """Finished runs, newest first (bounded by HISTORY_MAX)."""
+        with self._lock:
+            return [{**item, "action_counts": dict(item.get("action_counts", {}))} for item in reversed(self._history)]
+
+    def _archive_run(self, ended_at: float | None = None) -> None:
+        """Keep a small summary of a finished run; called from the loop exit and from start() for stale stats."""
+        stats = self.stats
+        if not stats.ticks and not stats.taps:
+            return
+        ended = ended_at if ended_at is not None else (stats.ended_at or time.time())
+        summary = {
+            "started_at": stats.started_at,
+            "ended_at": ended,
+            "duration_s": round(max(0.0, ended - stats.started_at), 2) if stats.started_at else 0.0,
+            "ticks": stats.ticks,
+            "taps": stats.taps,
+            "failures": stats.failures,
+            "reconnects": stats.reconnects,
+            "recoveries": stats.recoveries,
+            "stop_reason": stats.stop_reason,
+            "action_counts": dict(stats.action_counts),
+        }
+        with self._lock:
+            self._history.append(summary)
+            del self._history[:-HISTORY_MAX]
+
+    def _note_step(self, name: str, score: float, taps: int, dry: bool) -> None:
+        """Record one fire (or recovery tap) in the step timeline."""
+        now = time.monotonic()
+        gap_ms = round((now - self._last_fire) * 1000) if self._last_fire is not None else 0
+        self._last_fire = now
+        self.stats.recent.append({
+            "action": name,
+            "at": round(time.time(), 3),
+            "score": round(float(score), 3),
+            "taps": int(taps),
+            "dry": bool(dry),
+            "gap_ms": gap_ms,
+        })
+        del self.stats.recent[:-RECENT_MAX]
 
     def pause(self) -> bool:
         """Hold the loop: ticks keep counting uptime, nothing is matched or tapped (fps/idle stay at their last value).
@@ -236,6 +289,7 @@ class Engine:
         restart_streak = 0                  # consecutive auto-restarts since the last tap (log throttle)
         seen_epoch = self._epoch
         idle_streak = 0
+        stuck_streak = 0                # consecutive idle ticks toward a blind recovery tap
         paused_for: str | None = None
         focus_checked = 0.0
         focus_pkg: str | None = None
@@ -254,6 +308,7 @@ class Engine:
                 streaks.clear()
                 capped.clear()
                 idle_streak = 0
+                stuck_streak = 0
             try:
                 cfg = self._config()
                 last_cfg = cfg
@@ -323,6 +378,8 @@ class Engine:
                                   if a.gate_template and a.gate_template not in templates}
                 if cfg.stop_template and cfg.stop_template not in templates:
                     missing_names.add(cfg.stop_template)
+                if cfg.quiet_template and cfg.quiet_template not in templates:
+                    missing_names.add(cfg.quiet_template)
                 missing = sorted(missing_names)
                 self.stats.missing = missing
                 for name in missing:
@@ -352,6 +409,15 @@ class Engine:
                                 log.info(f"stopping — {self.stats.stop_reason}")
                             self._stop.set()
                             break
+
+                # expected idle screen (e.g. a battle in progress): no action fires, but the screen is
+                # normal, so it must not count toward stuck recovery
+                quiet_hit = False
+                if cfg.quiet_template:
+                    quiet_tpl = templates.get(cfg.quiet_template)
+                    if quiet_tpl is not None:
+                        quiet_score = best_score(frame, quiet_tpl, None)
+                        quiet_hit = quiet_score is not None and quiet_score[0] >= cfg.confidence
 
                 fired = False
                 matched = False
@@ -432,13 +498,21 @@ class Engine:
                         gone_waiting.add(action.name)
                     stats.last_action = action.name
                     stats.action_counts[action.name] = stats.action_counts.get(action.name, 0) + 1
+                    self._note_step(action.name, stats.last_score, len(hits) if not dry else 0, dry)
                     fired = True
                     break
 
                 if fired:
                     idle_streak = 0
+                    stuck_streak = 0
                 elif not matched:
                     idle_streak += 1
+                    if quiet_hit:
+                        stuck_streak = 0   # an expected idle scene, not stuck
+                    elif cfg.stuck_after_ticks and cfg.recover_tap:
+                        stuck_streak += 1
+                else:
+                    stuck_streak = 0       # matched but confirming/cooling: not stuck
                 if not matched:
                     self.stats.idle += 1
                 self.stats.ticks += 1
@@ -446,6 +520,37 @@ class Engine:
                     log.info(f"recovered after {fail_streak} failed tick(s)")
                     fail_streak = 0
                 self.stats.last_error = ""
+
+                # stuck recovery: nothing matched for stuck_after_ticks in a row and a blind tap point is set.
+                # Bounded by recover_max per run; once the budget is gone the run stops with a clear reason.
+                if (not matched and not fired and not quiet_hit and cfg.stuck_after_ticks and cfg.recover_tap
+                        and stuck_streak >= cfg.stuck_after_ticks
+                        and not (cfg.max_runtime_s and self.stats.uptime >= cfg.max_runtime_s)):
+                    if self.stats.recoveries >= cfg.recover_max:
+                        stuck_exhausted = f"stuck recovery exhausted ({self.stats.recoveries} taps)"
+                        self.stats.stop_reason = stuck_exhausted
+                        if cfg.auto_restart:
+                            restart_streak += 1
+                            if self._restart_after(stuck_exhausted, cfg, restart_streak):
+                                continue
+                        else:
+                            log.info(f"stopping — {stuck_exhausted}")
+                        self._stop.set()
+                        break
+                    rx, ry = int(cfg.recover_tap[0]), int(cfg.recover_tap[1])
+                    if not dry:
+                        self._hub.tap(rx, ry)
+                        self.stats.taps += 1
+                    self.stats.recoveries += 1
+                    self.stats.last_action = "stuck-recovery"
+                    self.stats.last_target = (rx, ry)
+                    log.add("tap", f"stuck-recovery · tap ({rx}, {ry})" + (" · dry" if dry else ""))
+                    self._note_step("stuck-recovery", 0.0, 1 if not dry else 0, dry)
+                    stuck_streak = 0
+                    idle_streak = 0
+                    fired = True
+                    tapped_at = time.monotonic()
+
                 post_tap = cfg.post_tap_ms / 1000.0 if (fired and not dry) else 0.0
                 dt = time.monotonic() - tick_start
                 if dt > 1e-6:
@@ -478,9 +583,11 @@ class Engine:
 
         self.stats.running = False
         self.stats.paused = False
+        self.stats.ended_at = time.time()
         self._pause.clear()
         detail = f" — {self.stats.stop_reason}" if self.stats.stop_reason else ""
         log.add("info", f"engine stopped{detail}")
+        self._archive_run(ended_at=self.stats.ended_at)
 
     # -- helpers -------------------------------------------------------
     def _failed_tick(self, text: str, streak: int, cfg: Config | None) -> int:

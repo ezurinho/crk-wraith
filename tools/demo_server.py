@@ -20,8 +20,8 @@ def free_port() -> int:
 
 
 @contextmanager
-def demo_server(home: Path, port: int | None = None):
-    """Start `python -m crkwraith --demo` on a free port with no window, yield its base URL."""
+def demo_server(home: Path, port: int | None = None, routine: bool = False):
+    """Start `python -m crkwraith --demo` (or --routine) on a free port, no window, yield its base URL."""
     port = port or free_port()
     home = Path(home)
     home.mkdir(parents=True, exist_ok=True)
@@ -29,7 +29,8 @@ def demo_server(home: Path, port: int | None = None):
     log_file = log_path.open("wb")
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     proc = subprocess.Popen(
-        [sys.executable, "-m", "crkwraith", "--demo", "--no-browser", "--port", str(port), "--home", str(home)],
+        [sys.executable, "-m", "crkwraith", "--routine" if routine else "--demo",
+         "--no-browser", "--port", str(port), "--home", str(home)],
         cwd=str(ROOT),
         stdout=log_file,
         stderr=subprocess.STDOUT,

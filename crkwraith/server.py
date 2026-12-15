@@ -170,6 +170,14 @@ def create_app(state: AppState) -> FastAPI:
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @app.post("/api/routine/run")
+    def api_routine_run() -> dict:
+        """Run one full routine pass: resets the scene when possible and starts the engine."""
+        try:
+            return state.engine_run_routine()
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     # -- config --------------------------------------------------------
     @app.get("/api/config")
     def api_config() -> dict:

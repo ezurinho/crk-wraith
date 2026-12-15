@@ -55,6 +55,20 @@ def _as_bool(value: object) -> bool:
 PACKAGE_RE = re.compile(r"^[a-z0-9][a-z0-9._]*$")
 
 
+def parse_point(raw: object, label: str) -> list[int] | None:
+    """[x, y] or 'x,y' -> [int, int]; null/blank -> None; anything else raises ValueError."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    if isinstance(raw, str):
+        match = TAP_RE.match(raw)
+        if not match:
+            raise ValueError(f"{label} must look like '640,360' — got {raw!r}")
+        return [int(match.group(1)), int(match.group(2))]
+    if isinstance(raw, (list, tuple)) and len(raw) == 2:
+        return [int(raw[0]), int(raw[1])]
+    raise ValueError(f"{label} must be [x, y] or null")
+
+
 @dataclass
 class ActionSpec:
     name: str
@@ -174,8 +188,12 @@ class Config:
     retry_max_ms: int = 15000             # cap on the failure backoff
     reconnect_after: int = 3              # try device.connect() every N consecutive failures; 0 = never
     stop_template: str = ""               # stop when this template matches at `confidence`
+    quiet_template: str = ""              # expected idle screen (battle): holds off stuck recovery
     auto_restart: bool = False            # a stop condition starts a fresh run instead of ending the loop
     auto_restart_wait_s: int = 0          # pause before that fresh run
+    stuck_after_ticks: int = 0            # 0 = off; consecutive idle ticks before a blind recovery tap
+    recover_max: int = 3                  # ceiling on recovery taps per run before the engine stops
+    recover_tap: list[int] | None = None  # blind tap point [x, y] used when nothing matches
     actions: list[ActionSpec] = field(default_factory=list)
 
     def normalised(self) -> Config:
@@ -194,6 +212,13 @@ class Config:
                 stop_template = sanitize_name(stop_template)
             except ValueError:
                 stop_template = ""      # punctuation only / empty slug: treat as no stop gate
+        quiet_template = str(self.quiet_template or "").strip()
+        if quiet_template:
+            try:
+                quiet_template = sanitize_name(quiet_template)
+            except ValueError:
+                quiet_template = ""
+        recover_point = parse_point(self.recover_tap, "recover_tap") if self.recover_tap is not None else None
         retry_base = int(clamp(int(self.retry_base_ms), 200, 60_000))
         retry_max = int(clamp(int(self.retry_max_ms), 1_000, 120_000))
         if retry_max < retry_base:
@@ -214,8 +239,12 @@ class Config:
             retry_max_ms=retry_max,
             reconnect_after=int(clamp(int(self.reconnect_after), 0, 100)),
             stop_template=stop_template,
+            quiet_template=quiet_template,
             auto_restart=bool(self.auto_restart),
             auto_restart_wait_s=int(clamp(_as_int_default(self.auto_restart_wait_s, 0), 0, 3600)),
+            stuck_after_ticks=int(clamp(_as_int_default(self.stuck_after_ticks, 0), 0, 1000)),
+            recover_max=int(clamp(_as_int_default(self.recover_max, 3), 0, 100)),
+            recover_tap=recover_point,
             actions=actions,
         )
 
@@ -236,8 +265,12 @@ class Config:
             "retry_max_ms": self.retry_max_ms,
             "reconnect_after": self.reconnect_after,
             "stop_template": self.stop_template,
+            "quiet_template": self.quiet_template,
             "auto_restart": self.auto_restart,
             "auto_restart_wait_s": self.auto_restart_wait_s,
+            "stuck_after_ticks": self.stuck_after_ticks,
+            "recover_max": self.recover_max,
+            "recover_tap": list(self.recover_tap) if self.recover_tap else None,
             "actions": [action.to_json() for action in self.actions],
         }
 
@@ -264,8 +297,12 @@ class Config:
             retry_max_ms=int(raw.get("retry_max_ms") or 15000),
             reconnect_after=_as_int_default(raw.get("reconnect_after"), 3),
             stop_template=str(raw.get("stop_template") or ""),
+            quiet_template=str(raw.get("quiet_template") or ""),
             auto_restart=_as_bool(raw.get("auto_restart", False)),
             auto_restart_wait_s=_as_int_default(raw.get("auto_restart_wait_s"), 0),
+            stuck_after_ticks=_as_int_default(raw.get("stuck_after_ticks"), 0),
+            recover_max=_as_int_default(raw.get("recover_max"), 3),
+            recover_tap=parse_point(raw.get("recover_tap"), "recover_tap"),
             actions=[ActionSpec.from_json(item) for item in actions_raw],
         ).normalised()
 

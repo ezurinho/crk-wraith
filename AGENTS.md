@@ -20,10 +20,10 @@ match → `input tap`, with a FastAPI + vanilla JS dashboard. Version lives in
 | `crkwraith/events.py` | `EventLog` ring buffer |
 | `crkwraith/demo.py` | `DemoDevice` 1280×720 synthetic screen, package `com.devsisters.ck` |
 | `crkwraith/cli.py` | entry point (port 8791) |
-| `web/` | `index.html`, `style.css`, `app.js` — no build step |
+| `web/` | `index.html`, `style.css`, `app.js` — no build step; Control column carries the Routine card (run routine once, step timeline, stop reason, run history) |
 | `tools/crk_speed.lua` | GameGuardian 2.5× speed script |
 | `tools/ui_check.py`, `render_dashboard.py`, `demo_server.py`, `seed_demo.py` | headless Chromium e2e checks and 1920/1366 renders against a throwaway `--demo` server |
-| `tests/` | pytest suite (218 tests) |
+| `tests/` | pytest suite (320 tests) |
 | `docs/` | `ARCHITECTURE.md`, `TEMPLATE_GUIDE.md`, `renders/` |
 | `config/`, `templates/` | runtime state, gitignored |
 
@@ -34,8 +34,8 @@ pip install -r requirements.txt
 python -m crkwraith --autoconnect            # dashboard on http://127.0.0.1:8791/
 python -m crkwraith --demo                   # synthetic device, no emulator
 python -m crkwraith --demo --no-browser --port 8792
-python -m pytest -q                          # 218 tests
-python tools/ui_check.py                     # headless end-to-end dashboard check (53 checks)
+python -m pytest -q                          # 320 tests
+python tools/ui_check.py                     # headless end-to-end dashboard check (102 checks)
 python tools/render_dashboard.py             # dark renders at 1920x1080 and 1366x768
 ```
 
@@ -52,7 +52,7 @@ with Playwright and runs `python tools/ui_check.py`.
 - **Atomic writes.** Config saves via `tmp` + `replace`; template PNGs write to a hidden tmp file + `os.replace`. Do not write directly to the live path.
 - **Thread safety.** `FrameHub._lock` is held across an adb capture and serialises engine + preview + probe. `TemplateStore._lock` and `AppState._lock` are `RLock`; `EventLog._lock` and `Engine._lock` are `Lock`. Never capture a frame while holding `AppState._lock`. The engine thread reads config through the callable every tick; it must never hold a lock while sleeping (`_stop.wait(period)`). `state.connect()` stops the engine before swapping device/hub/engine.
 - **Error surfaces.** `AdbError` (adb/device failure) → HTTP 502; `StateError` (user-fixable) → HTTP 400; in the engine loop both `AdbError` and generic exceptions are logged, the loop waits 1 s and continues. A missing template is logged once per run and reported in `stats.missing`.
-- **Engine semantics.** First enabled action in config order that matches above its threshold and is off cooldown wins the tick. A matched-but-cooling action counts as activity (not idle). Target = `tap` override, else centre + `offset`, then ±`tap_jitter_px`. Stop reasons are strings in `stats.stop_reason` and surface in `/api/state`.
+- **Engine semantics.** First enabled action in config order that matches above its threshold and is off cooldown wins the tick. A matched-but-cooling action counts as activity (not idle). Target = `tap` override, else centre + `offset`, then ± `tap_jitter_px`. Stop reasons are strings in `stats.stop_reason` and surface in `/api/state`. Stuck recovery (`stuck_after_ticks`, `recover_max`, `recover_tap`) taps a blind point after N idle ticks, bounded per run; `quiet_template` marks an expected idle screen (battle) so it never trips. `stats.recent` keeps the last 12 steps and `Engine.history()` the last 20 finished runs; `/api/routine/run` resets the scene when the device has `reset_scene()` and fails closed when the routine cannot end.
 - **Probe must agree with the engine.** It uses the same `best_score`, the same scale, the same ROI, and returns the predicted tap point (tap override, else centre + offset). Adding a match feature means routing it through `matcher.py` so both get it.
 - **Web has no build step.** `web/index.html` loads `/assets/style.css` and `/assets/app.js`. Escape anything inserted via `innerHTML` with the `esc()` helper. State polls every 600 ms, events every 800 ms, cursor-based. No frameworks, no bundler.
 - **Visual rules.** Dark by default; RGB is an optional skin through `:root[data-theme="rgb"]` and the animated `--crk-hue` (static under reduce-motion, saved in `localStorage` `crk-theme`). No gradients, no box-shadow/text-shadow accents. Labels are lowercase through CSS `text-transform`, numbers use `tabular-nums`. Transitions touch only `transform`/`opacity` at 120–220 ms; `prefers-reduced-motion: reduce` disables animation and transitions. `tools/ui_check.py` asserts these rules, keep it passing.

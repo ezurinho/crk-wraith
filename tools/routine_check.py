@@ -9,6 +9,9 @@ no browser) and checks, from the device's own timestamps and the event log:
   - after the confirm tap one lagged capture still shows the reward screen and
     no second tap lands (require_gone stops it with cooldown 0)
   - every capture after a tap waits at least post_tap_ms
+  - an unknown event popup (no template) is closed by one bounded stuck-recovery
+    tap, and the battle screen (quiet_template) never triggers recovery
+  - the mail popup is claimed once and closed once per round
   - after N rounds the out-of-tickets dialog ends the run via stop_template,
     with no tap on that frame
 
@@ -43,6 +46,8 @@ def summary_lines(report: dict) -> list[str]:
     lines.append("  transitions: " + " -> ".join(["home"] + [tr["to"] for tr in report["transitions"]]))
     stats = report["stats"]
     lines.append(f"  fires: {stats['action_counts']}  taps {stats['taps']}  failures {stats['failures']}")
+    lines.append(f"  recoveries: {stats.get('recoveries', 0)} on popup round(s) {report.get('popup_rounds')}"
+                 f" · quiet template {cfg.get('quiet_template') or '-'}")
     lines.append(f"  stop: {stats['stop_reason']}")
     return lines
 

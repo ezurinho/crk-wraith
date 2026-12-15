@@ -235,6 +235,41 @@ class AppState:
                 self.engine.stop()
         return self.snapshot()["engine"]
 
+    def engine_run_routine(self) -> dict:
+        """Start one full routine pass: reset the scene when the device supports it and start the engine.
+
+        Fail closed with a clear StateError when the config has no stop template or a referenced template
+        is missing, so the dashboard's run-routine button never starts a loop that cannot end.
+        """
+        with self._lock:
+            engine = self.engine
+            device = self.device
+            cfg = self.config
+        if engine is None or device is None or not device.connected:
+            raise StateError("no device connected")
+        if engine.running:
+            raise StateError("engine is already running")
+        if not cfg.stop_template:
+            raise StateError("routine is not set up — set a stop template so the run can end on its own")
+        present = {info.name for info in self.store.list()}
+        needed = {cfg.stop_template} | {a.template for a in cfg.actions if a.enabled}
+        needed |= {a.gate_template for a in cfg.actions if a.enabled and a.gate_template}
+        if cfg.quiet_template:
+            needed.add(cfg.quiet_template)
+        missing = sorted(needed - present)
+        if missing:
+            raise StateError("routine is not set up — missing templates: " + ", ".join(missing))
+        if not any(a.enabled for a in cfg.actions):
+            raise StateError("routine is not set up — no enabled actions")
+        reset = getattr(device, "reset_scene", None)
+        if callable(reset):
+            reset()
+        self.log.info("routine once — starting from the home scene")
+        started = engine.start(dry=False)
+        if not started:
+            raise StateError("engine could not start")
+        return self.snapshot()["engine"]
+
     def engine_pause(self, paused: bool = True) -> dict:
         """Manual pause/resume. Pausing twice is a no-op; resuming an unpaused engine is a no-op too."""
         with self._lock:
@@ -411,6 +446,7 @@ class AppState:
                 engine_json["running"] = False
             if engine_json is not None:
                 engine_json["paused_manual"] = bool(engine is not None and engine.running and engine.paused)
+                engine_json["history"] = engine.history() if engine is not None else []
                 counts = engine_json.get("action_counts", {})
                 engine_json["parked"] = [a.name for a in self.config.actions
                                          if a.max_fires and counts.get(a.name, 0) >= a.max_fires]

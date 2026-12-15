@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.16.0 — 2026-12-15
+
+### Added
+
+- **Stuck recovery** — `Config.stuck_after_ticks` (0–1000, default 0 = off), `recover_max` (0–100, default 3) and `recover_tap` (`[x, y]`, `"x,y"` or null, parsed by `parse_point`). After N consecutive idle ticks with no match the engine taps the blind point, logs `stuck-recovery · tap (x, y)`, bumps `stats.recoveries` and adds a `stuck-recovery` step to the timeline; once the budget is spent it stops with `stuck recovery exhausted (N taps)` instead of tapping forever. Dry runs count the recovery without tapping.
+- **Quiet template** — `Config.quiet_template` (slug or `""`): an expected idle screen (a battle in progress) that holds off stuck recovery and joins `engine.missing` when its PNG is absent.
+- **Routine card** — Control column: **run routine once** (`POST /api/routine/run`), a live step timeline (last 12 fires with the per-step gap in ms), the stop reason and the finished-run history (last 20 runs: time, duration, taps, failures, stop reason). `AppState.engine_run_routine()` resets the scene when the device exposes `reset_scene()` and fails closed with a clear 400 for no stop template, no enabled actions or missing templates.
+- **Step timeline and run history** — `EngineStats.recoveries`, `ended_at` and `recent` (12 entries: action, at, score, taps, dry, gap_ms); `Engine.history()` archives finished runs (20 max) with duration, counters and stop reason; `/api/state` carries `engine.recent` and `engine.history`.
+- **Routine scenes** — the synthetic routine now has eight scenes: the unknown event popup (closed by one bounded recovery tap) and the two-step mail popup (claim all, then close) join home, battle, ready, result, reward and empty. Two rounds = 19 taps, one recovery; `tools/routine_check.py` prints 25 proof points.
+
+### Fixed
+
+- The battle screen no longer trips stuck recovery: `quiet_template` marks it as expected idle.
+- `recover_tap` accepts the same `"x,y"` string form as action taps and rejects malformed points with a clear ValueError.
+- `POST /api/routine/run` refuses to start a loop that cannot end (missing stop template or template PNGs) instead of running until the timeout.
+
+### Tests
+
+- 309 → 320 (+11), thirteen test files. Per file: adb 20, changelog 11, config 71, doctor 28, engine 77, matcher 19, presets 5, probe 9, profiles 28, report 11, routine 14, server 16, templates 11 = 320. New coverage — config (+3): stuck recovery defaults/round-trip, clamps and bad points, quiet template sanitising. Engine (+3): bounded recovery with exhaustion and an archived run, quiet template holding recovery off, finished runs archived with recent gaps. Routine (9 → 14): popup + mail scene walk, two-round proof (19 taps, recovery, mail order, transitions, recent), recovery exhaustion, mail disabled, `/api/routine/run` twice plus its 400 guards. `tools/ui_check.py` 87 → 102: routine card, clear error on a non-routine setup, timeline with per-step timing, run history row, the full routine run twice (19 taps each) and no page errors.
+
 ## 1.15.0 — 2026-12-15
 
 ### Added

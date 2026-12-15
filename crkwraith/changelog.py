@@ -20,6 +20,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.16.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "stuck recovery: bounded blind taps on an unknown screen, quiet template for battles",
+            "routine card: run routine once, step timeline with ms, stop reason, run history",
+            "routine demo: popup recovery and mail popup scenes, 19 taps per two rounds",
+        ],
+    },
+    {
         "version": "1.15.0",
         "date": "2026-12-15",
         "bullets": [
