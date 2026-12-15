@@ -293,12 +293,16 @@ class AppState:
             return {"template": info.to_json(), "config": self.config_json(),
                     "repinned": False, "profiles_updated": []}
         with self._lock:
-            repinned_actions = [a for a in self.config.actions if a.template == old_clean]
+            repinned_actions = [a for a in self.config.actions
+                                if a.template == old_clean or a.gate_template == old_clean]
             repinned_stop = self.config.stop_template == old_clean
             changed = bool(repinned_actions) or repinned_stop
             if changed:
                 for action in repinned_actions:
-                    action.template = new_clean
+                    if action.template == old_clean:
+                        action.template = new_clean
+                    if action.gate_template == old_clean:
+                        action.gate_template = new_clean
                 if repinned_stop:
                     self.config.stop_template = new_clean
                 try:
@@ -306,7 +310,10 @@ class AppState:
                 except StateError:
                     # put memory and disk back the way they were before the rename
                     for action in repinned_actions:
-                        action.template = old_clean
+                        if action.template == new_clean:
+                            action.template = old_clean
+                        if action.gate_template == new_clean:
+                            action.gate_template = old_clean
                     if repinned_stop:
                         self.config.stop_template = old_clean
                     try:
@@ -338,8 +345,13 @@ class AppState:
                 continue
             touched = False
             for action in raw.get("actions") or []:
-                if isinstance(action, dict) and action.get("template") == old_clean:
+                if not isinstance(action, dict):
+                    continue
+                if action.get("template") == old_clean:
                     action["template"] = new_clean
+                    touched = True
+                if action.get("gate_template") == old_clean:
+                    action["gate_template"] = new_clean
                     touched = True
             if raw.get("stop_template") == old_clean:
                 raw["stop_template"] = new_clean

@@ -316,6 +316,8 @@ class Engine:
                 for stale in [name for name in streaks if name not in enabled_names]:
                     streaks.pop(stale, None)
                 missing_names = {a.template for a in enabled if a.template not in templates}
+                missing_names |= {a.gate_template for a in enabled
+                                  if a.gate_template and a.gate_template not in templates}
                 if cfg.stop_template and cfg.stop_template not in templates:
                     missing_names.add(cfg.stop_template)
                 missing = sorted(missing_names)
@@ -346,12 +348,26 @@ class Engine:
                 fired = False
                 matched = False
                 now = time.monotonic()
+                gate_cache: dict[tuple[str, float], bool] = {}   # one gate match per (gate, threshold) per tick
                 for action in enabled:
                     template = templates.get(action.template)
                     if template is None:
                         gone_waiting.discard(action.name)    # cannot judge gone-ness without the template
                         streaks.pop(action.name, None)       # ...nor confirmation
                         continue
+                    if action.gate_template:
+                        gate_key = (action.gate_template, action.threshold)
+                        gate_open = gate_cache.get(gate_key)
+                        if gate_open is None:
+                            gate_tpl = templates.get(action.gate_template)
+                            gate_open = bool(gate_tpl is not None and best_match(
+                                frame, gate_tpl, action.threshold, action.gate_template) is not None)
+                            gate_cache[gate_key] = gate_open
+                        if not gate_open:
+                            # the gate template is not visible (or its PNG is missing): fail closed
+                            gone_waiting.discard(action.name)
+                            streaks.pop(action.name, None)
+                            continue
                     roi = scale_roi(action.roi, scale)
                     if action.tap_all:
                         hits = all_matches(frame, template, action.threshold, action.name, roi,

@@ -1443,3 +1443,211 @@ def test_reset_stats_rearms_the_max_fires_cap(tmp_path):
         engine.stop()
     assert len(device.taps) == 2, device.taps
     assert engine.stats.action_counts.get("play", 0) == 1, engine.stats.action_counts
+
+
+# -- v1.14: gate_template ------------------------------------------------
+
+GATE_BOX = (10, 10, 40, 30)
+GATE2_BOX = (10, 60, 40, 30)
+PLAY2_BOX = (120, 120, 40, 30)
+
+
+def gate_store(tmp_path, gated_frame: np.ndarray) -> TemplateStore:
+    """Store holding the play button and the gate template saved off a gated frame."""
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", gated_frame, PLAY_BOX)
+    write_template(store, "gate", gated_frame, GATE_BOX)
+    return store
+
+
+def gate_config(**action_overrides) -> Config:
+    action = ActionSpec(name="play", template="play", threshold=0.9,
+                        cooldown_ms=10_000, gate_template="gate")
+    for key, value in action_overrides.items():
+        setattr(action, key, value)
+    return Config(tick_ms=150, confidence=0.9, actions=[action]).normalised()
+
+
+def gated_frames() -> tuple[np.ndarray, np.ndarray]:
+    """(closed, opened): the play button alone, and the play button beside the gate."""
+    play, gate_crop = noise_crop(81), noise_crop(82)
+    closed = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    opened = small_frame((PLAY_BOX[0], PLAY_BOX[1], play), (GATE_BOX[0], GATE_BOX[1], gate_crop))
+    return closed, opened
+
+
+def test_gate_template_visible_lets_the_action_fire(tmp_path):
+    _, opened = gated_frames()
+    store = gate_store(tmp_path, opened)
+    device = SmallDevice(opened)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: gate_config())
+    try:
+        engine.start()
+        assert wait_until(lambda: bool(device.taps), timeout=2.0), "gate was visible but the action never fired"
+    finally:
+        engine.stop()
+    assert engine.stats.action_counts.get("play", 0) >= 1, engine.stats.action_counts
+    assert engine.stats.taps >= 1
+    assert engine.stats.missing == [], engine.stats.missing
+
+
+def test_closed_gate_blocks_the_action_until_the_gate_appears_mid_run(tmp_path):
+    closed, opened = gated_frames()
+    store = gate_store(tmp_path, opened)
+    device = SmallDevice(closed)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: gate_config())
+    try:
+        engine.start()
+        time.sleep(0.6)
+        assert device.taps == [], f"fired without its gate: {device.taps}"
+        assert engine.stats.action_counts == {}, engine.stats.action_counts
+        assert engine.stats.taps == 0
+        assert engine.stats.ticks >= 2
+        device.frame = opened                      # the gate slides on screen mid-run
+        assert wait_until(lambda: bool(device.taps), timeout=2.0), (
+            "action never fired once the gate appeared"
+        )
+    finally:
+        engine.stop()
+    assert engine.stats.action_counts.get("play", 0) >= 1, engine.stats.action_counts
+    assert engine.stats.taps >= 1
+
+
+def test_missing_gate_template_skips_the_action_and_warns_once(tmp_path):
+    play = noise_crop(83)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)      # no "gate" PNG saved at all
+    log = EventLog()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, log, lambda: gate_config(cooldown_ms=0))
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.missing == ["gate"], timeout=2.0), engine.stats.missing
+        time.sleep(0.5)                            # several more ticks: the warning must not repeat
+        still_running = engine.running
+    finally:
+        engine.stop()
+    assert device.taps == [], device.taps
+    assert engine.stats.taps == 0
+    assert engine.stats.action_counts == {}
+    assert still_running is True, f"missing gate PNG killed the run: {engine.stats.stop_reason}"
+    warns = [ev for ev in log.since(0)[1] if ev["text"] == "template missing: gate.png"]
+    assert len(warns) == 1, [ev["text"] for ev in log.since(0)[1]]
+    assert warns[0]["level"] == "warn"
+
+
+def test_closed_gate_resets_the_confirmation_streak(tmp_path):
+    closed, opened = gated_frames()
+    store = gate_store(tmp_path, opened)
+    cfg = gate_config(confirm_ticks=2)
+
+    # tick 1 closed, ticks 2 and 3 open: two consecutive open ticks are needed, so it fires on tick 3
+    device = StepDevice([closed, opened, opened], cycle=False)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: bool(device.taps), timeout=2.0), "streak never completed after the gate opened"
+        time.sleep(0.3)
+    finally:
+        engine.stop()
+    assert len(device.taps) == 1, device.taps
+    assert device.tap_captures[0] == 3, f"closed gate tick did not reset the streak: {device.tap_captures}"
+
+    # a gate flickering open/closed never reaches two consecutive open ticks
+    flicker = StepDevice([opened, closed], cycle=True)
+    engine = Engine(FrameHub(flicker), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(1.2)
+    finally:
+        engine.stop()
+    assert flicker.taps == [], f"flickering gate reached a streak of 2: {flicker.taps}"
+
+
+def test_closed_gate_counts_as_idle(tmp_path):
+    closed, opened = gated_frames()
+    store = gate_store(tmp_path, opened)
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        idle_limit_ticks=3,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9,
+                            cooldown_ms=0, gate_template="gate")],
+    ).normalised()
+    device = SmallDevice(closed)                   # button on screen, gate absent
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: not engine.running, timeout=3.0), "closed gate never counted as idle"
+    finally:
+        engine.stop()
+    assert "idle limit" in engine.stats.stop_reason, engine.stats.stop_reason
+    assert engine.stats.idle >= 3
+    assert device.taps == []
+
+
+def test_two_actions_sharing_one_gate_both_fire(tmp_path):
+    play, play2, gate_crop = noise_crop(89), noise_crop(90), noise_crop(91)
+    frame = small_frame(
+        (PLAY_BOX[0], PLAY_BOX[1], play),
+        (PLAY2_BOX[0], PLAY2_BOX[1], play2),
+        (GATE_BOX[0], GATE_BOX[1], gate_crop),
+    )
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    write_template(store, "play2", frame, PLAY2_BOX)
+    write_template(store, "gate", frame, GATE_BOX)
+    cfg = Config(tick_ms=150, confidence=0.9, actions=[
+        ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=10_000, gate_template="gate"),
+        ActionSpec(name="play2", template="play2", threshold=0.9, cooldown_ms=10_000, gate_template="gate"),
+    ]).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(
+            lambda: engine.stats.action_counts.get("play", 0) >= 1
+            and engine.stats.action_counts.get("play2", 0) >= 1,
+            timeout=3.0,
+        ), engine.stats.action_counts
+    finally:
+        engine.stop()
+    assert engine.stats.taps == 2, device.taps
+    assert engine.stats.missing == [], engine.stats.missing
+
+
+def test_only_the_action_whose_gate_is_visible_fires(tmp_path):
+    play, play2 = noise_crop(92), noise_crop(93)
+    gate1, gate2 = noise_crop(94), noise_crop(95)
+    gate1_frame = small_frame(
+        (PLAY_BOX[0], PLAY_BOX[1], play),
+        (PLAY2_BOX[0], PLAY2_BOX[1], play2),
+        (GATE_BOX[0], GATE_BOX[1], gate1),
+    )
+    gate2_frame = small_frame(
+        (PLAY2_BOX[0], PLAY2_BOX[1], play2),
+        (GATE2_BOX[0], GATE2_BOX[1], gate2),
+    )
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", gate1_frame, PLAY_BOX)
+    write_template(store, "play2", gate1_frame, PLAY2_BOX)
+    write_template(store, "gate", gate1_frame, GATE_BOX)
+    write_template(store, "gate2", gate2_frame, GATE2_BOX)
+    cfg = Config(tick_ms=150, confidence=0.9, actions=[
+        ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=10_000, gate_template="gate"),
+        ActionSpec(name="play2", template="play2", threshold=0.9, cooldown_ms=10_000, gate_template="gate2"),
+    ]).normalised()
+    device = SmallDevice(gate1_frame)              # both buttons visible, only gate1 on screen
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.action_counts.get("play", 0) >= 1, timeout=2.0), (
+            engine.stats.action_counts
+        )
+        time.sleep(0.5)
+    finally:
+        engine.stop()
+    assert device.taps == [(PLAY_BOX[0] + 20, PLAY_BOX[1] + 15)], device.taps
+    assert engine.stats.action_counts == {"play": 1}, engine.stats.action_counts
+    assert engine.stats.missing == [], engine.stats.missing

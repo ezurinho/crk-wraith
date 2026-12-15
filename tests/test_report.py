@@ -103,6 +103,7 @@ def test_build_report_collects_fires_parked_and_keeps_generated_at():
         "cooldown_ms",
         "confirm_ticks",
         "max_fires",
+        "gate_template",
         "require_gone",
         "tap_all",
         "fires",
@@ -139,11 +140,12 @@ def test_render_markdown_escapes_pipes_and_blanks():
 
     farm_row = next(line for line in md.splitlines() if line.startswith("| farm |"))
     cells = [c.strip() for c in farm_row.strip("|").split("|")]
-    # action, template, on, fires, max, parked, threshold, cooldown, confirm, gone, all
-    assert cells[2] == "no"
-    assert cells[3] == "2"
+    # action, template, gate, on, fires, max, parked, threshold, cooldown, confirm, gone, all
+    assert cells[2] == "-"                # no gate set
+    assert cells[3] == "no"
     assert cells[4] == "2"
-    assert cells[5] == "yes"              # max_fires=2 with count 2 -> parked
+    assert cells[5] == "2"
+    assert cells[6] == "yes"              # max_fires=2 with count 2 -> parked
 
     # None / "" config values render as -
     assert "| confidence | - |" in md

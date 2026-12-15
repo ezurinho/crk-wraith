@@ -68,6 +68,7 @@ class ActionSpec:
     tap_all: bool = False                 # tap every match above threshold, not just the best
     confirm_ticks: int = 1                # consecutive matching ticks required before firing
     max_fires: int = 0                    # fire at most N times per run (counted per fire, not per hit); 0 = unlimited
+    gate_template: str | None = None      # only fire while this template is on screen (whole frame, same threshold)
     enabled: bool = True
 
     def normalised(self) -> ActionSpec:
@@ -100,6 +101,7 @@ class ActionSpec:
             tap_all=bool(self.tap_all),
             confirm_ticks=int(clamp(int(self.confirm_ticks), 1, 10)),
             max_fires=int(clamp(_as_int_default(self.max_fires, 0), 0, 1_000_000)),
+            gate_template=sanitize_name(self.gate_template) if str(self.gate_template or "").strip() else None,
             enabled=bool(self.enabled),
         )
 
@@ -116,6 +118,7 @@ class ActionSpec:
             "tap_all": self.tap_all,
             "confirm_ticks": self.confirm_ticks,
             "max_fires": self.max_fires,
+            "gate_template": self.gate_template,
             "enabled": self.enabled,
         }
 
@@ -147,6 +150,7 @@ class ActionSpec:
                 tap_all=_as_bool(raw.get("tap_all", False)),
                 confirm_ticks=int(raw.get("confirm_ticks") or 1),
                 max_fires=_as_int_default(raw.get("max_fires"), 0),
+                gate_template=raw.get("gate_template") or None,
                 enabled=_as_bool(raw.get("enabled", True)),
             )
         except KeyError as exc:

@@ -325,15 +325,29 @@ def main() -> int:
                 # ── actions editor: add, validation error, save, export, import ──
                 page.click('.nav-btn[data-view="actions"]')
                 wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 4")
-                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 12
+                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 13
                       and page.locator("#actionsTable thead th.c-max").inner_text().strip() == "max",
-                      "action table header carries the max column")
+                      "action table header carries the max column (13 columns)")
+                check(page.locator("#actionsTable thead th.c-gate").inner_text().strip() == "gate",
+                      "action table header carries the gate column")
+                check(page.evaluate(
+                    "() => { const h = [...document.querySelectorAll('#actionsTable thead th')]"
+                    ".map(t => t.textContent.trim()); return h.indexOf('gate') === h.indexOf('template') + 1; }"),
+                    "gate column sits right after the template column")
                 page.click("#btnAddAction")
                 wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 5")
                 last_name = page.locator("#actionsBody tr:last-child .a-name")
                 check(last_name.input_value() == "action-5", "add action appends a new row")
                 check(page.locator("#actionsBody tr:last-child .a-max").input_value() == "0",
                       "new action row starts with max 0")
+                check(page.evaluate(
+                    "() => { const s = document.querySelector('#actionsBody tr:last-child .a-gate');"
+                    " return s.value === '' && s.selectedOptions[0].textContent.trim() === '(none)'; }"),
+                    "new action row starts with the gate on (none)")
+                check(page.evaluate(
+                    "() => [...document.querySelectorAll('#actionsBody tr:last-child .a-gate option')]"
+                    ".map(o => o.value).sort().join(',')") == ",claim,confirm,play,replay",
+                    "gate select lists (none) plus every template")
                 last_name.fill("play")
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.err')].some(t => t.textContent.includes('duplicate action name'))")
@@ -347,6 +361,27 @@ def main() -> int:
                 check(len(get_json(base, "/api/config")["actions"]) == 5, "save config stores the new action")
                 check(get_json(base, "/api/config")["actions"][-1]["max_fires"] == 2,
                       "max fires input saves max_fires to the config")
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.locator("#actionsBody tr:last-child .a-gate").select_option("replay")
+                page.click("#btnSaveConfig")
+                # wait for this save's toast: the handler re-renders the rows before toasting
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config", lambda c: c["actions"][-1].get("gate_template") == "replay")
+                check(True, "gate select saves gate_template to the config")
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.locator("#actionsBody tr:last-child .a-gate").select_option("")
+                check(page.locator("#actionsBody tr:last-child .a-gate").input_value() == "",
+                      "clearing the gate select leaves the row on (none)")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config", lambda c: c["actions"][-1].get("gate_template") is None)
+                check(True, "clearing the gate select saves a null gate_template")
                 # move the second action row up, save, and confirm the stored order changed
                 names_before = [a["name"] for a in get_json(base, "/api/config")["actions"]]
                 check(page.is_disabled("#actionsBody tr:first-child .a-up") and page.is_disabled("#actionsBody tr:last-child .a-down"),

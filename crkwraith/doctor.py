@@ -73,6 +73,7 @@ def check_templates(home: Path, cfg: Config) -> list[Check]:
     rows = [Check("templates", "ok" if files else "warn", f"{len(files)} PNG(s) in {folder}",
                   "" if files else "capture crops in the dashboard Templates tab")]
     referenced = {a.template for a in cfg.actions if a.enabled and a.template}
+    referenced |= {a.gate_template for a in cfg.actions if a.enabled and a.gate_template}
     if cfg.stop_template:
         referenced.add(cfg.stop_template)
     missing = sorted(referenced - set(files))

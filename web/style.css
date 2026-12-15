@@ -445,6 +445,8 @@ select.input { appearance: none; padding-right: 26px; }
 .c-confirm .a-confirm { width: 100%; }
 .c-max { width: 78px; }
 .c-max .a-max { width: 100%; }
+.c-gate { width: 150px; }
+.c-gate .a-gate { width: 100%; }
 .log-actions { display: flex; align-items: center; gap: 6px; }
 .c-gone { width: 78px; }
 .c-gone input { cursor: pointer; accent-color: var(--amber); }

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.14.0 — 2026-12-15
+
+### Added
+
+- **Per-action gate** — `ActionSpec.gate_template` (`crkwraith/config.py`, sanitised slug or `None`, in `to_json`, parsed with `raw.get("gate_template") or None`). The engine only fires the action while the gate template is visible: one `best_match` on the whole frame with the action's own `threshold` per gate template per tick (cached across actions that share a gate), and a closed gate discards the `require_gone` wait and the confirmation streak like a miss does. A gate whose PNG is missing fails closed and joins the `template missing` warning set and `engine.missing`. The gate match does not count as the action being matched, so an action behind a closed gate leaves the idle accounting untouched.
+
+### Fixed
+
+- Renaming a template now repoints `action.gate_template` as well as `action.template`/`stop_template`, in the live config and in saved profiles (rollback restores both); `doctor.check_templates` resolves gate references (`template refs` counts them); a whitespace-only `gate_template` normalises to `None` instead of raising; the gate cache is keyed by `(gate_template, threshold)` so two actions sharing a gate with different thresholds each get their own verdict; the run report carries `gate_template` (JSON) and a `gate` column (markdown); toasts carry `data-seq` so the dashboard check waits for the save's own toast instead of a fixed sleep.
+
+### Tests
+
+- 284 → 295 (+11), thirteen test files. Per file: adb 20, changelog 11, config 62, doctor 28, engine 66, matcher 19, presets 5, probe 9, profiles 28, report 11, routine 9, server 16, templates 11 = 295 (the routine line merged from origin stays at 9). New coverage — `tests/test_config.py` (+4): `gate_template` defaults / null / empty-string → `None`, slug normalisation, JSON and disk round-trip, legacy action without the key loading as `None`. `tests/test_engine.py` (+7): a visible gate lets the action fire, a closed gate blocks it until the gate appears mid-run, a missing gate PNG skips the action with one warning and `stats.missing`, a closed gate resets the confirmation streak (`confirm_ticks=2`, tap on the third capture), a flickering gate never fires, a closed gate counts as idle → idle stop with `idle_limit_ticks=3`, two actions sharing one gate both fire, and only the action whose gate is visible fires. `tools/ui_check.py` 75 → 82 (gate header present and right after `template`, a new row's select `(none)`, the select listing `(none)` plus the templates, clearing empties the row, saving writes `gate_template: "replay"`, clearing writes `null`, header count 12 → 13).
+
 ## 1.13.0 — 2026-12-15
 
 ### Added

@@ -44,9 +44,12 @@
       .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
   }
 
+  let toastSeq = 0;
+
   function toast(text, kind = '') {
     const box = document.createElement('div');
     box.className = `toast ${kind}`;
+    box.dataset.seq = String(++toastSeq);   // lets tests wait for a specific toast
     box.textContent = text;
     $('#toasts').appendChild(box);
     setTimeout(() => {
@@ -728,6 +731,18 @@
     return options.join('');
   }
 
+  function gateOptions(current) {
+    const names = (state.snapshot?.templates || []).map((t) => t.name);
+    const options = ['<option value="">(none)</option>'];
+    if (current && !names.includes(current)) {
+      options.push(`<option value="${esc(current)}" selected>${esc(current)} (missing)</option>`);
+    }
+    for (const n of names) {
+      options.push(`<option value="${esc(n)}"${n === current ? ' selected' : ''}>${esc(n)}</option>`);
+    }
+    return options.join('');
+  }
+
   function stopTemplateOptions(current) {
     const names = (state.snapshot?.templates || []).map((t) => t.name);
     const options = ['<option value="">— none —</option>'];
@@ -747,6 +762,7 @@
       <td class="c-on"><input type="checkbox" class="chk a-enabled" ${action.enabled ? 'checked' : ''}></td>
       <td><input class="input sm cell-name a-name" value="${esc(action.name)}" spellcheck="false" autocomplete="off"></td>
       <td><select class="input sm a-template">${templateOptions(action.template)}</select></td>
+      <td class="c-gate"><select class="input sm a-gate">${gateOptions(action.gate_template)}</select></td>
       <td class="c-thresh">
         <div class="thresh-cell">
           <input type="range" class="a-thresh" min="0.3" max="0.99" step="0.01" value="${Number(action.threshold)}">
@@ -781,6 +797,7 @@
     });
     tr.querySelector('.a-name').addEventListener('input', (ev) => { action.name = ev.target.value; markDirty(); });
     tr.querySelector('.a-template').addEventListener('change', (ev) => { action.template = ev.target.value; markDirty(); });
+    tr.querySelector('.a-gate').addEventListener('change', (ev) => { action.gate_template = ev.target.value || null; markDirty(); });
     tr.querySelector('.a-thresh').addEventListener('input', (ev) => {
       action.threshold = Number(ev.target.value);
       tr.querySelector('.thresh-val').textContent = action.threshold.toFixed(2);
@@ -905,6 +922,7 @@
       cooldown_ms: 900,
       confirm_ticks: 1,
       max_fires: 0,
+      gate_template: null,
       require_gone: false,
       tap_all: false,
       tap: null,

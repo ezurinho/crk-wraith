@@ -40,6 +40,7 @@ def build_report(snap: dict, generated_at: str | None = None) -> dict:
             "cooldown_ms": action.get("cooldown_ms"),
             "confirm_ticks": action.get("confirm_ticks"),
             "max_fires": action.get("max_fires", 0),
+            "gate_template": action.get("gate_template"),
             "require_gone": bool(action.get("require_gone", False)),
             "tap_all": bool(action.get("tap_all", False)),
             "fires": int(counts.get(name, 0)),
@@ -121,12 +122,13 @@ def render_markdown(report: dict) -> str:
         lines += ["No actions configured.", ""]
     else:
         lines += [
-            "| action | template | on | fires | max | parked | threshold | cooldown ms | confirm | gone | all |",
-            "|---|---|---|---|---|---|---|---|---|---|---|",
+            "| action | template | gate | on | fires | max | parked | threshold | cooldown ms | confirm | gone | all |",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|",
         ]
         for a in actions:
             lines.append(
-                f"| {_cell(a['name'])} | {_cell(a['template'])} | {'yes' if a['enabled'] else 'no'} "
+                f"| {_cell(a['name'])} | {_cell(a['template'])} | {_cell(a['gate_template'])} "
+                f"| {'yes' if a['enabled'] else 'no'} "
                 f"| {a['fires']} | {_cell(a['max_fires'])} | {'yes' if a['parked'] else 'no'} "
                 f"| {_cell(a['threshold'])} | {_cell(a['cooldown_ms'])} | {_cell(a['confirm_ticks'])} "
                 f"| {'yes' if a['require_gone'] else 'no'} | {'yes' if a['tap_all'] else 'no'} |"

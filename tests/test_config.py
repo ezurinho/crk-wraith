@@ -576,3 +576,62 @@ def test_old_action_without_max_fires_loads_as_zero():
     cfg = Config.from_json(legacy)
     assert cfg.actions[0].max_fires == 0
     assert cfg.to_json()["actions"][0]["max_fires"] == 0
+
+
+# -- gate_template --------------------------------------------------------
+
+
+def test_gate_template_defaults_to_none_when_missing_empty_or_null():
+    assert ActionSpec(name="play", template="play").gate_template is None
+    assert ActionSpec(name="play", template="play", gate_template=None).normalised().gate_template is None
+    assert ActionSpec(name="play", template="play", gate_template="").normalised().gate_template is None
+    assert ActionSpec.from_json({"name": "play", "template": "play"}).gate_template is None
+    assert ActionSpec.from_json({"name": "play", "template": "play", "gate_template": None}).gate_template is None
+    assert ActionSpec.from_json({"name": "play", "template": "play", "gate_template": ""}).gate_template is None
+    empty = ActionSpec.from_json({"name": "play", "template": "play", "gate_template": ""})
+    assert empty.normalised().gate_template is None
+
+
+def test_gate_template_is_slugified_on_normalise():
+    assert ActionSpec(name="play", template="play", gate_template=" Play ").normalised().gate_template == "play"
+    from_json = ActionSpec.from_json({"name": "play", "template": "play", "gate_template": "Ready Button!"})
+    assert from_json.normalised().gate_template == "ready-button"
+    numeric = ActionSpec.from_json({"name": "play", "template": "play", "gate_template": 5})
+    assert numeric.normalised().gate_template == "5"
+
+
+def test_gate_template_roundtrips_through_json_and_disk(tmp_path):
+    cfg = Config.from_json({
+        "actions": [
+            {"name": "play", "template": "play", "gate_template": " Play "},
+            {"name": "ok", "template": "ok", "gate_template": None},
+        ],
+    }).normalised()
+    assert cfg.actions[0].gate_template == "play"
+    assert cfg.actions[1].gate_template is None
+    payload = cfg.to_json()
+    assert payload["actions"][0]["gate_template"] == "play"
+    assert payload["actions"][1]["gate_template"] is None
+    again = Config.from_json(payload).normalised()
+    assert again.actions[0].gate_template == "play"
+    assert again.actions[1].gate_template is None
+    assert again.to_json() == payload
+
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    loaded = Config.load(path)
+    assert loaded.actions[0].gate_template == "play"
+    assert loaded.actions[1].gate_template is None
+    assert loaded.to_json() == payload
+
+
+def test_old_action_without_gate_template_loads_as_none():
+    legacy = {
+        "confidence": 0.85,
+        "tick_ms": 600,
+        "template_width": 1280,
+        "actions": [{"name": "play", "template": "play", "threshold": 0.9, "cooldown_ms": 1000}],
+    }
+    cfg = Config.from_json(legacy)
+    assert cfg.actions[0].gate_template is None
+    assert cfg.to_json()["actions"][0]["gate_template"] is None
