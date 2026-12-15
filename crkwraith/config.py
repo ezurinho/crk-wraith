@@ -145,6 +145,7 @@ class Config:
     tap_jitter_px: int = 0                # random +-px on every tap
     tick_jitter_pct: int = 0              # random +-% on the tick period
     fast_capture: bool = True             # raw screencap, falls back to PNG on failure
+    match_grayscale: bool = False         # match on luminance only: ~1.7x faster, colour-blind
     require_package: str = ""             # pause unless this android package is in front
     max_runtime_s: int = 0                # 0 = run until stopped
     idle_limit_ticks: int = 0             # 0 = never stop on misses
@@ -175,6 +176,7 @@ class Config:
             tap_jitter_px=int(clamp(int(self.tap_jitter_px), 0, 64)),
             tick_jitter_pct=int(clamp(int(self.tick_jitter_pct), 0, 75)),
             fast_capture=bool(self.fast_capture),
+            match_grayscale=bool(self.match_grayscale),
             require_package=package,
             max_runtime_s=int(clamp(int(self.max_runtime_s), 0, 86_400)),
             idle_limit_ticks=int(clamp(int(self.idle_limit_ticks), 0, 1_000_000)),
@@ -191,6 +193,7 @@ class Config:
             "tap_jitter_px": self.tap_jitter_px,
             "tick_jitter_pct": self.tick_jitter_pct,
             "fast_capture": self.fast_capture,
+            "match_grayscale": self.match_grayscale,
             "require_package": self.require_package,
             "max_runtime_s": self.max_runtime_s,
             "idle_limit_ticks": self.idle_limit_ticks,
@@ -213,6 +216,7 @@ class Config:
             tap_jitter_px=int(raw.get("tap_jitter_px", 0)),
             tick_jitter_pct=int(raw.get("tick_jitter_pct", 0)),
             fast_capture=_as_bool(raw.get("fast_capture", True)),
+            match_grayscale=_as_bool(raw.get("match_grayscale", False)),
             require_package=str(raw.get("require_package", "")),
             max_runtime_s=int(raw.get("max_runtime_s", 0)),
             idle_limit_ticks=int(raw.get("idle_limit_ticks", 0)),

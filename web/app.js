@@ -189,6 +189,9 @@
       renderDraft();
     }
 
+    // profiles (server lists them sorted; rebuilt only when the list changes)
+    renderProfiles(snap.profiles);
+
     // templates
     renderTemplates(snap.templates);
 
@@ -796,6 +799,7 @@
     $('#cfgMaxRuntime').value = cfg.max_runtime_s ?? 0;
     $('#cfgIdleLimit').value = cfg.idle_limit_ticks ?? 0;
     $('#cfgFastCapture').checked = cfg.fast_capture ?? true;
+    $('#cfgGray').checked = cfg.match_grayscale ?? false;
     $('#cfgPostTap').value = cfg.post_tap_ms ?? 0;
     $('#cfgStopTemplate').innerHTML = stopTemplateOptions(cfg.stop_template ?? '');
     $('#cfgStopTemplate').value = cfg.stop_template ?? '';
@@ -817,6 +821,7 @@
   $('#cfgMaxRuntime').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.max_runtime_s = Number(ev.target.value || 0); markDirty(); });
   $('#cfgIdleLimit').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.idle_limit_ticks = Number(ev.target.value || 0); markDirty(); });
   $('#cfgFastCapture').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.fast_capture = ev.target.checked; markDirty(); });
+  $('#cfgGray').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.match_grayscale = ev.target.checked; markDirty(); });
   $('#cfgPostTap').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.post_tap_ms = Number(ev.target.value || 0); markDirty(); });
   $('#cfgStopTemplate').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.stop_template = ev.target.value; markDirty(); });
 
@@ -866,6 +871,145 @@
       renderDraft();
       resetProbe();
       toast('config saved', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  /* ── config profiles ─────────────────────────────────────────── */
+  let profilesKey = null;
+
+  // mirrors the server's sanitize_name() exactly (crkwraith/config.py):
+  // sub -> strip -_ -> collapse -- -> slice 32 -> Windows reserved suffix
+  const PROFILE_RESERVED = new Set([
+    'con', 'prn', 'aux', 'nul',
+    ...Array.from({ length: 9 }, (_, i) => `com${i + 1}`),
+    ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`),
+  ]);
+  function profileSlug(raw) {
+    let name = String(raw ?? '').trim().toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^[-_]+|[-_]+$/g, '')
+      .replace(/-{2,}/g, '-');
+    if (!name) return '';
+    name = name.slice(0, 32);
+    if (PROFILE_RESERVED.has(name.toLowerCase())) name = `${name}-tpl`;
+    return name;
+  }
+
+  function syncProfileButtons() {
+    const hasSelection = !!$('#profileSelect').value;
+    $('#btnProfileLoad').disabled = !hasSelection;
+    $('#btnProfileDelete').disabled = !hasSelection;
+    $('#btnProfileSave').disabled = !$('#profileName').value.trim();
+  }
+
+  // preferred === undefined → snapshot sync (keep the current selection when it still exists)
+  function renderProfiles(profiles, preferred) {
+    const list = Array.isArray(profiles) ? profiles : [];
+    const key = list.join('\u0000');
+    const sel = $('#profileSelect');
+    if (preferred === undefined && key === profilesKey) {
+      syncProfileButtons();
+      return;
+    }
+    profilesKey = key;
+    const wanted = preferred === undefined ? sel.value : preferred;
+    const keep = wanted && list.includes(wanted) ? wanted : null;
+    sel.innerHTML = '';
+    if (!list.length) {
+      sel.add(new Option('— no profiles —', ''));
+    } else {
+      for (const name of list) sel.add(new Option(name, name));
+      sel.value = keep || list[0];
+    }
+    syncProfileButtons();
+  }
+
+  $('#profileName').addEventListener('input', syncProfileButtons);
+  $('#profileSelect').addEventListener('change', syncProfileButtons);
+
+  $('#btnProfileSave').addEventListener('click', async () => {
+    const name = $('#profileName').value.trim();
+    if (!name) {
+      toast('profile name is empty', 'err');
+      return;
+    }
+    const slug = profileSlug(name);
+    if (!slug) {
+      toast('profile name needs letters or numbers', 'err');
+      return;
+    }
+    try {
+      // A profile snapshots the LIVE config on the server, so an unsaved draft would
+      // be left out: persist the draft to /api/config first, then save the profile.
+      if (state.dirty) {
+        if (!state.draft) {
+          toast('nothing to save', 'err');
+          return;
+        }
+        const saved = await api('/api/config', { method: 'PUT', body: state.draft });
+        exitCrop();
+        state.draft = structuredClone(saved);
+        state.dirty = false;
+        state.actionsKey = JSON.stringify(saved);
+        renderDraft();
+        resetProbe();
+      }
+      // no body: the endpoint takes the name from the path only
+      const data = await api(`/api/profiles/${encodeURIComponent(slug)}`, { method: 'POST' });
+      const profiles = data.profiles || [];
+      const chosen = profiles.includes(slug) ? slug : (profiles[0] || '');
+      $('#profileName').value = '';
+      renderProfiles(profiles, chosen);
+      toast(`profile saved: ${chosen || slug}`, 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  $('#btnProfileLoad').addEventListener('click', async () => {
+    const name = $('#profileSelect').value;
+    if (!name) return;
+    const slug = profileSlug(name);
+    if (!slug) {
+      toast('profile name needs letters or numbers', 'err');
+      return;
+    }
+    if (state.dirty && !confirm('replace the unsaved draft and the live config with this profile?')) return;
+    try {
+      const data = await api(`/api/profiles/${encodeURIComponent(slug)}/load`, { method: 'POST' });
+      if (data && data.config) {
+        exitCrop();
+        state.draft = structuredClone(data.config);
+        state.dirty = false;
+        state.actionsKey = JSON.stringify(data.config);
+        resetProbe();
+        renderDraft();
+      }
+      renderProfiles(data.profiles || [], slug);
+      toast(`profile loaded: ${slug}`, 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  $('#btnProfileDelete').addEventListener('click', async () => {
+    const name = $('#profileSelect').value;
+    if (!name) return;
+    const slug = profileSlug(name);
+    if (!slug) {
+      toast('profile name needs letters or numbers', 'err');
+      return;
+    }
+    if (!confirm(`delete profile ${slug}?`)) return;
+    try {
+      const data = await api(`/api/profiles/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+      renderProfiles(data.profiles || []);
+      toast(`profile deleted: ${slug}`, 'ok');
       await pollState();
     } catch (err) {
       toast(err.message, 'err');

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -31,6 +32,17 @@ def check(condition: bool, label: str) -> None:
 def get_json(base: str, path: str) -> dict:
     with urllib.request.urlopen(base + path, timeout=10) as res:
         return json.loads(res.read())
+
+
+def wait_json(base: str, path: str, predicate, timeout: float = 8.0) -> dict:
+    deadline = time.time() + timeout
+    last: dict = {}
+    while time.time() < deadline:
+        last = get_json(base, path)
+        if predicate(last):
+            return last
+        time.sleep(0.1)
+    raise AssertionError(f"{path} did not reach the expected value; last={str(last)[:200]}")
 
 
 def wait_until(page, predicate: str, timeout: float = 8000) -> None:
@@ -69,7 +81,7 @@ def main() -> int:
                 page.on("dialog", lambda dialog: dialog.accept())
 
                 page.goto(base + "/", wait_until="domcontentloaded")
-                wait_until(page, "() => document.querySelector('#verChip').textContent.trim() === 'v1.5.0'")
+                wait_until(page, "() => document.querySelector('#verChip').textContent.trim() === 'v1.7.0'")
                 wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
                 page.wait_for_timeout(1200)   # let the MJPEG feed paint
                 check(page.evaluate("() => localStorage.getItem('crk-theme')") == "dark", "dark theme is the default")
@@ -125,7 +137,7 @@ def main() -> int:
                 border = page.evaluate("() => getComputedStyle(document.querySelector('.shell')).borderColor")
                 check(border != "rgba(0, 0, 0, 0)", "rgb skin draws the panel frame border")
                 page.reload(wait_until="domcontentloaded")
-                wait_until(page, "() => document.querySelector('#verChip').textContent.trim() === 'v1.5.0'")
+                wait_until(page, "() => document.querySelector('#verChip').textContent.trim() === 'v1.7.0'")
                 check(page.evaluate("() => document.documentElement.dataset.theme") == "rgb", "rgb choice survives a reload")
                 page.emulate_media(reduced_motion="reduce")
                 check(page.evaluate("() => getComputedStyle(document.documentElement).animationName") == "none",
@@ -145,7 +157,7 @@ def main() -> int:
                 page.click("#btnUpdate")
                 wait_until(page, "() => !document.querySelector('#updatePanel').hidden")
                 wait_until(page, "() => document.querySelectorAll('#updList li').length >= 3")
-                check(page.inner_text("#updCurrent") == "v1.5.0", "update panel shows the current version")
+                check(page.inner_text("#updCurrent") == "v1.7.0", "update panel shows the current version")
                 check(page.inner_text("#updStatus") == "latest changes", "update panel starts with the short changelog")
                 bullets = page.evaluate("() => [...document.querySelectorAll('#updList li')].map(li => li.textContent)")
                 check(3 <= len(bullets) <= 12, f"changelog stays short ({len(bullets)} bullets over 4 versions max)")
@@ -266,6 +278,28 @@ def main() -> int:
                 page.click("#btnResetDraft")
                 wait_until(page, "() => document.querySelector('#cfgTick').value === '555'")
                 check(True, "reset restores the saved draft")
+
+                # ── merged 1.6.0/1.5.0 controls: grayscale toggle + config profiles ──
+                page.locator("label:has(#cfgGray)").click()
+                page.click("#btnSaveConfig")
+                wait_json(base, "/api/config", lambda c: c["match_grayscale"] is True)
+                check(True, "grayscale match toggle saves through the config")
+                page.fill("#profileName", "farm test")
+                check(page.is_enabled("#btnProfileSave"), "save profile enables once a name is typed")
+                page.click("#btnProfileSave")
+                wait_json(base, "/api/profiles", lambda d: d["profiles"] == ["farm-test"])
+                check(True, "save profile stores the slugged profile")
+                page.fill("#cfgTick", "444")
+                page.click("#btnSaveConfig")
+                wait_json(base, "/api/config", lambda c: c["tick_ms"] == 444)
+                page.select_option("#profileSelect", "farm-test")
+                page.click("#btnProfileLoad")
+                wait_json(base, "/api/config", lambda c: c["tick_ms"] == 555 and c["match_grayscale"] is True)
+                check(True, "load profile replaces the live config")
+                page.wait_for_timeout(500)
+                page.click("#btnProfileDelete")
+                wait_json(base, "/api/profiles", lambda d: d["profiles"] == [])
+                check(True, "delete profile removes it")
 
                 # ── templates view: grid + delete ──
                 page.click('.nav-btn[data-view="templates"]')

@@ -394,3 +394,44 @@ def test_confirm_ticks_roundtrips_through_json_and_disk(tmp_path):
     assert again.actions[0].confirm_ticks == 3
     assert again.to_json() == cfg.to_json()
     assert again.to_json()["actions"][0]["confirm_ticks"] == 3
+
+
+# -- v1.6 fields ---------------------------------------------------------
+
+
+def test_match_grayscale_defaults_false_in_legacy_json():
+    legacy = {
+        "confidence": 0.85,
+        "tick_ms": 600,
+        "template_width": 1280,
+        "actions": [{"name": "play", "template": "play", "threshold": 0.9, "cooldown_ms": 1000}],
+    }
+    cfg = Config.from_json(legacy)
+    assert cfg.match_grayscale is False
+    assert cfg.to_json()["match_grayscale"] is False
+    assert Config().normalised().match_grayscale is False
+
+
+def test_match_grayscale_string_booleans_via_from_json():
+    for raw in ("true", "TRUE", "1", "yes", "on"):
+        assert Config.from_json({"match_grayscale": raw, "actions": []}).match_grayscale is True
+    for raw in ("false", "FALSE", "0", "no", "off", ""):
+        assert Config.from_json({"match_grayscale": raw, "actions": []}).match_grayscale is False
+    assert Config.from_json({"match_grayscale": 1, "actions": []}).match_grayscale is True
+    assert Config.from_json({"match_grayscale": True, "actions": []}).match_grayscale is True
+    assert Config.from_json({"match_grayscale": None, "actions": []}).match_grayscale is False
+
+
+def test_match_grayscale_survives_normalised_and_roundtrips_through_disk(tmp_path):
+    cfg = Config.from_json({"match_grayscale": True, "actions": [
+        {"name": "play", "template": "play", "threshold": 0.8},
+    ]})
+    assert cfg.normalised().match_grayscale is True
+    assert cfg.to_json()["match_grayscale"] is True
+
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    again = Config.load(path)
+    assert again.match_grayscale is True
+    assert again.to_json() == cfg.to_json()
+    assert again.to_json()["match_grayscale"] is True

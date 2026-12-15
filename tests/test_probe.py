@@ -252,3 +252,40 @@ def test_probe_miss_and_missing_template_report_zero_hits(tmp_path):
     assert results["ghost"]["point"] is None
     assert results["ghost-all"]["missing"] is True
     assert results["ghost-all"]["hits"] == 0
+
+
+# -- v1.6: match_grayscale ------------------------------------------------
+
+def test_probe_actions_grayscale_uses_luminance_only(tmp_path):
+    # noise crop template, screen holds the same pattern as its grayscale copy
+    rng = np.random.default_rng(61)
+    crop = rng.integers(0, 255, (30, 40, 3), dtype=np.uint8)
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    screen = np.full((180, 320, 3), 24, dtype=np.uint8)
+    screen[60:90, 80:120] = np.dstack([gray, gray, gray])
+
+    store = TemplateStore(tmp_path / "templates")
+    ok, buf = cv2.imencode(".png", crop)
+    assert ok
+    store.save_png("play", buf.tobytes())
+
+    gray_cfg = Config(match_grayscale=True, actions=[
+        ActionSpec(name="play", template="play", threshold=0.9),
+    ]).normalised()
+    colour_cfg = Config(match_grayscale=False, actions=[
+        ActionSpec(name="play", template="play", threshold=0.9),
+    ]).normalised()
+
+    gray_entry = probe_actions(screen, gray_cfg, store)[0]
+    colour_entry = probe_actions(screen, colour_cfg, store)[0]
+
+    assert gray_entry["hit"] is True
+    assert gray_entry["score"] >= gray_cfg.actions[0].threshold
+    assert gray_entry["score"] > 0.99
+    assert gray_entry["point"] == [100, 75]
+    assert gray_entry["missing"] is False
+
+    assert colour_entry["hit"] is False
+    assert colour_entry["score"] < colour_cfg.actions[0].threshold
+    assert colour_entry["score"] < gray_entry["score"]
+    assert colour_entry["missing"] is False

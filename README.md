@@ -6,11 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-152%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.5.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-181%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.7.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
+
+*Renders are from the current dashboard (1.7.0): dark by default, RGB skin below.*
 
 ---
 
@@ -35,13 +37,17 @@ cropped PNGs need refreshing, never the engine.
 - **`require_gone`** — per-action: fire once, then wait until the template leaves the screen before firing again. Stops double taps on a button that lingers while the server lags.
 - **`tap_all`** — per-action: tap every match in one tick, best score first, instead of just the best. Built for screens with repeated identical buttons — a row of chests, a grid of claim/reward tiles — where one action should clear all of them. `offset` applies to every hit, the `tap` override is ignored, and the log line gains ` · xN`.
 - **`confirm_ticks`** — per-action 1–10 (default 1): consecutive matching ticks required before the action may fire. A miss resets the streak, and firing resets it too (every repeat re-confirms); a matched-but-confirming action counts as matched, not idle. Waiting out animations, fades and popups without softening the threshold.
+- **Config profiles** — named config presets in `<home>/profiles/<name>.json`: save the live config under a name, load one to swap the whole config (it becomes the active config), delete it. Farm config and arena config side by side, one click each. Templates are shared across profiles.
+- **Starter preset** — `presets/crk-farm.json`: eleven CRK actions (`claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` as `tap_all`, `tickets-empty` as the `stop_template` with its action disabled) with the focus gate on `com.devsisters.ck`, jitter, `post_tap_ms` 350, `confirm_ticks` 2 on the stage buttons and `require_gone` on the lingering ones. Import it from the Actions view and capture templates with the same names.
+- **One-click launcher** — `start.ps1` / `start.bat` create `.venv`, install `requirements.txt` and start the dashboard, passing arguments through.
 - **Log export** — **download log** in the Log card pulls `/api/events?since=0` and saves `crk-wraith-log.txt`, one line per event: `[YYYY-MM-DD HH:MM:SS] LEVEL  text` (date is the export day, time comes from the event).
 - **Fast capture** — raw `screencap` (RGBA, no PNG encode on the device) by default, transparent fallback to PNG when the header is unexpected.
+- **Grayscale matching** — `match_grayscale: true` converts the frame and templates to luminance before matching: about 1.7× faster per template, at the cost of hue — two buttons that differ only in colour score 1.0 against each other.
 - **Dry run** — logs every match and score without tapping, so you can tune thresholds safely.
 - **Resilient** — a dropped adb transport is healed in place: a failed capture reconnects (`adb connect`, `get-state`, `wm size`) and retries once before the device is marked offline. Connect errors say what to fix (port, ADB debugging, unlock); taps clamp to the screen bounds; a missing template is reported, not fatal.
 - **Fires per action** — the Engine card shows `fires — play ×3 · claim ×1`, counted every time an action fires (dry run included; a `tap_all` batch counts once).
 - **RGB panel theme** — the `rgb` button switches the accent set to a hue that animates across brand mark, slider knobs, probe bars and the 1 px shell frame (`@property --crk-hue`, 12 s loop). Dark is the default; the choice is saved in `localStorage` (`crk-theme`). Under `prefers-reduced-motion: reduce` the hue stays fixed and no transition or animation runs.
-- **Update button** — `update v1.5.0` opens a short changelog (newest four versions, max three bullets each) and **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
+- **Update button** — `update v1.7.0` opens a short changelog (newest four versions, max three bullets each) and **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
 - **Speed hack** — `tools/crk_speed.lua` for GameGuardian (2.5× local time, farm only).
 
@@ -60,6 +66,23 @@ The dashboard opens at `http://127.0.0.1:8791/`.
 3. Open Cookie Run Kingdom on the emulator.
 4. Control → type a name → **Capture template** → drag a box around the button (e.g. the Play button) → it saves instantly.
 5. Repeat for the buttons you want tracked, then hit **Start engine**.
+
+### One-click launcher (Windows)
+
+```pwsh
+.\start.ps1          # or double-click start.bat
+.\start.ps1 --demo   # synthetic screen
+```
+
+The launcher creates `.venv` on first run, installs `requirements.txt` and starts the dashboard with any arguments passed through.
+
+### Starter preset
+
+`presets/crk-farm.json` is a ready outline of eleven CRK actions — `claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` (`tap_all`), `tickets-empty` — with the focus gate set to `com.devsisters.ck`, tap/tick jitter, `post_tap_ms` 350, `confirm_ticks` 2 on the stage buttons and `require_gone` on the buttons that linger. `tickets-empty` is wired as `stop_template` (its action is shipped disabled), so the out-of-tickets dialog ends the run instead of being tapped. Import it from the Actions view (**import json**), then capture templates with the same names; the actions light up as you capture.
+
+### Config profiles
+
+Named config presets live in `<home>/profiles/<name>.json`. In the Actions view: type a name and **save profile** snapshots the live config, the select + **load** swaps the whole config (and persists it as the active one), **delete** removes it. The API is `GET /api/profiles`, `POST /api/profiles/{name}`, `POST /api/profiles/{name}/load`, `DELETE /api/profiles/{name}`; `/api/state` also lists `profiles`.
 
 ### No emulator handy?
 
@@ -149,6 +172,8 @@ per situation and the resolution rules live in [docs/TEMPLATE_GUIDE.md](docs/TEM
 
 Stored in `config/crk_config.json`, edited live from the dashboard, validated on every write. Saving is atomic (tmp file + replace). Missing keys fall back to the defaults, so older config files keep loading.
 
+Named profiles live beside it in `<home>/profiles/<name>.json` — the same JSON shape, written atomically, validated through `Config.from_json` on load and then saved over `config/crk_config.json` so it becomes the active config. Only config is stored in a profile; templates stay in `templates/` and are shared. A profile carries `template_width`, so loading one saved on another resolution rescales the shared templates against that width — keep the emulator resolution fixed.
+
 **export json** in the save bar downloads the current config as
 `crk-wraith-config.json`; **import json** parses a file and PUTs it to
 `/api/config`, then reloads the dashboard. Invalid JSON or a config the
@@ -188,6 +213,7 @@ helper.
 | `tap_jitter_px` | 0 – 64 | 0 | Random ±px added to every tap coordinate. 0 taps the exact target. |
 | `tick_jitter_pct` | 0 – 75 | 0 | Random ±% applied to the tick period each iteration. 0 is a perfectly regular tick. |
 | `fast_capture` | bool | `true` | Raw `screencap` RGBA decode instead of `screencap -p` PNG. Falls back to PNG automatically on any unexpected header. |
+| `match_grayscale` | bool | `false` | Convert frame and templates to grayscale before matching: about 1.7× faster per template, but two buttons that differ only in hue look identical. Solid-colour crops collapse to flat luminance and match anything within ~15% of that brightness. |
 | `require_package` | `""` or `^[a-z0-9][a-z0-9._]*$` | `""` | Focus gate: pause unless this Android package is in front. Lowercased, validated. Empty disables the gate. |
 | `max_runtime_s` | 0 – 86400 | 0 | Stop the engine after this many seconds of uptime. 0 = run until stopped. |
 | `idle_limit_ticks` | 0 – 1000000 | 0 | Stop the engine after this many consecutive ticks with no match. 0 = never stop on misses. |
@@ -298,6 +324,22 @@ truncated buffer all return `None` and the capture falls straight back to
 `screencap -p` PNG in the same call. Nothing to configure per device; turn it
 off only if you want to pin the PNG path.
 
+### Grayscale matching
+
+`match_grayscale: true` (default `false`; checkbox **grayscale match** next to
+**raw screencap** in the **Engine settings** card) converts the frame and every
+scaled template with `cv2.COLOR_BGR2GRAY` right after `store.scaled(scale)`,
+before the stop-template check and the action loop — the stop template,
+`best_match` and `all_matches` all run on single-channel data, and the probe
+does the same conversion. Measured at 1280×720: 1.7–1.8× faster per
+`matchTemplate` (6-template tick ≈ 226 ms → 111 ms on the dev box).
+
+Use it to keep CPU low on big frames. Don't use it when two buttons differ only
+by colour (an enabled red **OK** and a disabled grey one): both collapse to the
+same luminance and score 1.0 against each other. The same goes for a flat
+solid-colour crop — in grayscale it matches any region within roughly ±15% of
+its brightness.
+
 ### Hotkeys (dashboard)
 
 | Key | Action |
@@ -334,7 +376,7 @@ python -m crkwraith [--host 127.0.0.1] [--port 8791] [--home DIR]
 |---|---|
 | `--host` | Bind address (default `127.0.0.1`). |
 | `--port` | Dashboard port (default `8791`). |
-| `--home` | Folder holding `config/` and `templates/` (default: repo root). |
+| `--home` | Folder holding `config/`, `templates/` and `profiles/` (default: repo root). |
 | `--demo` | Synthetic device, no emulator. |
 | `--autoconnect` | Try `127.0.0.1:16384` on startup. |
 | `--no-browser` | Do not open the browser. |
@@ -362,6 +404,10 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | POST | `/api/engine/start` | `{ dry: bool }` |
 | POST | `/api/engine/stop` | Stop and join |
 | GET / PUT | `/api/config` | Read / validate + save config (400 on validation error) |
+| GET | `/api/profiles` | `{"profiles": [...]}` — saved config presets |
+| POST | `/api/profiles/{name}` | Snapshot the live config as a profile |
+| POST | `/api/profiles/{name}/load` | Replace the live config with a profile → `{config, profiles}` |
+| DELETE | `/api/profiles/{name}` | Delete a profile |
 | GET | `/api/templates` | List templates with dimensions and mtime |
 | GET | `/api/templates/{name}` | Template PNG |
 | POST | `/api/templates` | Upload `{ name, png }`, `png` is a base64 data URL; 4 MB guard |
@@ -377,25 +423,28 @@ FastAPI lifespan hook. `GET /api/state` includes `engine.action_counts`
 ```
 crk-wraith/
 ├─ crkwraith/
-│  ├─ adb.py         MuMu adb bridge: connect, wm size, screencap (raw + PNG + reconnect retry), dumpsys focus, clamped tap
+│  ├─ adb.py         MuMu adb bridge: connect, wm size, screencap (raw + PNG), dumpsys focus, input tap
 │  ├─ matcher.py     _correlate / best_score / best_match / resize_template, flat-template fallback, ROI
-│  ├─ changelog.py   short changelog parser + bundled fallback + optional GitHub latest-release check
 │  ├─ config.py      ActionSpec + Config: validation, clamping, atomic save, default outline
 │  ├─ templates.py   TemplateStore: PNGs on disk, hot reload, scale cache, 4 MB payload guard
 │  ├─ engine.py      FrameHub cache + Engine thread: focus gate, cooldown, jitter, stop conditions, stats
 │  ├─ probe.py       probe_actions: score every action on one frame, predicted tap point
-│  ├─ state.py       AppState wiring (device, engine, config, templates, log) + StateError
+│  ├─ state.py       AppState wiring (device, engine, config, templates, profiles, log) + StateError
 │  ├─ server.py      FastAPI app, MJPEG stream, JSON API, lifespan shutdown
 │  ├─ demo.py        Synthetic 1280×720 screen with scene transitions
 │  ├─ events.py      Ring-buffer log
 │  └─ cli.py         argparse + uvicorn
 ├─ web/              index.html · style.css · app.js  (no build step)
 ├─ docs/             ARCHITECTURE.md · TEMPLATE_GUIDE.md
-├─ tools/            crk_speed.lua, demo_server.py, seed_demo.py, ui_check.py, render_dashboard.py
+├─ presets/          crk-farm.json  (starter action outline)
 ├─ docs/renders/     dark 1920x1080 and 1366x768 renders (control, actions, rgb)
+├─ tools/            crk_speed.lua, demo_server.py, seed_demo.py, ui_check.py, render_dashboard.py
+├─ start.ps1         Windows launcher: venv, install, run
+├─ start.bat         double-click wrapper for start.ps1
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
-└─ tests/            152 tests, pytest
+├─ profiles/         saved config profiles (<name>.json, gitignored)
+└─ tests/            181 tests, pytest
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
@@ -408,23 +457,25 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 python -m pytest -q
 ```
 
-152 tests across eight files:
+181 tests across ten files:
 
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 20 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
 | `tests/test_changelog.py` | 11 | version comparison, changelog parsing and limits, bundled fallback, `update_info` without network, newer / same-version / error replies, GitHub payload and network-error paths |
-| `tests/test_config.py` | 42 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip |
-| `tests/test_engine.py` | 36 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, per-action fire counters |
+| `tests/test_config.py` | 45 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip |
+| `tests/test_engine.py` | 41 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, per-action fire counters, `reset_state`, grayscale match on a colour template, grayscale colour-blindness on a hue-swapped screen, single grayscale match at the expected centre |
 | `tests/test_matcher.py` | 19 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize, `all_matches` ordering, NMS suppression, limit cap, threshold cut, ROI window, degenerate inputs |
-| `tests/test_probe.py` | 8 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point) |
+| `tests/test_presets.py` | 4 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`), disabled stop template |
+| `tests/test_probe.py` | 9 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only |
+| `tests/test_profiles.py` | 16 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors, concurrent saves, API save/load/delete and 404/400 codes |
 | `tests/test_server.py` | 12 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end, `/api/update` with and without `check` |
 | `tests/test_templates.py` | 4 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits |
 
 ### Headless browser checks and renders
 
 ```pwsh
-python tools/ui_check.py          # 48 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 53 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 

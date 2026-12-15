@@ -20,7 +20,7 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
-        "version": "1.5.0",
+        "version": "1.7.0",
         "date": "2026-12-15",
         "bullets": [
             "rgb theme toggle: a hue that animates across the panel, off in reduced-motion",
@@ -30,20 +30,19 @@ BUNDLED: list[dict] = [
         ],
     },
     {
-        "version": "1.4.0",
+        "version": "1.6.0",
         "date": "2026-12-15",
         "bullets": [
-            "confirm_ticks: wait N matching ticks before an action may fire",
-            "download log exports every event as text",
+            "match_grayscale option compares luminance only",
+            "grayscale toggle in the settings card",
         ],
     },
     {
-        "version": "1.3.0",
+        "version": "1.5.0",
         "date": "2026-12-15",
         "bullets": [
-            "tap_all taps every match in one tick",
-            "roi draw on the live frame",
-            "config export and import",
+            "config profiles saved and loaded from the Actions view",
+            "starter crk-farm preset and one-click launchers",
         ],
     },
 ]

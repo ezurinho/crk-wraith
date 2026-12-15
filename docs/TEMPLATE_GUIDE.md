@@ -90,6 +90,14 @@ factor (no scaling when `template_width` is 0).
 - `0` means "templates are already the right size" — no scaling; use it when you captured outside the app at the exact device resolution and want to be sure nothing is resized.
 - If the scaled template would be larger than the screen, or the ROI, the action returns no match instead of raising. A tiny template on a low resolution could round to zero — recapture rather than hand-editing `template_width`.
 
+## Grayscale matching
+
+Turning on **grayscale match** (`match_grayscale: true` in the config) scores
+on luminance only: about 1.7× faster per template, but hue is gone. Capture crops
+that differ by shape or brightness — text, icons, borders — and leave the option
+off when your buttons are colour-coded (an enabled red **OK** next to a disabled
+grey one will score 1.0 against each other in grayscale).
+
 ## Recapturing after a game update
 
 A CRK update that moves or restyles buttons does not touch the engine. Update
@@ -211,6 +219,16 @@ a different panel, a dimmed copy, a reward overlay that uses the same art —
 all become extra taps. Pair it with a **ROI** around the grid (draw it with the
 `▭` button), or crop something distinctive per tile so the template cannot hit
 anything else. If the buttons differ by state, give each state its own action.
+
+## Templates and config profiles
+
+Profiles (`<home>/profiles/<name>.json`) store **config only** — thresholds,
+cooldowns, ROI, the action list — never PNGs. The template store lives in
+`templates/<name>.png` and is shared across every profile, so switching from a
+farm profile to an arena profile keeps the same crops on disk: nothing is lost,
+nothing needs recapturing. Name templates the same across profiles (e.g. `play`,
+`replay`, `ok` in both) and each profile's actions will find their crop as soon
+as it exists.
 
 ## Common failure map
 

@@ -1,8 +1,10 @@
 """Shared runtime state: device, engine, templates, config and the event log."""
 from __future__ import annotations
 
+import json
 import threading
 from pathlib import Path
+from uuid import uuid4
 
 from . import __version__
 from .adb import AdbError, Device, detect_adb
@@ -66,10 +68,85 @@ class AppState:
         except (ValueError, TypeError, KeyError) as exc:
             raise StateError(str(exc)) from exc
         with self._lock:
+            self._save_active(cfg)
             self.config = cfg
-            cfg.save(self.config_path)
         self.log.info(f"config saved — {len(cfg.actions)} actions, tick {cfg.tick_ms} ms")
         return cfg.to_json()
+
+    def _save_active(self, cfg: Config) -> None:
+        try:
+            cfg.save(self.config_path)
+        except OSError as exc:
+            raise StateError(f"could not save the active config: {exc}") from exc
+
+    # -- profiles ------------------------------------------------------
+    def _profiles_dir(self) -> Path:
+        return self.home / "profiles"
+
+    def list_profiles(self) -> list[str]:
+        directory = self._profiles_dir()
+        if not directory.is_dir():
+            return []
+        names = []
+        for path in directory.glob("*.json"):
+            stem = path.stem
+            if not path.is_file() or stem != stem.lower():
+                continue        # hand-dropped names must round-trip through sanitize_name
+            try:
+                if sanitize_name(stem) != stem:
+                    continue
+            except ValueError:
+                continue
+            names.append(stem)
+        return sorted(names)
+
+    def profile_name(self, name: str) -> str:
+        try:
+            return sanitize_name(name)
+        except ValueError as exc:
+            raise StateError(str(exc)) from exc
+
+    def save_profile(self, name: str) -> list[str]:
+        """Snapshot the live config into `profiles/<name>.json` (atomic write)."""
+        clean = self.profile_name(name)
+        with self._lock:
+            payload = self.config.to_json()
+        directory = self._profiles_dir()
+        directory.mkdir(parents=True, exist_ok=True)
+        target = directory / f"{clean}.json"
+        tmp = target.with_suffix(f".{uuid4().hex[:8]}.tmp")     # unique: concurrent saves must not share it
+        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        tmp.replace(target)
+        self.log.info(f"profile saved: {clean} — {len(payload['actions'])} actions")
+        return self.list_profiles()
+
+    def load_profile(self, name: str) -> dict:
+        """Replace the live config with a saved profile and persist it as the active config."""
+        clean = self.profile_name(name)
+        target = self._profiles_dir() / f"{clean}.json"
+        if not target.is_file():
+            raise StateError(f"no profile named {clean}")
+        try:
+            cfg = Config.from_json(json.loads(target.read_text(encoding="utf-8")))
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            raise StateError(f"profile {clean} is unreadable: {exc}") from exc
+        with self._lock:
+            self._save_active(cfg)
+            self.config = cfg
+            engine = self.engine
+        if engine is not None:
+            engine.reset_state()    # old profile's cooldowns/streaks must not leak into the new one
+        self.log.info(f"profile loaded: {clean} — {len(cfg.actions)} actions, tick {cfg.tick_ms} ms")
+        return cfg.to_json()
+
+    def delete_profile(self, name: str) -> list[str]:
+        clean = self.profile_name(name)
+        target = self._profiles_dir() / f"{clean}.json"
+        if not target.is_file():
+            raise StateError(f"no profile named {clean}")
+        target.unlink()
+        self.log.info(f"profile deleted: {clean}")
+        return self.list_profiles()
 
     # -- device --------------------------------------------------------
     def connect(self, adb_path: str | None = None, port: int | None = None) -> dict:
@@ -191,5 +268,6 @@ class AppState:
                 "device": device_json,
                 "engine": engine_json,
                 "templates": [info.to_json() for info in self.store.list()],
+                "profiles": self.list_profiles(),
                 "config": self.config.to_json(),
             }

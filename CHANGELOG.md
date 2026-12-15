@@ -1,26 +1,70 @@
 # Changelog
 
-## 1.5.0 — 2026-12-15
+## 1.7.0 — 2026-12-15
 
 ### Added
 
 - **RGB panel theme** — the `rgb` button in the top bar switches the accent set to a hue that animates on the page root (`@property --crk-hue`, `@keyframes crk-hue`, 12 s loop). Brand mark, primary button, pills, probe fills, slider knobs and the 1 px shell border follow it; the choice is saved in `localStorage` (`crk-theme`) and restored on reload. Dark stays the default. With `prefers-reduced-motion: reduce` the hue stays fixed at 280 and no animation or transition runs.
-- **Update button with short changelog** — `update v1.5.0` in the top bar opens a panel with the newest four versions from `CHANGELOG.md` (max three bullets each, markdown stripped; bundled fallback when the file is missing) and a `check github` button that asks `GET /api/update?check=true`. The server compares `releases/latest` with the running version and returns `{version, changelog, latest, update_available, url, checked, error}`; network failures come back as an error string, never a 500. New module `crkwraith/changelog.py`.
+- **Update button with short changelog** — `update v1.7.0` in the top bar opens a panel with the newest four versions from `CHANGELOG.md` (max three bullets each, markdown stripped; bundled fallback when the file is missing) and a `check github` button that asks `GET /api/update?check=true`. The server compares `releases/latest` with the running version and returns `{version, changelog, latest, update_available, url, checked, error}`; network failures come back as an error string, never a 500. New module `crkwraith/changelog.py`.
 - **Per-action fire counters** — `engine.action_counts` (`{name: fires}`) in `EngineStats`, `GET /api/state` and the dashboard Engine card (`fires — play ×3 · claim ×1`). Dry-run fires count too; each fire counts once even when `tap_all` lands a batch.
 - **`last_error` on the device** — the Device card shows the last adb error under `last error` when one exists; `demo.py` initialises it empty.
+- **Headless browser check and renders in the repo** — `tools/ui_check.py` (53 end-to-end checks in headless Chromium against a throwaway `--demo` server), `tools/render_dashboard.py` (`docs/renders/{control,actions}-{1920x1080,1366x768}.png` plus `rgb-1920x1080.png`), shared `tools/demo_server.py`.
 
 ### Fixed
 
 - **ADB connect errors explain the fix** — refused or unparsable `adb connect` output now raises `emulator not listening on 127.0.0.1:<port> — start the emulator, turn on ADB debugging, and check the port (16384 + 32 x instance)` instead of a bare exit code; `get-state` failures name the serial and say to unlock the emulator; every `adb` subprocess gets `stdin=DEVNULL` so it cannot wait on console input.
 - **Capture heals a dropped transport** — `Device.capture` retries once after a failed `screencap`: it reconnects (`connect()`), retries, and only marks the device offline (`connected = False`, `last_error`) when the reconnect or the retry fails. Error text keeps both the first failure and the reconnect reason. Empty or undecodable captures have their own messages.
 - **Taps clamp to the screen** — `Device.tap` clamps x/y into `[0, width-1] x [0, height-1]` once the screen size is known and names the point in a tap error.
-- **No style leftovers** — gradients, text glows, box-shadow accents and sub-120 ms colour transitions are gone from the dashboard; labels lowercase, tabular numbers everywhere, transitions only `transform`/`opacity` at 160–200 ms, pop-in/view-in 180 ms, toasts 200 ms.
+- **No style leftovers** — gradients, text glows, box-shadow accents and sub-120 ms colour transitions are gone from the dashboard; labels lowercase, tabular numbers everywhere, transitions only `transform`/`opacity` at 160–200 ms, pop-in/view-in 180 ms, toasts 200 ms. The actions table keeps a 1260 px minimum width and scrolls inside its card at 1366 instead of squeezing columns.
 - **Frame errors surface the server reason** — template capture and ROI drawing show the `/api/frame` detail (for example `no device connected`) instead of a generic message.
+- **README screenshots point at the current renders** — the old `assets/screenshot-*.png` files are gone; the README embeds `docs/renders/`.
+- **CI** — workflow name `check`: `ruff check .` + pytest on Python 3.11 and 3.12, plus a `ui` job that installs Chromium and runs `tools/ui_check.py`.
 
 ### Tests
 
-- 124 → 152 (`tests/test_adb.py` 6 → 20, `tests/test_changelog.py` 11 new, `tests/test_engine.py` 35 → 36, `tests/test_server.py` 10 → 12): refused port / missing adb / non-device state / get-state failures, successful connect clearing `last_error`, capture reconnect and both failure branches, empty / undecodable / raw-fallback screencap, tap clamping and error text, per-action fire counters, changelog parsing and limits, bundled fallback, version comparison, GitHub payload and network-error paths, `/api/update` with and without `check`.
-- `tools/ui_check.py` (not pytest): 48 headless-Chromium checks against a throwaway `--demo` server — dark default, flat stylesheet, lowercase labels, 120–220 ms transform/opacity timings, RGB hue changing over time and fixed under reduce-motion, persistence after reload, update panel with mocked newer-release and error replies, probe, start/stop, Ctrl+Enter, view keys, add action, duplicate-name 400 toast, save, export, import, reset, template delete, connect-error toast, MJPEG paint, log export, no stray console errors.
+- 153 → 181 (`tests/test_adb.py` 6 → 20, `tests/test_changelog.py` 11 new, `tests/test_engine.py` 40 → 41, `tests/test_server.py` 10 → 12): ADB messages and capture/tap recovery, changelog parsing and limits, bundled fallback, version comparison, GitHub payload and network-error paths, `/api/update` with and without `check`, per-action fire counters.
+- `tools/ui_check.py` (not pytest) covers the merged dashboard too: RGB toggle and reduce-motion, update panel with mocked newer-release and error replies, profile save/load/delete stays clickable, probe, start/stop, Ctrl+Enter, view keys, add action, duplicate-name 400 toast, save, export, import, reset, template delete, connect-error toast, MJPEG paint, log export, no stray console errors.
+
+## 1.6.0 — 2026-12-15
+
+### Added
+
+- **`match_grayscale`** — `Config.match_grayscale: bool = False` (`crkwraith/config.py`), read with `_as_bool` in `from_json`, carried through `normalised()` and `to_json()` (old configs load with `false`). When on, the engine (`Engine._run`) converts the frame with `cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)` and every scaled template the same way right after `store.scaled(scale)` — before the stop-template check and the action loop, so stop template, `best_match` and `all_matches` all run on single-channel data. `probe_actions` applies the same conversion. Measured ~1.7× faster per `matchTemplate` at 1280×720, and blind to hue — two buttons that differ only in colour score 1.0 against each other, and a solid-colour crop collapses to flat luminance (matches any region within ~15% of that brightness).
+- **Grayscale toggle (dashboard)** — `#cfgGray` checkbox “grayscale match” next to `#cfgFastCapture` in the Actions settings card, wired to `state.draft.match_grayscale` (`renderDraft` + change listener).
+- **Screenshots refreshed** — `assets/screenshot-{control,actions,templates}.png` regenerated with the current dashboard (probe panel populated in dry run, 11-column table, profile card).
+
+### Fixed
+
+- Grayscale conversion is guarded for already single-channel frames and templates.
+- Dashboard hint for the grayscale toggle shortened; screenshots regenerated for the current layout.
+
+### Tests
+
+- 145 → 153 (`tests/test_config.py` 42 → 45, `tests/test_engine.py` 36 → 39, `tests/test_probe.py` 8 → 9; plus a grayscale `stop_template` stop test): grayscale config legacy default, string booleans, `normalised()` + disk round-trip; grayscale match with a colour template, colour-blindness on a hue-swapped screen, exact single match at the expected centre; grayscale probe on luminance only. Per file: adb 6, config 45, engine 39, matcher 19, presets 4, probe 9, profiles 16, server 10, templates 4 = 152.
+
+## 1.5.0 — 2026-12-15
+
+### Added
+
+- **Config profiles** — `AppState` (`crkwraith/state.py`) gains `list_profiles()` (sorted stems of `<home>/profiles/*.json`, `[]` when the folder does not exist), `profile_name()` (`sanitize_name`, `StateError` on a punctuation-only name), `save_profile(name)` (atomic write of the live `config.to_json()` to `profiles/<slug>.json` via tmp + `replace`), `load_profile(name)` (reads the file, validates through `Config.from_json`, replaces `self.config` and saves it to `config/crk_config.json` so it becomes the live config; `no profile named X` / `profile X is unreadable` `StateError`s leave the active config untouched) and `delete_profile(name)`; `snapshot()` now carries `"profiles": [...]`.
+- **Profile API** — `GET /api/profiles` → `{"profiles": [...]}`; `POST /api/profiles/{name}` snapshots the live config; `POST /api/profiles/{name}/load` → `{config, profiles}`; `DELETE /api/profiles/{name}`. Save and load return 400 on `StateError`; delete returns 404 for an unknown profile.
+- **Profile card (dashboard, Actions view)** — `#profileName`, `#btnProfileSave`, `#profileSelect`, `#btnProfileLoad`, `#btnProfileDelete`. Save snapshots the live config, so a dirty draft is PUT to `/api/config` first; load confirms when the draft is dirty, swaps config + draft + selection and persists it; delete confirms. The select rebuilds only when the profile list changes.
+- **Starter preset** — `presets/crk-farm.json`: eleven CRK-flavoured actions (`claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` as `tap_all`, `tickets-empty`), focus gate `com.devsisters.ck`, `tap_jitter_px` 6, `tick_jitter_pct` 12, `post_tap_ms` 350, `confirm_ticks` 2 on `replay` / `play` / `ready`, `require_gone` on `claim` / `confirm` / `ok` / `auto`. Import it from the Actions view and capture templates with the same names.
+- **Launchers** — `start.ps1` (creates `.venv`, installs `requirements.txt` when its hash changes, runs `python -m crkwraith @args`, exits with the server's code) and `start.bat` (calls `start.ps1` through `pwsh`, falling back to `powershell`).
+
+### Fixed
+
+- `list_profiles` only lists files whose stem already round-trips through `sanitize_name` (a hand-dropped `Farm Run.json` no longer shows up as an unreachable profile).
+- `save_profile` writes a unique tmp file per save, so two concurrent saves of the same profile cannot race on one path.
+- Loading a profile (or swapping configs mid-run) resets the engine's per-action memory (`Engine.reset_state()` clears `_fired` and bumps an epoch so the loop drops `gone_waiting` and `streaks`), so the old profile's cooldowns or confirmation streaks do not leak into the new one.
+- Active-config save failures surface as `StateError` (400) instead of a 500, and the live config is only swapped after the file is written.
+- `DELETE /api/profiles/{name}` returns 404 for an unknown profile (`POST .../load` stays 400).
+- The starter preset sets `stop_template` to `tickets-empty` and ships that action disabled, so the out-of-tickets dialog ends the run instead of being tapped.
+- Dashboard profile names are slugged client-side (full `sanitize_name` mirror, including the Windows `-tpl` suffix) before building the request URL, so names containing `/`, `..` or punctuation save and load cleanly; save with a dirty draft errors instead of silently posting stale config when the draft is missing.
+
+### Tests
+
+- 124 → 145 (`tests/test_engine.py` 35 → 36, `tests/test_profiles.py` 16, `tests/test_presets.py` 4): profile state round-trip, sanitization, `snapshot()` profile list, unknown/corrupt profile errors with the live config untouched, full HTTP profile lifecycle; the preset validates, its 11 actions are unique and carry the expected fields, both launchers exist.
 
 ## 1.4.0 — 2026-12-15
 
