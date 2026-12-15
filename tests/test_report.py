@@ -1,0 +1,293 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from crkwraith.report import CONFIG_KEYS, build_report, render_markdown
+from crkwraith.server import create_app
+from crkwraith.state import AppState
+
+
+@pytest.fixture()
+def state(tmp_path):
+    return AppState(tmp_path, demo=True)
+
+
+@pytest.fixture()
+def client(tmp_path):
+    state = AppState(tmp_path, demo=True)
+    app = create_app(state)
+    with TestClient(app) as test_client:
+        test_client.state = state
+        yield test_client
+
+
+def hand_snap(actions=None, engine=None, config=None):
+    if actions is None:
+        actions = [
+            {
+                "name": "tap|once",
+                "template": "btn|play",
+                "enabled": True,
+                "threshold": 0.85,
+                "cooldown_ms": 400,
+                "confirm_ticks": 2,
+                "max_fires": 3,
+                "require_gone": True,
+                "tap_all": True,
+            },
+            {
+                "name": "farm",
+                "template": "ready",
+                "enabled": False,
+                "threshold": 0.9,
+                "cooldown_ms": 1500,
+                "confirm_ticks": 1,
+                "max_fires": 2,
+                "require_gone": False,
+                "tap_all": False,
+            },
+        ]
+    if config is None:
+        config = {"tick_ms": 250, "confidence": 0.8, "stop_template": "stop"}
+    return {
+        "version": "1.13.0",
+        "device": {
+            "demo": False,
+            "connected": True,
+            "serial": "emulator-5554",
+            "port": 5555,
+            "width": 1280,
+            "height": 720,
+        },
+        "engine": engine,
+        "templates": [{"name": "btn|play"}, {"name": "ready"}],
+        "config": {"actions": actions, **config},
+    }
+
+
+# -- build_report --------------------------------------------------------
+
+
+def test_build_report_collects_fires_parked_and_keeps_generated_at():
+    snap = hand_snap(
+        engine={
+            "running": False,
+            "action_counts": {"tap|once": 2, "farm": 2},
+            "parked": ["farm"],
+        },
+        config={"tick_ms": 250, "confidence": None, "stop_template": ""},
+    )
+    report = build_report(snap, generated_at="2026-01-02T03:04:05")
+
+    assert report["generated_at"] == "2026-01-02T03:04:05"
+    assert report["version"] == "1.13.0"
+    assert report["device"] == {
+        "demo": False,
+        "connected": True,
+        "serial": "emulator-5554",
+        "port": 5555,
+        "width": 1280,
+        "height": 720,
+    }
+    assert report["templates"] == ["btn|play", "ready"]
+
+    once, farm = report["actions"]
+    assert once["fires"] == 2
+    assert once["parked"] is False
+    assert farm["fires"] == 2
+    assert farm["parked"] is True
+    assert set(once) == {
+        "name",
+        "template",
+        "enabled",
+        "threshold",
+        "cooldown_ms",
+        "confirm_ticks",
+        "max_fires",
+        "require_gone",
+        "tap_all",
+        "fires",
+        "parked",
+    }
+
+    # config subset keeps only CONFIG_KEYS; missing keys land as None
+    assert set(report["config"]) == set(CONFIG_KEYS)
+    assert report["config"]["tick_ms"] == 250
+    assert report["config"]["confidence"] is None
+    assert report["config"]["stop_template"] == ""
+
+
+def test_build_report_missing_engine_is_empty_dict_and_markdown_says_so():
+    snap = hand_snap(engine=None)
+    report = build_report(snap, generated_at="2026-01-02T03:04:05")
+    assert report["engine"] == {}
+
+    md = render_markdown(report)
+    assert "No engine in this session." in md
+    assert "## Engine" not in md
+
+
+def test_render_markdown_escapes_pipes_and_blanks():
+    snap = hand_snap(
+        engine={"running": False, "action_counts": {"tap|once": 2, "farm": 2}, "parked": ["farm"]},
+        config={"tick_ms": 250, "confidence": None, "stop_template": ""},
+    )
+    md = render_markdown(build_report(snap, generated_at="2026-01-02T03:04:05"))
+
+    action_row = next(line for line in md.splitlines() if line.startswith("| tap\\|once |"))
+    assert "btn\\|play" in action_row
+    assert "| 2 |" in action_row          # fires
+
+    farm_row = next(line for line in md.splitlines() if line.startswith("| farm |"))
+    cells = [c.strip() for c in farm_row.strip("|").split("|")]
+    # action, template, on, fires, max, parked, threshold, cooldown, confirm, gone, all
+    assert cells[2] == "no"
+    assert cells[3] == "2"
+    assert cells[4] == "2"
+    assert cells[5] == "yes"              # max_fires=2 with count 2 -> parked
+
+    # None / "" config values render as -
+    assert "| confidence | - |" in md
+    assert "| stop_template | - |" in md
+    assert "| tick_ms | 250 |" in md
+
+
+def test_render_markdown_empty_actions_says_no_actions_configured():
+    snap = hand_snap(actions=[])
+    md = render_markdown(build_report(snap, generated_at="2026-01-02T03:04:05"))
+    assert "No actions configured." in md
+    assert "| action | template |" not in md
+
+
+# -- render_markdown -----------------------------------------------------
+
+
+def test_render_markdown_header_sections_and_engine_field_lines():
+    snap = hand_snap(
+        engine={
+            "running": True,
+            "dry": True,
+            "paused": False,
+            "uptime": 123.4,
+            "ticks": 17,
+            "taps": 3,
+            "idle": 5,
+            "fps": 59.4,
+            "failures": 7,
+            "reconnects": 9,
+            "stop_reason": "idle limit",
+            "last_action": "play",
+            "last_score": 0.913,
+            "last_target": "play",
+            "last_error": "nothing",
+        },
+    )
+    md = render_markdown(build_report(snap, generated_at="2026-01-02T03:04:05"))
+
+    assert md.startswith("# CRK Wraith run report")
+    assert "## Engine" in md
+    assert "## Actions" in md
+    assert "## Config" in md
+
+    for line in (
+        "| state | running (dry run) |",
+        "| uptime | 123.4 s |",
+        "| ticks | 17 |",
+        "| taps | 3 |",
+        "| idle ticks | 5 |",
+        "| fps | 59.4 |",
+        "| failures | 7 |",
+        "| reconnects | 9 |",
+        "| stop reason | idle limit |",
+        "| last action | play |",
+        "| last score | 0.913 |",
+        "| last target | play |",
+        "| last error | nothing |",
+    ):
+        assert line in md, line
+
+
+def test_render_markdown_paused_state_wins_over_running():
+    snap = hand_snap(engine={"running": True, "paused": True, "taps": 1})
+    md = render_markdown(build_report(snap, generated_at="2026-01-02T03:04:05"))
+    assert "| state | paused (waiting for package) |" in md
+
+    manual = render_markdown(build_report(hand_snap(engine={"running": True, "paused": True, "paused_manual": True}),
+                                          generated_at="2026-01-02T03:04:05"))
+    assert "| state | paused (manual) |" in manual
+
+    idle = render_markdown(build_report(hand_snap(engine={"running": False}), generated_at="2026-01-02T03:04:05"))
+    assert "| state | idle |" in idle
+
+
+def test_render_markdown_escapes_pipes_in_engine_cells():
+    snap = hand_snap(engine={"running": False, "last_error": "bad | value", "stop_reason": "a|b"})
+    md = render_markdown(build_report(snap, generated_at="2026-01-02T03:04:05"))
+    assert "| last error | bad \\| value |" in md
+    assert "| stop reason | a\\|b |" in md
+    assert "| last action | - |" in md
+    assert "| last target | - |" in md
+
+
+# -- AppState ------------------------------------------------------------
+
+
+def test_state_report_matches_config_and_reports_demo_engine(state):
+    snap = state.snapshot()
+    report = state.report()
+
+    assert [a["name"] for a in report["actions"]] == [a["name"] for a in snap["config"]["actions"]]
+    assert report["templates"] == [t["name"] for t in snap["templates"]]
+    assert report["device"]["demo"] is True
+    assert report["device"]["connected"] is True
+    assert (report["device"]["width"], report["device"]["height"]) == (1280, 720)
+
+    engine = report["engine"]
+    assert engine, "demo session should carry an engine dict"
+    assert engine["running"] is False
+    assert engine["ticks"] == 0
+    assert engine["taps"] == 0
+    assert engine["failures"] == 0
+    assert engine["action_counts"] == {}
+
+    md = state.report_markdown()
+    assert isinstance(md, str)
+    assert md.startswith("# CRK Wraith run report")
+    assert "## Engine" in md
+
+
+# -- HTTP API ------------------------------------------------------------
+
+
+def test_api_report_json_shape_and_no_store(client):
+    res = client.get("/api/report")
+    assert res.status_code == 200
+    assert res.headers["cache-control"] == "no-store"
+
+    body = res.json()
+    for key in ("generated_at", "version", "device", "engine", "actions"):
+        assert key in body, (key, sorted(body))
+    assert body["version"] == client.get("/api/state").json()["version"]
+    assert body["generated_at"]
+    assert body["device"]["demo"] is True
+    assert [a["name"] for a in body["actions"]] == [
+        a["name"] for a in client.get("/api/config").json()["actions"]
+    ]
+    assert body["config"]["tick_ms"] == client.get("/api/config").json()["tick_ms"]
+
+
+def test_api_report_markdown_download(client):
+    res = client.get("/api/report?format=md")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/markdown")
+    assert res.text.startswith("# CRK Wraith run report")
+    disposition = res.headers["content-disposition"]
+    assert "crk-report-" in disposition
+    assert ".md" in disposition
+
+
+def test_api_report_markdown_accepts_markdown_and_uppercase(client):
+    for variant in ("markdown", "MARKDOWN", "MD"):
+        res = client.get(f"/api/report?format={variant}")
+        assert res.status_code == 200, variant
+        assert res.headers["content-type"].startswith("text/markdown"), variant
+        assert res.text.startswith("# CRK Wraith run report"), variant

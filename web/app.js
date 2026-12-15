@@ -1158,6 +1158,46 @@
     }
   });
 
+  function reportStamp() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
+      + `-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  }
+
+  function reportFilename(res) {
+    const header = res.headers.get('content-disposition') || '';
+    const match = /filename="?([^"\n;]+)"?/i.exec(header);
+    // the server stamps its own name; fall back to a local stamp when the header is stripped
+    return match ? match[1] : `crk-report-${reportStamp()}.md`;
+  }
+
+  $('#btnReport').addEventListener('click', async () => {
+    const btn = $('#btnReport');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    let res;
+    try {
+      res = await fetch('/api/report?format=md');
+    } catch (err) {
+      toast(`report failed: ${err.message}`, 'err');
+      return;
+    }
+    if (!res.ok) {
+      toast(`report failed: HTTP ${res.status}`, 'err');
+      return;
+    }
+    try {
+      const text = await res.text();
+      downloadText(reportFilename(res), text, 'text/markdown');
+      toast('report saved', 'ok');
+    } catch (err) {
+      toast(`report failed: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+    }
+  });
+
   /* ── config export / import ──────────────────────────────────── */
   $('#btnExport').addEventListener('click', () => {
     const cfg = (state.dirty && state.draft) ? state.draft : (state.snapshot?.config ?? state.draft);

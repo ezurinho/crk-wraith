@@ -13,6 +13,7 @@ from .doctor import has_failures, run_checks
 from .engine import Engine, FrameHub
 from .events import EventLog
 from .probe import probe_actions
+from .report import build_report, render_markdown
 from .templates import TemplateStore
 
 MAX_PIXEL_DIM = 8192
@@ -246,6 +247,13 @@ class AppState:
             self.engine.reset_stats()
         self.log.info("session reset (counters zeroed)")
         return self.snapshot()["engine"]
+
+    def report(self) -> dict:
+        """Run summary for the dashboard / tools: device, engine numbers, per-action fires and config."""
+        return build_report(self.snapshot())
+
+    def report_markdown(self) -> str:
+        return render_markdown(self.report())
 
     # -- templates -----------------------------------------------------
     def save_template(self, name: str, png: str) -> dict:

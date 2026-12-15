@@ -292,6 +292,24 @@ def main() -> int:
                                  ".some(t => t.textContent.includes('log copied'))")
                 check(True, "copy log confirms with a toast")
 
+                # ── run report: markdown download + JSON shape ──
+                check(page.locator("#btnReport").count() == 1, "run report button is in the log card")
+                with page.expect_download() as report_download:
+                    page.click("#btnReport")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('report saved'))")
+                check(True, "run report confirms with a toast")
+                report_text = Path(report_download.value.path()).read_text(encoding="utf-8")
+                check(report_download.value.suggested_filename.startswith("crk-report-")
+                      and report_download.value.suggested_filename.endswith(".md"),
+                      "run report downloads a markdown file with the stamped name")
+                check("# CRK Wraith run report" in report_text and "## Engine" in report_text
+                      and "## Actions" in report_text and "## Config" in report_text,
+                      "report markdown carries the header, engine, actions and config sections")
+                report_json = get_json(base, "/api/report")
+                check("engine" in report_json and isinstance(report_json["actions"], list),
+                      "report json exposes the engine and the action list")
+
                 # ── keyboard: Ctrl+Enter starts, 2 opens actions ──
                 page.click("#btnStart")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")

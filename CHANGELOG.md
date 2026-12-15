@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.13.0 — 2026-12-15
+
+### Added
+
+- **Run report** — `crkwraith/report.py` (`build_report(snap, generated_at)` pure, `render_markdown(report)`), `AppState.report()` / `report_markdown()`, and `GET /api/report` (JSON) plus `GET /api/report?format=md` (markdown sheet as `text/markdown` with `Content-Disposition: attachment; filename="crk-report-<stamp>.md"`). The report carries the device, every engine number (state, uptime, ticks, taps, idle, fps, failures, reconnects, stop reason, last action/score/target/error), and the config key block. `None` cells render as `-`.
+- **Report detail** — the action table in both shapes. JSON `actions[]` carries `name`, `template`, `enabled`, `threshold`, `cooldown_ms`, `confirm_ticks`, `max_fires`, `require_gone`, `tap_all`, `fires` (from `engine.action_counts`) and `parked` (from `engine.parked`), plus the template name list. The markdown sheet has `# CRK Wraith run report — <ts>`, the version/device/templates lines, `## Engine` (omitted → `No engine in this session.`), the `## Actions` table (`No actions configured.` when empty) and `## Config`, with `None`/empty cells as `-` and pipes escaped. Dashboard Log card: `#btnReport` (**run report**) next to **download log** / **copy log** fetches `/api/report?format=md`, downloads under the server's `Content-Disposition` name (`reportFilename`, local `crk-report-<stamp>.md` fallback) and toasts `report saved`, or `report failed: …`.
+
+### Fixed
+
+- Report polish: the device line reads `demo (1280x720)` on a demo session; the state row distinguishes `paused (manual)` from `paused (waiting for package)`; `_cell` escapes backslashes before pipes; the engine table carries a `missing` row; `GET /api/report` takes `format` via a `fmt` alias and builds one timestamp for both the filename and `generated_at`; `#btnReport` has an in-flight guard; the report ui_check waits for the toast before reading the file.
+
+### Tests
+
+- 264 → 275 (+11), twelve test files. Per file: adb 20, changelog 11, config 58, doctor 28, engine 59, matcher 19, presets 5, probe 9, profiles 28, report 11, server 16, templates 11 = 275. New coverage — `tests/test_report.py` (11): `build_report` fires/parked/missing engine/`generated_at`/config subset; `render_markdown` header and engine/actions/config sections, pipe escaping, `-` cells, parked `yes`, `No actions configured.`, all 14 engine rows (including `missing`), paused and idle state; `AppState` demo report; HTTP JSON plus `?format=md`, `markdown`, `MARKDOWN` and `MD`. `tools/ui_check.py` 70 → 75 (run report button in the Log card, download name `crk-report-*.md`, markdown sections, `report saved` toast, `/api/report` JSON shape).
+
 ## 1.12.0 — 2026-12-15
 
 ### Added

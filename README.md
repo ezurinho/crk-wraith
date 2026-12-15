@@ -6,8 +6,8 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-264%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.11.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-275%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.13.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
@@ -46,6 +46,7 @@ cropped PNGs need refreshing, never the engine.
 - **Starter preset** — `presets/crk-farm.json`: eleven CRK actions (`claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` as `tap_all`, `tickets-empty` as the `stop_template` with its action disabled) with the focus gate on `com.devsisters.ck`, jitter, `post_tap_ms` 350, `confirm_ticks` 2 on the stage buttons and `require_gone` on the lingering ones. Import it from the Actions view and capture templates with the same names.
 - **One-click launcher** — `start.ps1` / `start.bat` create `.venv`, install `requirements.txt` and start the dashboard, passing arguments through.
 - **Log export** — **download log** in the Log card pulls `/api/events?since=0` and saves `crk-wraith-log.txt`, one line per event: `[YYYY-MM-DD HH:MM:SS] LEVEL  text` (date is the export day, time comes from the event). **copy log** (`#btnLogCopy`, next to it) writes the same text to the clipboard and toasts `log copied`, or `clipboard blocked — use download log` when the browser refuses clipboard access.
+- **Run report** — **run report** in the Log card (`#btnReport`, next to **download log** and **copy log**) fetches `/api/report?format=md` and saves the markdown sheet under the server's stamped name (`crk-report-YYYYMMDD-HHMMSS.md`, local stamp as fallback), toasting `report saved` or `report failed: …`. `GET /api/report` returns the same run as JSON: `generated_at`, `version`, `device{demo,connected,serial,port,width,height}`, the full `engine` block, `actions[]` (name, template, enabled, threshold, cooldown_ms, `confirm_ticks`, `max_fires`, `require_gone`, `tap_all`, `fires`, `parked`), the `config` key subset and the template names. The markdown sheet carries `# CRK Wraith run report — <ts>`, the device/version/templates lines, `## Engine`, `## Actions` and `## Config` tables, `None`/empty cells as `-`, and pipes escaped.
 - **Fast capture** — raw `screencap` (RGBA, no PNG encode on the device) by default, transparent fallback to PNG when the header is unexpected.
 - **Grayscale matching** — `match_grayscale: true` converts the frame and templates to luminance before matching: about 1.7× faster per template, at the cost of hue — two buttons that differ only in colour score 1.0 against each other.
 - **Dry run** — logs every match and score without tapping, so you can tune thresholds safely.
@@ -456,6 +457,7 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | DELETE | `/api/templates/{name}` | Delete; 404 when missing |
 | GET | `/api/doctor` | `{ checks: [{name, status, detail, hint}], failures, ok }` — environment diagnostics; demo mode skips the emulator probe |
 | GET | `/api/events?since=N` | Incremental log: `{ cursor, events }` |
+| GET | `/api/report` | Run report JSON (`no-store`): `generated_at`, `version`, `device`, `engine`, `actions[]`, `config`, `templates`; `?format=md` (or `markdown`) returns the markdown sheet as `text/markdown; charset=utf-8` with `Content-Disposition: attachment; filename="crk-report-<stamp>.md"` |
 
 OpenAPI docs at `/api/docs`. The engine is stopped on server shutdown by the
 FastAPI lifespan hook. `GET /api/state` includes `engine.action_counts`
@@ -475,6 +477,7 @@ crk-wraith/
 │  ├─ probe.py       probe_actions: score every action on one frame, predicted tap point
 │  ├─ doctor.py      environment checks: python/deps, config, templates, adb, emulator (skippable), capture ms, focus gate
 │  ├─ state.py       AppState wiring (device, engine, config, templates, profiles, log), engine_reset, engine_pause, rename_template, doctor + StateError
+│  ├─ report.py      build_report / render_markdown: session report JSON and markdown sheet
 │  ├─ server.py      FastAPI app, MJPEG stream, JSON API, lifespan shutdown
 │  ├─ demo.py        Synthetic 1280×720 screen with scene transitions
 │  ├─ events.py      Ring-buffer log
@@ -489,7 +492,7 @@ crk-wraith/
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
 ├─ profiles/         saved config profiles (<name>.json, gitignored)
-264 tests, pytest```
+275 tests, pytest```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
 flow, [docs/TEMPLATE_GUIDE.md](docs/TEMPLATE_GUIDE.md) for the crop workflow,
@@ -498,10 +501,10 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q
+python -m pytest -q   # 275 tests
 ```
 
-264 tests across eleven files:
+275 tests across twelve files:
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 20 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
@@ -513,13 +516,14 @@ python -m pytest -q
 | `tests/test_presets.py` | 5 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), every action loading with `max_fires == 0`, `start.ps1` and `start.bat` present |
 | `tests/test_probe.py` | 9 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only |
 | `tests/test_profiles.py` | 28 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles`, `rename_template` repointing actions and `stop_template` and saving to disk, an unreferenced rename leaving the config file untouched with `repinned` false, a missing template raising `StateError`, saved profiles rewritten on rename, a same-slug rename leaving the config byte-identical with `repinned` false, `paused_manual` in the snapshot round-trip, `engine_reset()` returning the engine JSON, `engine_reset()` raising `StateError("no device connected")` with no engine, `POST /api/engine/reset` 200 with zeroed counters, `engine_pause()` round-trip on the demo engine, `engine_pause()` raising `StateError("no device connected")` without one, `engine_reset()` logging the `session reset (counters zeroed)` marker |
+| `tests/test_report.py` | 11 | `build_report` fires/parked/missing engine/`generated_at`/config subset; `render_markdown` header and engine/actions/config sections, pipe escaping, `-` cells, parked `yes`, `No actions configured.`, all 14 engine rows, paused and idle state; `AppState` demo report; HTTP JSON and `?format=md` plus the `markdown` / `MARKDOWN` / `MD` variants |
 | `tests/test_server.py` | 16 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end, `/api/update` with and without `check`, `POST /api/templates/rename` 200 with the repinned config, rename 400 for a missing source and a colliding name, `GET /api/doctor` in demo mode (rows, `failures`, `ok`, no `emulator` row, no bogus `demo` adb path), `POST /api/engine/pause` round-trip and 400 while idle |
 | `tests/test_templates.py` | 11 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits, rename preserving PNG bytes and the listing, same-name rename returning info, same-name rename of a missing template, missing source, collision keeping both files, sanitization of both names, noise crop staying readable |
 
 ### Headless browser checks and renders
 
 ```pwsh
-python tools/ui_check.py          # 70 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 75 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 
@@ -541,7 +545,11 @@ the second click resumes, that stopping after it stops the engine, and that
 `#btnLogCopy` puts the formatted event text on the clipboard. The `max_fires`
 checks confirm the `max` header column and the new row's `.a-max` defaulting to
 `0`, and that typing `2` and saving writes `max_fires: 2` to the config; the
-reset marker `session reset (counters zeroed)` is confirmed in the Log card.
+reset marker `session reset (counters zeroed)` is confirmed in the Log card. The
+report checks confirm `#btnReport` sits in the Log card, that clicking it downloads
+a `crk-report-*.md` file carrying the header and the Engine/Actions/Config sections,
+that it toasts `report saved`, and that `GET /api/report` returns `engine` and an
+`actions` list.
 CI runs it in the `ui` job.
 
 ## Doctor / troubleshooting

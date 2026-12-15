@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from pydantic import BaseModel
 from . import __version__
 from .adb import AdbError, detect_adb
 from .changelog import update_info
+from .report import build_report, render_markdown
 from .state import AppState, StateError
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -250,6 +252,17 @@ def create_app(state: AppState) -> FastAPI:
     @app.get("/api/doctor")
     def api_doctor() -> dict:
         return state.doctor()
+
+    @app.get("/api/report")
+    def api_report(fmt: str = Query(default="json", alias="format")) -> Response:
+        if fmt.lower() in {"md", "markdown"}:
+            now = datetime.now()
+            stamp = now.strftime("%Y%m%d-%H%M%S")
+            body = render_markdown(build_report(state.snapshot(), now.isoformat(timespec="seconds")))
+            return Response(content=body, media_type="text/markdown; charset=utf-8",
+                            headers={"Cache-Control": "no-store",
+                                     "Content-Disposition": f'attachment; filename="crk-report-{stamp}.md"'})
+        return JSONResponse(content=state.report(), headers={"Cache-Control": "no-store"})
 
     # -- log -----------------------------------------------------------
     @app.get("/api/events")

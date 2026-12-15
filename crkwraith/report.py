@@ -1,0 +1,144 @@
+"""Session report: the current run summarised for a human — JSON for tools, markdown for reading."""
+from __future__ import annotations
+
+from datetime import datetime
+
+from . import __version__
+
+CONFIG_KEYS = (
+    "confidence",
+    "tick_ms",
+    "tap_jitter_px",
+    "tick_jitter_pct",
+    "fast_capture",
+    "match_grayscale",
+    "max_runtime_s",
+    "idle_limit_ticks",
+    "post_tap_ms",
+    "retry_base_ms",
+    "retry_max_ms",
+    "reconnect_after",
+    "stop_template",
+    "require_package",
+)
+
+
+def build_report(snap: dict, generated_at: str | None = None) -> dict:
+    """Collect the run summary from a dashboard snapshot. Pure: no device, no clock unless asked."""
+    now = generated_at or datetime.now().isoformat(timespec="seconds")
+    engine = dict(snap.get("engine") or {})
+    counts = dict(engine.get("action_counts") or {})
+    parked = set(engine.get("parked") or [])
+    actions = []
+    for action in (snap.get("config") or {}).get("actions", []):
+        name = action.get("name", "")
+        actions.append({
+            "name": name,
+            "template": action.get("template", ""),
+            "enabled": bool(action.get("enabled", True)),
+            "threshold": action.get("threshold"),
+            "cooldown_ms": action.get("cooldown_ms"),
+            "confirm_ticks": action.get("confirm_ticks"),
+            "max_fires": action.get("max_fires", 0),
+            "require_gone": bool(action.get("require_gone", False)),
+            "tap_all": bool(action.get("tap_all", False)),
+            "fires": int(counts.get(name, 0)),
+            "parked": name in parked,
+        })
+    cfg = {key: (snap.get("config") or {}).get(key) for key in CONFIG_KEYS}
+    device = snap.get("device") or {}
+    return {
+        "generated_at": now,
+        "version": snap.get("version") or __version__,
+        "device": {
+            "demo": bool(device.get("demo", False)),
+            "connected": bool(device.get("connected", False)),
+            "serial": device.get("serial"),
+            "port": device.get("port"),
+            "width": device.get("width", 0),
+            "height": device.get("height", 0),
+        },
+        "engine": engine,
+        "actions": actions,
+        "config": cfg,
+        "templates": [t.get("name", "") for t in snap.get("templates", [])],
+    }
+
+
+def _cell(value: object) -> str:
+    if value is None or value == "":
+        return "-"
+    return str(value).replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ")
+
+
+def render_markdown(report: dict) -> str:
+    """Render a report dict as a markdown sheet: header, engine numbers, actions table, config."""
+    engine = report.get("engine") or {}
+    device = report.get("device") or {}
+    lines = [
+        f"# CRK Wraith run report — {report.get('generated_at', '')}",
+        "",
+        f"- version: {report.get('version', '')}",
+        (f"- device: demo ({device.get('width')}x{device.get('height')})" if device.get("demo")
+         else f"- device: adb ({device.get('serial') or 'none'}, {device.get('width')}x{device.get('height')})"),
+        f"- templates: {len(report.get('templates') or [])}",
+        "",
+    ]
+    if not engine:
+        lines += ["No engine in this session.", ""]
+    else:
+        state = "idle"
+        if engine.get("running"):
+            state = "paused" if engine.get("paused") else "running"
+        if engine.get("paused_manual"):
+            state = "paused (manual)"
+        elif engine.get("paused") and engine.get("running"):
+            state = "paused (waiting for package)"
+        lines += [
+            "## Engine",
+            "",
+            "| field | value |",
+            "|---|---|",
+            f"| state | {state}{' (dry run)' if engine.get('dry') else ''} |",
+            f"| uptime | {engine.get('uptime', 0)} s |",
+            f"| ticks | {engine.get('ticks', 0)} |",
+            f"| taps | {engine.get('taps', 0)} |",
+            f"| idle ticks | {engine.get('idle', 0)} |",
+            f"| fps | {engine.get('fps', 0)} |",
+            f"| failures | {engine.get('failures', 0)} |",
+            f"| reconnects | {engine.get('reconnects', 0)} |",
+            f"| stop reason | {_cell(engine.get('stop_reason') or '-')} |",
+            f"| last action | {_cell(engine.get('last_action') or '-')} |",
+            f"| last score | {engine.get('last_score', 0)} |",
+            f"| last target | {_cell(engine.get('last_target') or '-')} |",
+            f"| last error | {_cell(engine.get('last_error') or '-')} |",
+            f"| missing | {_cell(', '.join(engine.get('missing') or []))} |",
+            "",
+        ]
+    actions = report.get("actions") or []
+    lines += ["## Actions", ""]
+    if not actions:
+        lines += ["No actions configured.", ""]
+    else:
+        lines += [
+            "| action | template | on | fires | max | parked | threshold | cooldown ms | confirm | gone | all |",
+            "|---|---|---|---|---|---|---|---|---|---|---|",
+        ]
+        for a in actions:
+            lines.append(
+                f"| {_cell(a['name'])} | {_cell(a['template'])} | {'yes' if a['enabled'] else 'no'} "
+                f"| {a['fires']} | {_cell(a['max_fires'])} | {'yes' if a['parked'] else 'no'} "
+                f"| {_cell(a['threshold'])} | {_cell(a['cooldown_ms'])} | {_cell(a['confirm_ticks'])} "
+                f"| {'yes' if a['require_gone'] else 'no'} | {'yes' if a['tap_all'] else 'no'} |"
+            )
+        lines.append("")
+    lines += [
+        "## Config",
+        "",
+        "| key | value |",
+        "|---|---|",
+    ]
+    for key, value in (report.get("config") or {}).items():
+        lines.append(f"| {key} | {_cell(value)} |")
+    lines.append("")
+    return "\n".join(lines)

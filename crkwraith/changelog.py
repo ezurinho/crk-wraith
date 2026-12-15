@@ -20,6 +20,14 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.13.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "run report: GET /api/report (JSON) and ?format=md (markdown sheet)",
+            "run report button in the Log card",
+        ],
+    },
+    {
         "version": "1.12.0",
         "date": "2026-12-15",
         "bullets": [
