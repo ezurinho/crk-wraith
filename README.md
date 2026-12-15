@@ -513,7 +513,7 @@ python -m pytest -q
 ### Headless browser checks and renders
 
 ```pwsh
-python tools/ui_check.py          # 53 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 56 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 

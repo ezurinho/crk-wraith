@@ -16,7 +16,7 @@ Merge of the two 1.8.0 development lines: dashboard theme/update/fire-counters l
 - **Update button with short changelog** — `update v1.8.0` in the top bar opens a panel with the newest four versions from `CHANGELOG.md` (max three bullets each, markdown stripped; bundled fallback when the file is missing) and a `check github` button that asks `GET /api/update?check=true`. The server compares `releases/latest` with the running version and returns `{version, changelog, latest, update_available, url, checked, error}`; network failures come back as an error string, never a 500. New module `crkwraith/changelog.py`.
 - **Per-action fire counters** — `engine.action_counts` (`{name: fires}`) in `EngineStats`, `GET /api/state` and the dashboard Engine card (`fires — play ×3 · claim ×1`). Dry-run fires count too; each fire counts once even when `tap_all` lands a batch.
 - **`last_error` on the device** — the Device card shows the last adb error under `last error` when one exists; `demo.py` initialises it empty.
-- **Headless browser check and renders in the repo** — `tools/ui_check.py` (53 end-to-end checks in headless Chromium against a throwaway `--demo` server), `tools/render_dashboard.py` (`docs/renders/{control,actions}-{1920x1080,1366x768}.png` plus `rgb-1920x1080.png`), shared `tools/demo_server.py`.
+- **Headless browser check and renders in the repo** — `tools/ui_check.py` (56 end-to-end checks in headless Chromium against a throwaway `--demo` server), `tools/render_dashboard.py` (`docs/renders/{control,actions}-{1920x1080,1366x768}.png` plus `rgb-1920x1080.png`), shared `tools/demo_server.py`.
 
 ### Fixed
 
@@ -31,7 +31,7 @@ Merge of the two 1.8.0 development lines: dashboard theme/update/fire-counters l
 ### Tests
 
 - adb 6 → 20, changelog 11 new, engine 45 → 46, server 10 → 15 (merged total 235): ADB messages and capture/tap recovery, changelog parsing and limits, bundled fallback, version comparison, GitHub payload and network-error paths, `/api/update` with and without `check`, per-action fire counters.
-- `tools/ui_check.py` (not pytest, 53 checks) covers the merged dashboard: RGB toggle and reduce-motion, update panel with mocked newer-release and error replies, grayscale toggle, profile save/load/delete, probe, start/stop, Ctrl+Enter, view keys, add action, duplicate-name 400 toast, save, export, import, reset, template delete, connect-error toast, MJPEG paint, log export, no stray console errors.
+- `tools/ui_check.py` (not pytest, 56 checks) covers the merged dashboard: RGB toggle and reduce-motion, update panel with mocked newer-release and error replies, grayscale toggle, profile save/load/delete, probe, start/stop, Ctrl+Enter, view keys, add action, duplicate-name 400 toast, save, export, import, reset, template rename via the prompt, template delete, doctor card rows (no emulator row in demo), connect-error toast, MJPEG paint, log export, no stray console errors. Both `ui_check.py` and `render_dashboard.py` read the version from `crkwraith.__version__` instead of hard-coding it; `docs/renders/` regenerated for 1.9.0.
 
 ## 1.7.0 — 2026-12-15
 

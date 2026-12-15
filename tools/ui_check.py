@@ -15,8 +15,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT))
 
 from demo_server import demo_server  # noqa: E402
+from crkwraith import __version__  # noqa: E402
 from seed_demo import seed  # noqa: E402
 
 PASSES: list[str] = []
@@ -78,10 +80,12 @@ def main() -> int:
 
                 page.on("console", on_console)
                 page.on("pageerror", lambda exc: errors.append(f"pageerror: {exc}"))
-                page.on("dialog", lambda dialog: dialog.accept())
+                dialog_text: dict[str, str | None] = {"value": None}
+                page.on("dialog", lambda dialog: dialog.accept(dialog_text["value"])
+                        if dialog_text["value"] is not None else dialog.accept())
 
                 page.goto(base + "/", wait_until="domcontentloaded")
-                wait_until(page, "() => document.querySelector('#verChip').textContent.trim() === 'v1.8.0'")
+                wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
                 wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
                 page.wait_for_timeout(1200)   # let the MJPEG feed paint
                 check(page.evaluate("() => localStorage.getItem('crk-theme')") == "dark", "dark theme is the default")
@@ -137,7 +141,7 @@ def main() -> int:
                 border = page.evaluate("() => getComputedStyle(document.querySelector('.shell')).borderColor")
                 check(border != "rgba(0, 0, 0, 0)", "rgb skin draws the panel frame border")
                 page.reload(wait_until="domcontentloaded")
-                wait_until(page, "() => document.querySelector('#verChip').textContent.trim() === 'v1.8.0'")
+                wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
                 check(page.evaluate("() => document.documentElement.dataset.theme") == "rgb", "rgb choice survives a reload")
                 page.emulate_media(reduced_motion="reduce")
                 check(page.evaluate("() => getComputedStyle(document.documentElement).animationName") == "none",
@@ -157,7 +161,7 @@ def main() -> int:
                 page.click("#btnUpdate")
                 wait_until(page, "() => !document.querySelector('#updatePanel').hidden")
                 wait_until(page, "() => document.querySelectorAll('#updList li').length >= 3")
-                check(page.inner_text("#updCurrent") == "v1.8.0", "update panel shows the current version")
+                check(page.inner_text("#updCurrent") == f"v{__version__}", "update panel shows the current version")
                 check(page.inner_text("#updStatus") == "latest changes", "update panel starts with the short changelog")
                 bullets = page.evaluate("() => [...document.querySelectorAll('#updList li')].map(li => li.textContent)")
                 check(3 <= len(bullets) <= 12, f"changelog stays short ({len(bullets)} bullets over 4 versions max)")
@@ -305,9 +309,28 @@ def main() -> int:
                 page.click('.nav-btn[data-view="templates"]')
                 wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 4")
                 check(page.evaluate("() => document.querySelectorAll('#tplGrid .tpl img').length") == 4, "templates grid lists four cards")
-                page.locator("#tplGrid .tpl button").first.click()
+                # rename the first template: the server repoints config references
+                dialog_text["value"] = "renamed-tpl"
+                page.locator("#tplGrid .tpl .tpl-ren").first.click()
+                wait_until(page, "() => [...document.querySelectorAll('#tplGrid .tpl-name')]"
+                                 ".some(n => n.textContent.startsWith('renamed-tpl'))")
+                dialog_text["value"] = None
+                check(any(t["name"] == "renamed-tpl" for t in get_json(base, "/api/templates")),
+                      "rename template through the prompt")
+                page.locator("#tplGrid .tpl .tpl-del").first.click()
                 wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 3")
                 check(len(get_json(base, "/api/templates")) == 3, "delete template removes the PNG")
+
+                # ── doctor card: run the checks from the dashboard ──
+                page.click('.nav-btn[data-view="control"]')
+                wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
+                page.click("#btnDoctor")
+                wait_until(page, "() => document.querySelectorAll('#doctorRows .doc-row').length >= 3", timeout=12000)
+                doc_rows = page.evaluate(
+                    "() => [...document.querySelectorAll('#doctorRows .doc-row .pill')].map(b => b.textContent.trim())"
+                )
+                check(any(row in ("ok", "warn", "fail") for row in doc_rows), f"doctor card renders rows ({doc_rows[:4]})")
+                check("emulator" not in page.inner_text("#doctorRows"), "doctor card skips the emulator row in demo mode")
 
                 # ── connect button surfaces a clear server error (demo rejects nothing, so force bad port) ──
                 page.click('.nav-btn[data-view="control"]')
