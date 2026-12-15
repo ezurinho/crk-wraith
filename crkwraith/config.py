@@ -54,6 +54,7 @@ class ActionSpec:
     roi: list[int] | None = None          # [x, y, w, h] search window; None = whole screen
     require_gone: bool = False            # after firing, wait until the template leaves the screen
     tap_all: bool = False                 # tap every match above threshold, not just the best
+    confirm_ticks: int = 1                # consecutive matching ticks required before firing
     enabled: bool = True
 
     def normalised(self) -> ActionSpec:
@@ -84,6 +85,7 @@ class ActionSpec:
             roi=roi,
             require_gone=bool(self.require_gone),
             tap_all=bool(self.tap_all),
+            confirm_ticks=int(clamp(int(self.confirm_ticks), 1, 10)),
             enabled=bool(self.enabled),
         )
 
@@ -98,6 +100,7 @@ class ActionSpec:
             "roi": list(self.roi) if self.roi else None,
             "require_gone": self.require_gone,
             "tap_all": self.tap_all,
+            "confirm_ticks": self.confirm_ticks,
             "enabled": self.enabled,
         }
 
@@ -127,6 +130,7 @@ class ActionSpec:
                 roi=list(roi) if roi is not None else None,
                 require_gone=_as_bool(raw.get("require_gone", False)),
                 tap_all=_as_bool(raw.get("tap_all", False)),
+                confirm_ticks=int(raw.get("confirm_ticks") or 1),
                 enabled=_as_bool(raw.get("enabled", True)),
             )
         except KeyError as exc:

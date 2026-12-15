@@ -679,6 +679,7 @@
         </div>
       </td>
       <td class="c-cd"><input class="input sm a-cd" type="number" min="0" max="600000" step="50" value="${Number(action.cooldown_ms)}"></td>
+      <td class="c-confirm"><input class="input sm a-confirm" type="number" min="1" max="10" step="1" value="${Number(action.confirm_ticks ?? 1)}" title="consecutive matching ticks before firing"></td>
       <td class="c-gone"><input type="checkbox" class="chk a-gone" title="wait until the template leaves the screen before firing again" ${action.require_gone ? 'checked' : ''}></td>
       <td class="c-all"><input type="checkbox" class="chk a-all" title="tap every match in one tick" ${action.tap_all ? 'checked' : ''}></td>
       <td class="c-tap"><input class="input sm cell-tap a-tap" placeholder="auto" value="${action.tap ? `${action.tap[0]},${action.tap[1]}` : ''}" spellcheck="false" ${action.tap_all ? 'disabled title="ignored when all is on"' : ''}></td>
@@ -710,6 +711,11 @@
       markDirty();
     });
     tr.querySelector('.a-cd').addEventListener('input', (ev) => { action.cooldown_ms = Number(ev.target.value || 0); markDirty(); });
+    tr.querySelector('.a-confirm').addEventListener('input', (ev) => {
+      const n = Number(ev.target.value);
+      action.confirm_ticks = Number.isFinite(n) ? Math.max(1, Math.min(10, n)) : 1;
+      markDirty();
+    });
     tr.querySelector('.a-gone').addEventListener('change', (ev) => { action.require_gone = ev.target.checked; markDirty(); });
     tr.querySelector('.a-all').addEventListener('change', (ev) => {
       action.tap_all = ev.target.checked;
@@ -807,6 +813,7 @@
       template: firstTpl,
       threshold: state.draft.confidence,
       cooldown_ms: 900,
+      confirm_ticks: 1,
       require_gone: false,
       tap_all: false,
       tap: null,
@@ -846,19 +853,57 @@
     }
   });
 
-  /* ── config export / import ──────────────────────────────────── */
-  $('#btnExport').addEventListener('click', () => {
-    const cfg = (state.dirty && state.draft) ? state.draft : (state.snapshot?.config ?? state.draft);
-    if (!cfg) return;
-    const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+  /* ── downloads ──────────────────────────────────────────────── */
+  function downloadText(filename, text, mime = 'text/plain') {
+    const blob = new Blob([text], { type: `${mime};charset=utf-8` });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'crk-wraith-config.json';
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function todayStamp() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  $('#btnLogExport').addEventListener('click', async () => {
+    let events;
+    try {
+      // the DOM list is capped and the ring only holds the live set: pull since 0
+      const data = await api('/api/events?since=0');
+      events = data.events || [];
+    } catch (err) {
+      toast(`log export failed: ${err.message}`, 'err');
+      return;
+    }
+    if (!events.length) {
+      toast('log is empty', 'err');
+      return;
+    }
+    const day = todayStamp();
+    const stampOf = (ev) => {
+      if (typeof ev.ts === 'string' && ev.ts.length >= 19) {
+        return `${ev.ts.slice(0, 10)} ${ev.ts.slice(11, 19)}`;
+      }
+      return `${day} ${ev.t || '00:00:00'}`;
+    };
+    const lines = events.map((ev) =>
+      `[${stampOf(ev)}] ${String(ev.level || 'info').toUpperCase()}  ${ev.text ?? ''}`);
+    downloadText('crk-wraith-log.txt', lines.join('\n') + (lines.length ? '\n' : ''));
+    toast(`log exported (${events.length} events)`, 'ok');
+  });
+
+  /* ── config export / import ──────────────────────────────────── */
+  $('#btnExport').addEventListener('click', () => {
+    const cfg = (state.dirty && state.draft) ? state.draft : (state.snapshot?.config ?? state.draft);
+    if (!cfg) return;
+    downloadText('crk-wraith-config.json', JSON.stringify(cfg, null, 2), 'application/json');
     toast('config exported', 'ok');
   });
 

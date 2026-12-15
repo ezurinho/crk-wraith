@@ -169,6 +169,7 @@ class Engine:
         log.add("info", "engine started" + (" (dry run — matches only)" if dry else ""))
         missing_logged: set[str] = set()
         gone_waiting: set[str] = set()      # actions fired with require_gone, still waiting for the button to leave
+        streaks: dict[str, int] = {}        # consecutive matching ticks per action, for confirm_ticks
         idle_streak = 0
         paused_for: str | None = None
         focus_checked = 0.0
@@ -219,6 +220,8 @@ class Engine:
                 enabled = [action for action in cfg.actions if action.enabled]
                 enabled_names = {action.name for action in enabled}
                 gone_waiting.intersection_update(enabled_names)   # disabled action's wait is void
+                for stale in [name for name in streaks if name not in enabled_names]:
+                    streaks.pop(stale, None)
                 missing_names = {a.template for a in enabled if a.template not in templates}
                 if cfg.stop_template and cfg.stop_template not in templates:
                     missing_names.add(cfg.stop_template)
@@ -254,6 +257,7 @@ class Engine:
                     template = templates.get(action.template)
                     if template is None:
                         gone_waiting.discard(action.name)    # cannot judge gone-ness without the template
+                        streaks.pop(action.name, None)       # ...nor confirmation
                         continue
                     roi = scale_roi(action.roi, scale)
                     if action.tap_all:
@@ -264,11 +268,16 @@ class Engine:
                         hits = [one] if one is not None else []
                     if not hits:
                         gone_waiting.discard(action.name)   # button left the screen, re-arm
+                        streaks.pop(action.name, None)      # confirmation streak resets on a miss
                         continue
-                    # matched but still cooling down / waiting out a require_gone: not idle
+                    # matched but still confirming / cooling down / waiting out require_gone: not idle
                     matched = True
+                    streak = streaks.get(action.name, 0) + 1
+                    streaks[action.name] = streak
                     if action.require_gone and action.name in gone_waiting:
                         continue
+                    if streak < action.confirm_ticks:
+                        continue    # needs N consecutive matching ticks before it may fire
                     cooldown = action.cooldown_ms / 1000.0
                     if now - self._fired.get(action.name, 0.0) < cooldown:
                         continue
@@ -293,6 +302,7 @@ class Engine:
                                        + extra + mode)
                     self._fired[action.name] = time.monotonic()
                     tapped_at = self._fired[action.name]
+                    streaks[action.name] = 0             # every repeat re-earns its confirmation
                     if action.require_gone:
                         gone_waiting.add(action.name)
                     self.stats.last_action = action.name

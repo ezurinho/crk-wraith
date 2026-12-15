@@ -21,9 +21,11 @@ class EventLog:
             level = "info"
         with self._lock:
             self._seq += 1
+            now = datetime.now()
             event = {
                 "seq": self._seq,
-                "t": datetime.now().strftime("%H:%M:%S"),
+                "t": now.strftime("%H:%M:%S"),
+                "ts": now.isoformat(timespec="seconds"),
                 "level": level,
                 "text": text,
             }

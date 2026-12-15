@@ -10,9 +10,9 @@ build step. Everything travels through `adb` — no root, no device-side agent.
 |---|---|---|
 | `crkwraith/adb.py` | Find adb, attach to a MuMu instance (`127.0.0.1:16384 + 32·n`), read `wm size`, capture (`screencap` raw or `-p` PNG), read the focused package from `dumpsys window`, `input tap`. `decode_raw_screencap` parses the raw RGBA buffer. | `Device.size`, `Device.connected`. Raises `AdbError` on any adb or emulator failure. |
 | `crkwraith/matcher.py` | Pure OpenCV matching. `_score_map` (the similarity map: CCOEFF_NORMED, SQDIFF_NORMED fallback for flat templates), `_correlate` (best score + centre off that map), `best_score` (score + centre, optional ROI), `best_match` (threshold + geometry), `all_matches` (every distinct hit above threshold, greedy non-max suppression with a blanking radius of `max(4, min(tw, th) // 2)` around each accepted hit, `limit` cap, optional ROI), `resize_template`. | Nothing. |
-| `crkwraith/config.py` | `ActionSpec` and `Config` dataclasses, validation and clamping in `normalised()`, JSON round-trip, atomic save (tmp + `replace`), `sanitize_name`, `default_config` / `default_home`. `Config` top-level fields: `confidence`, `tick_ms`, `tap_jitter_px`, `tick_jitter_pct`, `template_width`, `fast_capture`, `require_package`, `max_runtime_s`, `idle_limit_ticks`, `post_tap_ms`, `stop_template`, `actions`; `ActionSpec` fields: `name`, `template`, `threshold`, `cooldown_ms`, `tap`, `offset`, `roi`, `require_gone`, `tap_all`, `enabled`. | The config file on disk. |
+| `crkwraith/config.py` | `ActionSpec` and `Config` dataclasses, validation and clamping in `normalised()`, JSON round-trip, atomic save (tmp + `replace`), `sanitize_name`, `default_config` / `default_home`. `Config` top-level fields: `confidence`, `tick_ms`, `tap_jitter_px`, `tick_jitter_pct`, `template_width`, `fast_capture`, `require_package`, `max_runtime_s`, `idle_limit_ticks`, `post_tap_ms`, `stop_template`, `actions`; `ActionSpec` fields: `name`, `template`, `threshold`, `cooldown_ms`, `tap`, `offset`, `roi`, `require_gone`, `tap_all`, `confirm_ticks` (clamped 1–10 in `normalised()`; `from_json` reads `int(raw.get("confirm_ticks") or 1)` so pre-1.4 configs default to 1), `enabled`. | The config file on disk. |
 | `crkwraith/templates.py` | `TemplateStore`: owns `templates/*.png`, decodes and caches images in memory, re-scans mtimes for hot reload, caches resized copies per scale, atomic PNG writes, 4 MB data-URL guard. | In-memory images + scale cache, protected by an `RLock`. |
-| `crkwraith/engine.py` | `FrameHub`: single-flight frame cache with a lock, fast-capture toggle callback, tap passthrough, foreground package passthrough. `Engine`: the autoplay thread, stats, stop conditions, stop template, focus gate, jitter, cooldown bookkeeping, `require_gone` arming, post-tap settle, `TAP_ALL_LIMIT` (12) capping a `tap_all` batch. | `EngineStats`, `_fired` timestamps, `gone_waiting`, `_stop` event. |
+| `crkwraith/engine.py` | `FrameHub`: single-flight frame cache with a lock, fast-capture toggle callback, tap passthrough, foreground package passthrough. `Engine`: the autoplay thread, stats, stop conditions, stop template, focus gate, jitter, cooldown bookkeeping, `require_gone` arming, `confirm_ticks` confirmation streaks, post-tap settle, `TAP_ALL_LIMIT` (12) capping a `tap_all` batch. | `EngineStats`, `_fired` timestamps, `gone_waiting`, `streaks` (consecutive matching ticks per action), `_stop` event. |
 | `crkwraith/probe.py` | `probe_actions`: score every configured action against one frame, compute the predicted tap point. Pure function over frame/config/store. | Nothing. |
 | `crkwraith/state.py` | `AppState`: the composition root. Holds device, hub, engine, config, template store, event log; exposes the operations the HTTP layer calls (`connect`, `set_config`, `frame`, `probe`, `engine_start/stop`, `save_template`, `delete_template`, `snapshot`, `shutdown`). Raises `StateError` for anything the dashboard can fix. | Runtime wiring behind an `RLock`. |
 | `crkwraith/server.py` | FastAPI app: static dashboard, JSON API, JPEG frame, MJPEG stream, OpenAPI docs, lifespan hook that stops the engine on shutdown. | Nothing beyond the app object. |
@@ -46,7 +46,8 @@ PUT /api/config ─┤ AppState.set_config → Config.from_json().normalised() �
               tap_all → all_matches(frame, template, threshold, name, roi, limit=TAP_ALL_LIMIT)
               else    → [best_match(frame, template, threshold, name, scale_roi(action.roi, scale))]
               └─ TM_CCOEFF_NORMED (or TM_SQDIFF_NORMED for flat crops) on the ROI crop
-              no hit → drop it from gone_waiting (re-arm); hits → matched, held while in gone_waiting
+              no hit → drop it from gone_waiting (re-arm), pop its confirm streak; hits → matched, streak++
+              held while in gone_waiting; streak < confirm_ticks → held (matched, not idle)
               cooldown elapsed? → per hit: target = tap override (tap_all ignores it) | hit centre + offset
               target += tap_jitter_px (uniform ±n) if set        (rolled per hit)
               hub.tap(x, y) unless dry → log tap event (" · xN" when hits > 1) → stats → break
@@ -95,17 +96,29 @@ the only wait, and it is on the engine thread itself.
    A missing stop template is also appended to `stats.missing`, so it shows in the
    dashboard's missing list next to action templates.
 5. Iterate enabled actions in config order (first `gone_waiting.intersection_update(enabled_names)` —
-   an action disabled mid-run loses its hold, so re-enabling it starts fresh):
+   an action disabled mid-run loses its hold, so re-enabling it starts fresh — and every `streaks`
+   entry whose name is no longer in `enabled_names` is popped, so a re-enabled action starts its
+   confirmation count from zero):
    - match lookup branches on `action.tap_all`: with it, `all_matches(frame, template,
      action.threshold, action.name, scale_roi(action.roi, scale), limit=TAP_ALL_LIMIT)` returns
      every distinct hit above threshold, best score first, capped at `TAP_ALL_LIMIT` (12);
      without it, `best_match(...)` returns at most one and it is wrapped as a one-element list.
      Either way no hits means `gone_waiting.discard(action.name)` — the button left the screen, so
-     the action re-arms — then `continue`; when the template itself is missing, the name is also
-     dropped from `gone_waiting` (gone-ness cannot be judged without the template);
-   - `matched = True` as soon as any action scores above threshold (even if cooling down or
+     the action re-arms — plus `streaks.pop(action.name, None)`, the confirmation streak resets on
+     that miss, then `continue`; when the template itself is missing, the name is also
+     dropped from `gone_waiting` and `streaks.pop(action.name, None)` runs as well (a vanished
+     template is a miss);
+   - `matched = True` as soon as any action scores above threshold (even if confirming, cooling down or
      held by `require_gone`);
+   - the streak increments on every matching tick, before any gate: `streak = streaks.get(name, 0) + 1`
+     and `streaks[name] = streak`. The gates below all read that same tick's state, so a confirmed
+     action still obeys `require_gone` and its cooldown, and the streak keeps counting while those
+     hold it back; firing resets it (`streaks[name] = 0`), so every repeat tap re-earns its
+     confirmation;
    - `action.require_gone` and the name is in `gone_waiting`: `continue` (matched, not idle, not fired);
+   - `streak < action.confirm_ticks`: `continue` — the action is matched but still confirming, so it
+     counts as matched (not idle) and simply cannot fire until it has matched on `confirm_ticks`
+     consecutive ticks;
    - if `now - _fired[name] < cooldown_ms / 1000`: skip to the next action — the cooldown covers
      the whole action, so a `tap_all` batch fires as one unit and never per hit;
    - for each hit in the list (one iteration in `best_match` mode):
@@ -135,6 +148,15 @@ once and not again. The hold is released on the first tick where the action's
 match lookup (`best_match` or `all_matches`) returns no hits, when the action
 is disabled (pruned by `intersection_update(enabled_names)`), or when its
 template file is missing.
+
+`streaks` is a local `dict[str, int]` inside `Engine._run`, per run, holding
+consecutive matching ticks per action name. It implements `confirm_ticks`: a
+matching tick increments the entry, a tick with no hits pops it, and entries
+for actions that are no longer enabled are pruned every tick. An action whose
+`streak < confirm_ticks` is held the same way a `require_gone` hold or a
+cooldown holds it — matched, not idle, not fired. The increment happens before
+the `require_gone` and cooldown checks, so those gates still apply once the
+streak is satisfied.
 
 ## Probe
 

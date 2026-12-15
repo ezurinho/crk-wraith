@@ -146,7 +146,10 @@
         <div class="card log-card">
           <div class="card-head">
             <div class="card-title">Log</div>
-            <button class="btn sm ghost" id="btnClearLog">clear</button>
+            <div class="log-actions">
+              <button class="btn sm ghost" id="btnLogExport" title="download the full event log as text">download log</button>
+              <button class="btn sm ghost" id="btnClearLog">clear</button>
+            </div>
           </div>
           <div class="log" id="log"></div>
         </div>
@@ -226,6 +229,7 @@
                   <th>template</th>
                   <th class="c-thresh">match ≥</th>
                   <th class="c-cd">cooldown ms</th>
+                  <th class="c-confirm">confirm</th>
                   <th class="c-gone">wait gone</th>
                   <th class="c-all">all</th>
                   <th class="c-tap">tap override (x,y)</th>

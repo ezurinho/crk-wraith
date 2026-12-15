@@ -161,6 +161,29 @@ cooldown short enough to keep the loop responsive, the engine taps it twice.
   covers most CRK transitions); reach for `require_gone` when a specific
   button still double-fires.
 
+## `confirm_ticks` — N matching ticks before the tap
+
+When a button is there one tick and correct the next — a popup fading in, a
+button sliding into place, a banner mid-transition — a single match is not
+evidence enough. `confirm_ticks` makes the action prove itself over
+consecutive ticks.
+
+- Set **confirm** in the Actions table (`confirm_ticks` in config, 1–10,
+default 1). With N set, the action must match on N consecutive ticks before it
+may fire; a tick where it misses resets the streak to 0, so the count starts
+over the next time it appears.
+- Raise it for animated or transitioning buttons, popups that fade or slide in,
+and banners whose final position is not their first frame — 2 or 3 ticks (at the
+default 700 ms tick, ~1.4–2 s) clears most CRK transitions.
+- Do not raise it for time-critical taps: every extra tick is another tick
+before the tap lands, and a fast dialog can close first. `confirm_ticks: 1`
+fires on the first match and is right for the Play / Replay / OK buttons.
+- A matched-but-confirming action counts as **matched**, not idle —
+`idle_limit_ticks` will not stop the run while a button is building its
+streak.
+- Combine it with `require_gone` or `cooldown_ms` when needed: both still apply
+after the confirmation streak is satisfied.
+
 ## `tap_all` — every match in one tick
 
 Some screens show the same button many times at once: a row of chests, a

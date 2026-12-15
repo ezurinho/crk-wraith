@@ -6,8 +6,8 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-113%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.3.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-124%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.4.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](assets/screenshot-control.png)
@@ -34,6 +34,8 @@ cropped PNGs need refreshing, never the engine.
 - **Post-tap settle** — `post_tap_ms` holds the next capture for at least that long after a real tap, so the game has time to paint the new screen before the loop looks again.
 - **`require_gone`** — per-action: fire once, then wait until the template leaves the screen before firing again. Stops double taps on a button that lingers while the server lags.
 - **`tap_all`** — per-action: tap every match in one tick, best score first, instead of just the best. Built for screens with repeated identical buttons — a row of chests, a grid of claim/reward tiles — where one action should clear all of them. `offset` applies to every hit, the `tap` override is ignored, and the log line gains ` · xN`.
+- **`confirm_ticks`** — per-action 1–10 (default 1): consecutive matching ticks required before the action may fire. A miss resets the streak, and firing resets it too (every repeat re-confirms); a matched-but-confirming action counts as matched, not idle. Waiting out animations, fades and popups without softening the threshold.
+- **Log export** — **download log** in the Log card pulls `/api/events?since=0` and saves `crk-wraith-log.txt`, one line per event: `[YYYY-MM-DD HH:MM:SS] LEVEL  text` (date is the export day, time comes from the event).
 - **Fast capture** — raw `screencap` (RGBA, no PNG encode on the device) by default, transparent fallback to PNG when the header is unexpected.
 - **Dry run** — logs every match and score without tapping, so you can tune thresholds safely.
 - **Resilient** — adb hiccups are logged and retried; a missing template is reported, not fatal.
@@ -77,13 +79,15 @@ every tick (tick_ms, default 700 ms, ± tick_jitter_pct)
   │     matchTemplate(screen, stop_template) >= confidence (full screen, before any action)
   │     → hit: log, stop_reason "stop template matched (<name>, score 0.XX)", stop, no tap this tick
   ├─ for action in enabled, in order:
-  │     cooldown elapsed?
   │     matchTemplate(screen[roi], template) >= threshold?
   │     tap_all? → all_matches(...) taps every distinct hit (max 12, NMS), best score first
   │                offset on each hit, tap override ignored, log line gets " · xN"
   │     otherwise → best_match only, tap override or match centre + offset
-  │     → no match: re-arm the action if it was held by require_gone
-  │     → matched but cooling down, or held by require_gone: still not idle, move to the next action
+  │     → no match: re-arm the action if it was held by require_gone, reset its confirm streak
+  │     → match: streak++ (matched, so never idle)
+  │     → held by require_gone? wait for the template to leave the screen
+  │     → streak < confirm_ticks? hold (matched, not idle), next action
+  │     → cooldown elapsed?  (streak is already counted, so it keeps building)
   │     → target: fixed tap override, or match centre + offset, + tap_jitter_px (per hit)
   │     → tap (unless dry), log line, stats, stop scanning this tick
   ├─ nothing matched → idle streak + 1; a matched-but-cooling or -waiting action resets nothing
@@ -146,6 +150,11 @@ Stored in `config/crk_config.json`, edited live from the dashboard, validated on
 `crk-wraith-config.json`; **import json** parses a file and PUTs it to
 `/api/config`, then reloads the dashboard. Invalid JSON or a config the
 validator rejects (400) leaves the stored config untouched and shows a toast.
+**download log** in the Log card does the same for the event ring: it fetches
+`/api/events?since=0` and saves `crk-wraith-log.txt`, one line per event
+formatted `[YYYY-MM-DD HH:MM:SS] LEVEL  text` (the date is the day of the
+export, the time is the event's own `t`). Both go through one `downloadText`
+helper.
 
 ```json
 {
@@ -197,6 +206,7 @@ validator rejects (400) leaves the stored config untouched and shows a toast.
 | `enabled` | bool | `true` | Disabled actions are never matched and never reported as missing. |
 | `require_gone` | bool | `false` | After firing, do not fire again until the template leaves the screen. Stops double-taps on buttons that stay visible while the server lags. |
 | `tap_all` | bool | `false` | Tap every distinct match above threshold in one tick (up to 12, non-max suppressed), not just the best. `tap` override is ignored; `offset` applies to every hit. All hits come from one captured frame, so use it on grids that do not re-flow after the first tap. |
+| `confirm_ticks` | 1 – 10 | 1 | Consecutive matching ticks required before the action may fire. 1 fires on the first match; higher values wait out animations and transitions. A miss resets the streak; matched-but-confirming still counts as matched (not idle). |
 
 `tap` also accepts the dashboard's `"640,360"` string form. `roi` values are
 clamped: `x`/`y` at 0, `w`/`h` to 4 – 8192.
@@ -380,7 +390,7 @@ crk-wraith/
 ├─ tools/            crk_speed.lua
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
-└─ tests/            113 tests, pytest
+└─ tests/            124 tests, pytest
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
@@ -393,15 +403,15 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 python -m pytest -q
 ```
 
-113 tests across seven files:
+124 tests across seven files:
 
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 6 | raw `screencap` decoder: 12/16-byte headers, RGBA → BGR, size guards, truncated payloads |
-| `tests/test_config.py` | 39 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans |
-| `tests/test_engine.py` | 30 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off |
+| `tests/test_config.py` | 42 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip |
+| `tests/test_engine.py` | 35 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle |
 | `tests/test_matcher.py` | 19 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize, `all_matches` ordering, NMS suppression, limit cap, threshold cut, ROI window, degenerate inputs |
-| `tests/test_probe.py` | 5 | probe rows (incl. `hits`), ROI, threshold boundary, API probe on the demo frame, 400 without a device |
+| `tests/test_probe.py` | 8 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point) |
 | `tests/test_server.py` | 10 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end |
 | `tests/test_templates.py` | 4 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits |
 

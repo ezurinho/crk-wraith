@@ -351,3 +351,46 @@ def test_tap_all_string_booleans():
     assert on.tap_all is True
     assert ActionSpec.from_json({"name": "a", "template": "a", "tap_all": "TRUE"}).tap_all is True
     assert ActionSpec.from_json({"name": "a", "template": "a", "tap_all": 1}).tap_all is True
+
+
+# -- v1.4 fields ---------------------------------------------------------
+
+
+def test_confirm_ticks_default_is_one_in_legacy_json():
+    legacy = {
+        "confidence": 0.85,
+        "tick_ms": 600,
+        "template_width": 1280,
+        "actions": [{"name": "play", "template": "play", "threshold": 0.9, "cooldown_ms": 1000}],
+    }
+    cfg = Config.from_json(legacy)
+    assert cfg.actions[0].confirm_ticks == 1
+    assert cfg.to_json()["actions"][0]["confirm_ticks"] == 1
+    assert ActionSpec(name="play", template="play").confirm_ticks == 1
+    assert ActionSpec.from_json({"name": "play", "template": "play"}).confirm_ticks == 1
+
+
+def test_confirm_ticks_is_clamped_to_one_through_ten():
+    assert ActionSpec(name="play", template="play", confirm_ticks=0).normalised().confirm_ticks == 1
+    assert ActionSpec(name="play", template="play", confirm_ticks=-5).normalised().confirm_ticks == 1
+    assert ActionSpec(name="play", template="play", confirm_ticks=99).normalised().confirm_ticks == 10
+    assert ActionSpec(name="play", template="play", confirm_ticks=3).normalised().confirm_ticks == 3
+    assert ActionSpec.from_json({"name": "play", "template": "play", "confirm_ticks": 0}).normalised().confirm_ticks == 1
+    assert ActionSpec.from_json({"name": "play", "template": "play", "confirm_ticks": -5}).normalised().confirm_ticks == 1
+    assert ActionSpec.from_json({"name": "play", "template": "play", "confirm_ticks": 99}).normalised().confirm_ticks == 10
+
+
+def test_confirm_ticks_roundtrips_through_json_and_disk(tmp_path):
+    action = ActionSpec.from_json({"name": "play", "template": "play", "confirm_ticks": 3})
+    assert action.confirm_ticks == 3
+    assert action.to_json()["confirm_ticks"] == 3
+    assert action.normalised().confirm_ticks == 3
+
+    cfg = Config(actions=[action]).normalised()
+    assert cfg.actions[0].confirm_ticks == 3
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    again = Config.load(path)
+    assert again.actions[0].confirm_ticks == 3
+    assert again.to_json() == cfg.to_json()
+    assert again.to_json()["actions"][0]["confirm_ticks"] == 3

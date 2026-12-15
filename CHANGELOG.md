@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.0 — 2026-12-15
+
+### Added
+
+- **`confirm_ticks`** — per-action int (1–10, default `1`): consecutive matching ticks required before the action may fire. The engine keeps a per-run `streaks: dict[str, int]` in `Engine._run`; every tick an action's template matches its streak increments, a tick where the lookup returns no hits, a missing template, or a fire resets it (`streaks.pop(action.name, None)` / `streaks[name] = 0`), and entries for actions that are no longer enabled are pruned each tick (`streaks` filtered against `enabled_names`). While `streak < action.confirm_ticks` the action is held: counted as matched (not idle), not fired. The streak increments before the `require_gone` and cooldown gates, so both still apply after confirmation. `ActionSpec.normalised()` clamps 1–10; `from_json` reads `int(raw.get("confirm_ticks") or 1)`, so a config written before 1.4 loads with `1`; `to_json` / `save` / `load` round-trip it. Dashboard: Actions table `confirm` column (`.c-confirm` / `.a-confirm`, number input 1–10) between `cooldown ms` and `wait gone`.
+- **Log export** — the Log card's `download log` button (`#btnLogExport`) fetches `/api/events?since=0` and downloads `crk-wraith-log.txt`. One line per event: `[YYYY-MM-DD HH:MM:SS] LEVEL  text`, the date stamped as the export day and the time taken from the event's `t` (`HH:MM:SS`). Both downloads now go through a shared `downloadText(name, text, mime)` helper; config export passes `application/json`.
+
+### Fixed
+
+- Confirmation streaks reset on a vanished template and on firing: a deleted-then-restored template no longer resumes a frozen streak, and every repeat tap re-earns its `confirm_ticks` matches.
+- Events carry an ISO `ts` timestamp; the dashboard log export stamps lines from it instead of the export day, refuses to download an empty log, and the `confirm` input ignores non-numeric intermediate values.
+
+### Tests
+
+- 113 → 124 (`tests/test_config.py` 39 → 42, `tests/test_engine.py` 30 → 35, `tests/test_probe.py` 5 → 8): `confirm_ticks` legacy default, clamp 1–10 and JSON/disk round-trip; first tap delayed until N consecutive matching ticks, streak reset on a miss, `require_gone` still holding after confirmation, matched-but-confirming not counted as idle; probe `hits` for a `tap_all` action (count and `tap` override ignored), a normal action (1 hit, override honoured), and miss/missing template (0 hits, `point` null on missing).
+
 ## 1.3.0 — 2026-12-15
 
 ### Added

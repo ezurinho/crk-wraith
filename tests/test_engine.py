@@ -371,6 +371,7 @@ class SmallDevice:
         self.serial = "fake"
         self.taps: list[tuple[int, int]] = []
         self.tap_times: list[float] = []
+        self.tap_captures: list[int] = []
         self.captures = 0
 
     def capture(self, fast: bool = False) -> np.ndarray:
@@ -380,6 +381,7 @@ class SmallDevice:
     def tap(self, x: int, y: int) -> None:
         self.taps.append((x, y))
         self.tap_times.append(time.monotonic())
+        self.tap_captures.append(self.captures)
 
 
 class BlankAfterTapDevice(SmallDevice):
@@ -667,3 +669,163 @@ def test_without_tap_all_only_the_best_match_is_tapped(tmp_path):
     assert engine.stats.taps == 1
     tx, ty = device.taps[0]
     assert any(abs(cx - tx) <= 1 and abs(cy - ty) <= 1 for cx, cy in TAP_CENTRES), device.taps
+
+
+# -- v1.4: confirm_ticks --------------------------------------------------
+
+
+class StepDevice(SmallDevice):
+    """Plays a fixed list of frames, one per capture; loops or holds the last frame."""
+
+    def __init__(self, frames: list[np.ndarray], cycle: bool = True) -> None:
+        super().__init__(frames[0])
+        self._frames = frames
+        self._cycle = cycle
+        self._index = 0
+
+    def capture(self, fast: bool = False) -> np.ndarray:
+        self.captures += 1
+        index = self._index
+        self._index += 1
+        if self._cycle:
+            return self._frames[index % len(self._frames)]
+        return self._frames[min(index, len(self._frames) - 1)]
+
+
+def test_confirm_ticks_delays_the_first_tap(tmp_path):
+    play = noise_crop(41)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    delays: dict[int, float] = {}
+    captured: dict[int, int] = {}
+    for confirm, run_s in ((3, 0.8), (1, 0.4)):
+        cfg = Config(
+            tick_ms=150,
+            confidence=0.9,
+            actions=[ActionSpec(name="play", template="play", threshold=0.9,
+                                cooldown_ms=10_000, confirm_ticks=confirm)],
+        ).normalised()
+        device = SmallDevice(frame)
+        engine = Engine(FrameHub(device), store, EventLog(), lambda c=cfg: c)
+        started = time.monotonic()
+        try:
+            engine.start()
+            time.sleep(run_s)
+        finally:
+            engine.stop()
+        assert device.tap_times, f"confirm_ticks={confirm} never tapped"
+        delays[confirm] = device.tap_times[0] - started
+        captured[confirm] = device.tap_captures[0]
+    # capture counts are deterministic; only the lower time bound stays wall-clock (cannot fail early)
+    assert captured[1] == 1, f"confirm_ticks=1 should fire on its first capture, got {captured[1]}"
+    assert captured[3] == 3, f"confirm_ticks=3 should fire on its third capture, got {captured[3]}"
+    assert delays[3] >= 0.2, f"confirm_ticks=3 tapped too early: {delays[3]:.3f}s"
+
+
+def test_miss_resets_the_confirmation_streak(tmp_path):
+    play = noise_crop(42)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    blank = np.full((SMALL_H, SMALL_W, 3), 24, dtype=np.uint8)
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9,
+                            cooldown_ms=0, confirm_ticks=2)],
+    ).normalised()
+
+    alternating = StepDevice([frame, blank], cycle=True)
+    engine = Engine(FrameHub(alternating), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(1.2)
+    finally:
+        engine.stop()
+    assert alternating.taps == [], f"alternating frames reached a streak of 2: {alternating.taps}"
+
+    two_then_blank = StepDevice([frame, frame, blank], cycle=False)
+    engine = Engine(FrameHub(two_then_blank), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(1.2)
+    finally:
+        engine.stop()
+    assert len(two_then_blank.taps) == 1, f"two matches then blank should fire once: {two_then_blank.taps}"
+
+
+def test_confirm_ticks_with_require_gone_holds_after_firing(tmp_path):
+    play = noise_crop(43)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9,
+                            cooldown_ms=0, confirm_ticks=3, require_gone=True)],
+    ).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(0.9)
+        still_running = engine.running
+    finally:
+        engine.stop()
+    assert len(device.taps) == 1, device.taps
+    assert still_running is True, f"matched-but-waiting counted as idle: {engine.stats.stop_reason}"
+    assert engine.stats.idle == 0
+
+
+def test_matched_but_confirming_is_not_idle(tmp_path):
+    play = noise_crop(44)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        idle_limit_ticks=2,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9,
+                            cooldown_ms=10_000, confirm_ticks=3)],
+    ).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(0.8)
+        still_running = engine.running
+    finally:
+        engine.stop()
+    assert still_running is True, f"confirmation counted as idle: {engine.stats.stop_reason}"
+    assert engine.stats.idle == 0
+    assert len(device.taps) == 1, device.taps
+
+
+def test_every_repeat_re_earns_its_confirmation(tmp_path):
+    # firing resets the streak, so a repeat tap needs another confirm_ticks matches
+    play = noise_crop(43)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9,
+                            cooldown_ms=0, confirm_ticks=3)],
+    ).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(1.0)
+        ticks = engine.stats.ticks
+    finally:
+        engine.stop()
+    # one tap per 3 ticks: never more than ceil(ticks / 3), and at least one
+    assert device.taps, "confirm_ticks=3 never fired"
+    assert len(device.taps) <= (ticks + 2) // 3, (len(device.taps), ticks)
+    gaps = [b - a for a, b in zip(device.tap_times, device.tap_times[1:], strict=False)]
+    assert all(gap >= 0.3 for gap in gaps), gaps

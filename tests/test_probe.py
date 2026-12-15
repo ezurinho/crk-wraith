@@ -185,3 +185,70 @@ def test_api_probe_without_a_device_returns_400(tmp_path):
         assert "no device" in res.json()["detail"]
         # the README path: /api/probe on an idle install must not 500
         assert offline.get("/api/state").json()["engine"] is None
+
+
+# -- v1.4: hits count and tap_all point -----------------------------------
+
+PROBE_BOXES = [(80, 60), (500, 60), (900, 300)]      # three copies of one 60x40 crop
+
+
+def three_copy_setup(tmp_path):
+    rng = np.random.default_rng(41)
+    crop = rng.integers(0, 255, (40, 60, 3), dtype=np.uint8)
+    screen = np.full((720, 1280, 3), 20, dtype=np.uint8)
+    for x, y in PROBE_BOXES:
+        screen[y:y + 40, x:x + 60] = crop
+    store = TemplateStore(tmp_path / "templates")
+    ok, buf = cv2.imencode(".png", crop)
+    assert ok
+    store.save_png("tag", buf.tobytes())
+    centres = [(x + 30, y + 20) for x, y in PROBE_BOXES]
+    return screen, store, centres
+
+
+def test_probe_tap_all_reports_every_hit_and_ignores_the_tap_override(tmp_path):
+    screen, store, centres = three_copy_setup(tmp_path)
+    cfg = Config(actions=[
+        ActionSpec(name="all", template="tag", threshold=0.9, tap_all=True,
+                   tap=[11, 22], offset=[5, -4]),
+    ]).normalised()
+    entry = probe_actions(screen, cfg, store)[0]
+    assert entry["hit"] is True
+    assert entry["hits"] == 3
+    expected = [(cx + 5, cy - 4) for cx, cy in centres]
+    assert tuple(entry["point"]) in expected, entry["point"]
+    assert entry["point"] != [11, 22]
+
+
+def test_probe_normal_action_reports_one_hit_and_honours_the_tap_override(tmp_path):
+    screen, store, centres = three_copy_setup(tmp_path)
+    cfg = Config(actions=[
+        ActionSpec(name="fixed", template="tag", threshold=0.9, tap=[11, 22]),
+        ActionSpec(name="centre", template="tag", threshold=0.9, offset=[5, -4]),
+    ]).normalised()
+    results = {r["name"]: r for r in probe_actions(screen, cfg, store)}
+    fixed, centre = results["fixed"], results["centre"]
+    assert fixed["hit"] is True
+    assert fixed["hits"] == 1
+    assert fixed["point"] == [11, 22]
+    assert centre["hit"] is True
+    assert centre["hits"] == 1
+    assert tuple(centre["point"]) in [(cx + 5, cy - 4) for cx, cy in centres], centre["point"]
+
+
+def test_probe_miss_and_missing_template_report_zero_hits(tmp_path):
+    _screen, store, _centres = three_copy_setup(tmp_path)
+    blank = np.full((720, 1280, 3), 20, dtype=np.uint8)
+    cfg = Config(actions=[
+        ActionSpec(name="miss", template="tag", threshold=0.9),
+        ActionSpec(name="ghost", template="ghost", threshold=0.9),
+        ActionSpec(name="ghost-all", template="ghost", threshold=0.9, tap_all=True),
+    ]).normalised()
+    results = {r["name"]: r for r in probe_actions(blank, cfg, store)}
+    assert results["miss"]["hit"] is False
+    assert results["miss"]["hits"] == 0
+    assert results["ghost"]["missing"] is True
+    assert results["ghost"]["hits"] == 0
+    assert results["ghost"]["point"] is None
+    assert results["ghost-all"]["missing"] is True
+    assert results["ghost-all"]["hits"] == 0
