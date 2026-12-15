@@ -521,3 +521,58 @@ def test_old_config_without_retry_keys_gets_defaults():
     assert payload["retry_base_ms"] == 1000
     assert payload["retry_max_ms"] == 15000
     assert payload["reconnect_after"] == 3
+
+
+# -- max_fires ------------------------------------------------------------
+
+
+def test_max_fires_defaults_to_zero_when_missing_null_or_bool():
+    assert ActionSpec(name="play", template="play").max_fires == 0
+    assert ActionSpec.from_json({"name": "play", "template": "play"}).max_fires == 0
+    assert ActionSpec.from_json({"name": "play", "template": "play", "max_fires": None}).max_fires == 0
+    assert ActionSpec.from_json({"name": "play", "template": "play", "max_fires": True}).max_fires == 0
+    assert ActionSpec.from_json({"name": "play", "template": "play", "max_fires": "garbage"}).max_fires == 0
+
+
+def test_max_fires_accepts_a_numeric_string():
+    assert ActionSpec.from_json({"name": "play", "template": "play", "max_fires": "5"}).max_fires == 5
+    assert ActionSpec.from_json({"name": "play", "template": "play", "max_fires": "0"}).max_fires == 0
+
+
+def test_max_fires_is_clamped_to_zero_through_a_million():
+    assert ActionSpec(name="play", template="play", max_fires=-5).normalised().max_fires == 0
+    assert ActionSpec(name="play", template="play", max_fires=2_000_000).normalised().max_fires == 1_000_000
+    assert ActionSpec.from_json({"name": "play", "template": "play", "max_fires": -5}).normalised().max_fires == 0
+    assert ActionSpec.from_json({"name": "play", "template": "play", "max_fires": 2_000_000}).normalised().max_fires == 1_000_000
+    assert ActionSpec(name="play", template="play", max_fires=7).normalised().max_fires == 7
+    assert ActionSpec(name="play", template="play", max_fires=0).normalised().max_fires == 0
+
+
+def test_max_fires_roundtrips_through_json_and_disk(tmp_path):
+    cfg = Config.from_json({
+        "actions": [{"name": "play", "template": "play", "max_fires": 5}],
+    }).normalised()
+    assert cfg.actions[0].max_fires == 5
+    payload = cfg.to_json()
+    assert payload["actions"][0]["max_fires"] == 5
+    again = Config.from_json(payload).normalised()
+    assert again.actions[0].max_fires == 5
+    assert again.to_json() == payload
+
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    loaded = Config.load(path)
+    assert loaded.actions[0].max_fires == 5
+    assert loaded.to_json() == payload
+
+
+def test_old_action_without_max_fires_loads_as_zero():
+    legacy = {
+        "confidence": 0.85,
+        "tick_ms": 600,
+        "template_width": 1280,
+        "actions": [{"name": "play", "template": "play", "threshold": 0.9, "cooldown_ms": 1000}],
+    }
+    cfg = Config.from_json(legacy)
+    assert cfg.actions[0].max_fires == 0
+    assert cfg.to_json()["actions"][0]["max_fires"] == 0

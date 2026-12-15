@@ -234,6 +234,9 @@ def main() -> int:
                 )["engine"]
                 check(after_reset["ticks"] < pre_ticks and after_reset["running"] is True,
                       f"reset counters zeroes the running engine stats (ticks {pre_ticks} -> {after_reset['ticks']})")
+                wait_until(page, "() => [...document.querySelectorAll('#log .log-line')]"
+                                 ".some(l => l.textContent.includes('session reset (counters zeroed)'))")
+                check(True, "reset counters logs the session reset marker in the Log card")
                 wait_until(page, "() => document.querySelectorAll('#log .log-line.tap').length >= 1")
                 page.click("#btnStop")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'")
@@ -304,10 +307,15 @@ def main() -> int:
                 # ── actions editor: add, validation error, save, export, import ──
                 page.click('.nav-btn[data-view="actions"]')
                 wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 4")
+                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 12
+                      and page.locator("#actionsTable thead th.c-max").inner_text().strip() == "max",
+                      "action table header carries the max column")
                 page.click("#btnAddAction")
                 wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 5")
                 last_name = page.locator("#actionsBody tr:last-child .a-name")
                 check(last_name.input_value() == "action-5", "add action appends a new row")
+                check(page.locator("#actionsBody tr:last-child .a-max").input_value() == "0",
+                      "new action row starts with max 0")
                 last_name.fill("play")
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.err')].some(t => t.textContent.includes('duplicate action name'))")
@@ -315,9 +323,12 @@ def main() -> int:
                 check(len(get_json(base, "/api/config")["actions"]) == 4, "rejected save leaves the stored config untouched")
                 last_name.fill("bonus")
                 page.locator("#actionsBody tr:last-child .a-template").select_option("play")
+                page.locator("#actionsBody tr:last-child .a-max").fill("2")
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')].some(t => t.textContent.includes('config saved'))")
                 check(len(get_json(base, "/api/config")["actions"]) == 5, "save config stores the new action")
+                check(get_json(base, "/api/config")["actions"][-1]["max_fires"] == 2,
+                      "max fires input saves max_fires to the config")
                 # move the second action row up, save, and confirm the stored order changed
                 names_before = [a["name"] for a in get_json(base, "/api/config")["actions"]]
                 check(page.is_disabled("#actionsBody tr:first-child .a-up") and page.is_disabled("#actionsBody tr:last-child .a-down"),

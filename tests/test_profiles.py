@@ -403,3 +403,20 @@ def test_snapshot_reports_paused_manual_only_for_a_manual_hold(state):
     finally:
         state.engine_stop()
     assert state.snapshot()["engine"]["paused_manual"] is False
+
+
+# -- v1.12: engine reset log line -----------------------------------------
+
+
+def test_state_engine_reset_logs_session_reset_line(state):
+    cursor = state.log.since(0)[0]
+    payload = state.engine_reset()
+    assert payload["ticks"] == 0
+    assert payload["taps"] == 0
+    assert payload["action_counts"] == {}
+    engine = state.snapshot()["engine"]
+    assert engine["ticks"] == 0
+    assert engine["taps"] == 0
+    assert engine["action_counts"] == {}
+    texts = [ev["text"] for ev in state.log.since(cursor)[1]]
+    assert "session reset (counters zeroed)" in texts, texts

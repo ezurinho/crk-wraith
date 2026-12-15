@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.12.0 — 2026-12-15
+## 1.13.0 — 2026-12-15
 
 ### Added
 
@@ -9,7 +9,22 @@
 
 ### Tests
 
-- 254 -> 263 (`tests/test_routine.py`, 9): routine config validation and `post_tap_ms > tick_ms`, distinct template crops, the RoutineDevice scene machine and reset, first-start auto-seed, the two-round run end to end (tap order, `tap_all` batch within one tick, two ready captures before each ready tap, a lagged reward capture after each confirm tap with exactly one confirm tap per round, every post-tap gap above `post_tap_ms` and the tick period, zero failures and the stop-template reason), `require_gone` off on confirm double-tapping the lagged frame (2 confirm taps, validation rejects it), `validate_routine` rejecting a wrong stop reason and a wrong final scene, parser accepts `--routine`, and the routine driven over the HTTP API (`POST /api/engine/start` -> poll `/api/state` -> stop-template reason, 14 taps, ` · x3` tap line and the stop line in `/api/events`). CI `test` job runs `python tools/routine_check.py` after pytest.
+- 264 -> 273 (`tests/test_routine.py`, 9): routine config validation and `post_tap_ms > tick_ms`, distinct template crops, the RoutineDevice scene machine and reset, first-start auto-seed, the two-round run end to end (tap order, `tap_all` batch within one tick, two ready captures before each ready tap, a lagged reward capture after each confirm tap with exactly one confirm tap per round, every post-tap gap above `post_tap_ms` and the tick period, zero failures and the stop-template reason), `require_gone` off on confirm double-tapping the lagged frame (2 confirm taps, validation rejects it), `validate_routine` rejecting a wrong stop reason and a wrong final scene, parser accepts `--routine`, and the routine driven over the HTTP API (`POST /api/engine/start` -> poll `/api/state` -> stop-template reason, 14 taps, ` · x3` tap line and the stop line in `/api/events`). CI `test` job runs `python tools/routine_check.py` after pytest.
+
+## 1.12.0 — 2026-12-15
+
+### Added
+
+- **Per-action fire cap** — `ActionSpec.max_fires` (`crkwraith/config.py`, int, `0` = unlimited, clamped `0..1_000_000`, carried by `to_json()` and parsed with `_as_int_default` so missing/null/bool fall back to `0`). The engine parks an action once `stats.action_counts[name] >= max_fires`: checked after a match is found and before the action counts as matched, so a parked action no longer makes the engine look busy (`idle_limit_ticks` can still trip while its template sits on screen). One log line per action per run — `<name> reached max_fires (N) — parked`. A fire is one fire event, so a `tap_all` batch counts once. `reset_stats()` zeroes `action_counts` and re-arms every cap.
+- **Session marker** — `AppState.engine_reset()` logs `session reset (counters zeroed)` after zeroing, so the Log card keeps a visible boundary between sessions.
+
+### Fixed
+
+- `_as_int_default` swallows `OverflowError` (`max_fires: Infinity` no longer escapes `from_json`); `ActionSpec.normalised()` tolerates a hand-built `max_fires=None`; the park line re-announces when `max_fires` is raised mid-run (`capped` is keyed by cap value); the fire counter uses one `self.stats` snapshot so a mid-tick reset cannot write a stale count; `engine.parked` in `/api/state` survives log rotation; the idle stop reason reads `ticks with nothing to fire`; `BUNDLED` is capped at `MAX_VERSIONS`; the `.a-max` input snaps its display back after a clamp.
+
+### Tests
+
+- 254 → 264 (+10). Per file: adb 20, changelog 11, config 58, doctor 28, engine 59, matcher 19, presets 5, probe 9, profiles 28, server 16, templates 11 = 264. New coverage: `max_fires` defaults, null, bool, numeric string, clamp, round-trip and legacy-zero (config); cap at 2 with the single park line and an uncapped second action still firing, a parked action counted as idle → idle stop, `reset_stats()` re-arming the cap (engine); the farm preset actions loading with `max_fires == 0` (presets); `engine_reset()` logging the session marker (profiles). `tools/ui_check.py` 66 → 70 (reset marker in the Log card, `max` header column, new row max 0, typing 2 and saving writes `max_fires: 2`).
 
 ## 1.11.0 — 2026-12-15
 

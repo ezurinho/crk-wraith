@@ -254,6 +254,7 @@ class AppState:
             if self.engine is None:
                 raise StateError("no device connected")
             self.engine.reset_stats()
+        self.log.info("session reset (counters zeroed)")
         return self.snapshot()["engine"]
 
     # -- templates -----------------------------------------------------
@@ -390,6 +391,9 @@ class AppState:
                 engine_json["running"] = False
             if engine_json is not None:
                 engine_json["paused_manual"] = bool(engine is not None and engine.running and engine.paused)
+                counts = engine_json.get("action_counts", {})
+                engine_json["parked"] = [a.name for a in self.config.actions
+                                         if a.max_fires and counts.get(a.name, 0) >= a.max_fires]
             device_json = {
                 "connected": bool(device and device.connected),
                 "serial": device.serial if device else None,
