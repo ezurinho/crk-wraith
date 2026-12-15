@@ -443,6 +443,8 @@ select.input { appearance: none; padding-right: 26px; }
 .c-cd { width: 118px; }
 .c-confirm { width: 68px; }
 .c-confirm .a-confirm { width: 100%; }
+.c-max { width: 78px; }
+.c-max .a-max { width: 100%; }
 .log-actions { display: flex; align-items: center; gap: 6px; }
 .c-gone { width: 78px; }
 .c-gone input { cursor: pointer; accent-color: var(--amber); }

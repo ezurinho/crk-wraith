@@ -20,6 +20,14 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.12.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "per-action max_fires cap: an action parks after N fires per run",
+            "session reset logs a marker line in the Log card",
+        ],
+    },
+    {
         "version": "1.11.0",
         "date": "2026-12-15",
         "bullets": [
@@ -72,7 +80,7 @@ BUNDLED: list[dict] = [
             "grayscale toggle in the settings card",
         ],
     },
-]
+][:MAX_VERSIONS]
 
 
 def version_tuple(version: str) -> tuple[int, int, int]:

@@ -45,3 +45,9 @@ def test_farm_preset_action_flags():
 def test_launchers_exist():
     assert (ROOT / "start.ps1").is_file()
     assert (ROOT / "start.bat").is_file()
+
+
+def test_farm_preset_actions_are_unlimited_by_default():
+    # the preset predates max_fires: every action loads with the field at 0 (unlimited)
+    for action in load_preset().actions:
+        assert action.max_fires == 0, action.name

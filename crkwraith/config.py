@@ -41,7 +41,7 @@ def _as_int_default(value, default: int) -> int:
         return default
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -67,6 +67,7 @@ class ActionSpec:
     require_gone: bool = False            # after firing, wait until the template leaves the screen
     tap_all: bool = False                 # tap every match above threshold, not just the best
     confirm_ticks: int = 1                # consecutive matching ticks required before firing
+    max_fires: int = 0                    # fire at most N times per run (counted per fire, not per hit); 0 = unlimited
     enabled: bool = True
 
     def normalised(self) -> ActionSpec:
@@ -98,6 +99,7 @@ class ActionSpec:
             require_gone=bool(self.require_gone),
             tap_all=bool(self.tap_all),
             confirm_ticks=int(clamp(int(self.confirm_ticks), 1, 10)),
+            max_fires=int(clamp(_as_int_default(self.max_fires, 0), 0, 1_000_000)),
             enabled=bool(self.enabled),
         )
 
@@ -113,6 +115,7 @@ class ActionSpec:
             "require_gone": self.require_gone,
             "tap_all": self.tap_all,
             "confirm_ticks": self.confirm_ticks,
+            "max_fires": self.max_fires,
             "enabled": self.enabled,
         }
 
@@ -143,6 +146,7 @@ class ActionSpec:
                 require_gone=_as_bool(raw.get("require_gone", False)),
                 tap_all=_as_bool(raw.get("tap_all", False)),
                 confirm_ticks=int(raw.get("confirm_ticks") or 1),
+                max_fires=_as_int_default(raw.get("max_fires"), 0),
                 enabled=_as_bool(raw.get("enabled", True)),
             )
         except KeyError as exc:

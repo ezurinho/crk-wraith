@@ -1364,3 +1364,82 @@ def test_max_runtime_still_stops_a_paused_engine(tmp_path):
         assert "max runtime reached" in engine.stats.stop_reason
     finally:
         engine.stop()
+
+
+# -- max_fires -------------------------------------------------------------
+
+
+def test_max_fires_caps_the_run_and_parks_once(tmp_path):
+    play, extra = noise_crop(71), noise_crop(72)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play), (STOP_BOX[0], STOP_BOX[1], extra))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    write_template(store, "auto", frame, STOP_BOX)
+    log = EventLog()
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        actions=[
+            ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0, max_fires=2),
+            ActionSpec(name="auto", template="auto", threshold=0.9, cooldown_ms=0, max_fires=0),
+        ],
+    ).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.action_counts.get("auto", 0) >= 2, timeout=3.0), engine.stats.action_counts
+    finally:
+        engine.stop()
+    counts = engine.stats.action_counts
+    assert counts.get("play", 0) == 2, counts
+    assert counts.get("auto", 0) >= 2, counts          # max_fires=0 keeps firing
+    assert engine.stats.taps == len(device.taps), (engine.stats.taps, len(device.taps))
+    parked = [ev["text"] for ev in log.since(0)[1] if "parked" in ev["text"]]
+    assert parked == ["play reached max_fires (2) — parked"], parked
+
+
+def test_a_parked_action_counts_as_idle(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = SmallDevice(frame)
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        idle_limit_ticks=3,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0, max_fires=1)],
+    ).normalised()
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: not engine.running, timeout=3.0), "idle limit ignored a parked action"
+    finally:
+        engine.stop()
+    assert len(device.taps) == 1, device.taps
+    assert "idle limit" in engine.stats.stop_reason, engine.stats.stop_reason
+    assert engine.stats.idle >= 3
+
+
+def test_reset_stats_rearms_the_max_fires_cap(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = SmallDevice(frame)
+    log = EventLog()
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0, max_fires=1)],
+    ).normalised()
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: len(device.taps) >= 1, timeout=2.0), "engine never tapped"
+        time.sleep(0.45)                      # the cap parks it at one fire
+        assert len(device.taps) == 1, device.taps
+        engine.reset_stats()
+        assert wait_until(lambda: len(device.taps) >= 2, timeout=2.0), (
+            f"counter reset did not re-arm max_fires: taps={device.taps}"
+        )
+        time.sleep(0.45)
+    finally:
+        engine.stop()
+    assert len(device.taps) == 2, device.taps
+    assert engine.stats.action_counts.get("play", 0) == 1, engine.stats.action_counts

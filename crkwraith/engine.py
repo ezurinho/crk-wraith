@@ -230,6 +230,7 @@ class Engine:
         missing_logged: set[str] = set()
         gone_waiting: set[str] = set()      # actions fired with require_gone, still waiting for the button to leave
         streaks: dict[str, int] = {}        # consecutive matching ticks per action, for confirm_ticks
+        capped: dict[str, int] = {}         # action -> max_fires value already announced as parked
         seen_epoch = self._epoch
         idle_streak = 0
         paused_for: str | None = None
@@ -248,6 +249,7 @@ class Engine:
                 seen_epoch = self._epoch
                 gone_waiting.clear()
                 streaks.clear()
+                capped.clear()
                 idle_streak = 0
             try:
                 cfg = self._config()
@@ -361,6 +363,12 @@ class Engine:
                         gone_waiting.discard(action.name)   # button left the screen, re-arm
                         streaks.pop(action.name, None)      # confirmation streak resets on a miss
                         continue
+                    # max_fires caps the whole run: a parked action is not idle-making, the screen just still shows it
+                    if action.max_fires and self.stats.action_counts.get(action.name, 0) >= action.max_fires:
+                        if capped.get(action.name) != action.max_fires:
+                            capped[action.name] = action.max_fires
+                            log.info(f"{action.name} reached max_fires ({action.max_fires}) — parked")
+                        continue
                     # matched but still confirming / cooling down / waiting out require_gone: not idle
                     matched = True
                     streak = streaks.get(action.name, 0) + 1
@@ -372,6 +380,7 @@ class Engine:
                     cooldown = action.cooldown_ms / 1000.0
                     if now - self._fired.get(action.name, 0.0) < cooldown:
                         continue
+                    stats = self.stats              # one snapshot: a reset mid-tick must not split the counter write
                     for hit_index, hit in enumerate(hits):
                         if action.tap and not action.tap_all:
                             x, y = action.tap[0], action.tap[1]
@@ -384,9 +393,9 @@ class Engine:
                             y += self._rng.randint(-jitter, jitter)
                         if not dry:
                             self._hub.tap(x, y)
-                            self.stats.taps += 1
-                        self.stats.last_score = hit.score
-                        self.stats.last_target = (int(x), int(y))
+                            stats.taps += 1
+                        stats.last_score = hit.score
+                        stats.last_target = (int(x), int(y))
                         mode = " · dry" if dry else ""
                         extra = f" · x{len(hits)}" if (hit_index == 0 and len(hits) > 1) else ""
                         log.add("tap", f"{action.name} · score {hit.score:.2f} · ({int(x)}, {int(y)})"
@@ -396,8 +405,8 @@ class Engine:
                     streaks[action.name] = 0             # every repeat re-earns its confirmation
                     if action.require_gone:
                         gone_waiting.add(action.name)
-                    self.stats.last_action = action.name
-                    self.stats.action_counts[action.name] = self.stats.action_counts.get(action.name, 0) + 1
+                    stats.last_action = action.name
+                    stats.action_counts[action.name] = stats.action_counts.get(action.name, 0) + 1
                     fired = True
                     break
 
@@ -498,5 +507,5 @@ class Engine:
         if cfg.max_runtime_s and self.stats.uptime >= cfg.max_runtime_s:
             return f"max runtime reached ({cfg.max_runtime_s}s)"
         if cfg.idle_limit_ticks and idle_streak >= cfg.idle_limit_ticks:
-            return f"idle limit reached ({cfg.idle_limit_ticks} ticks with no match)"
+            return f"idle limit reached ({cfg.idle_limit_ticks} ticks with nothing to fire)"
         return ""
