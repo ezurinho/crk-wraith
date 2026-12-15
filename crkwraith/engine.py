@@ -20,6 +20,24 @@ FOCUS_CHECK_S = 1.0          # how often the focus gate re-reads the foreground 
 TAP_ALL_LIMIT = 12           # ceiling on taps per tick for a tap_all action
 RECENT_MAX = 12              # fire entries kept in stats.recent for the step timeline
 HISTORY_MAX = 20             # finished runs kept for the run history card
+STOP_KIND_RULES: tuple[tuple[str, str], ...] = (
+    ("stop template matched", "stop_template"),
+    ("idle limit reached", "idle_limit"),
+    ("max runtime reached", "max_runtime"),
+    ("stuck recovery exhausted", "stuck_exhausted"),
+    ("failure limit reached", "failure_limit"),
+)
+
+
+def stop_kind(reason: str) -> str:
+    """Short machine-readable kind for a stop reason: one bucket per way the loop can end."""
+    text = str(reason or "")
+    if not text:
+        return ""
+    for prefix, kind in STOP_KIND_RULES:
+        if text.startswith(prefix):
+            return kind
+    return "other"
 
 
 class FrameHub:
@@ -116,6 +134,8 @@ class EngineStats:
             "last_target": list(self.last_target) if self.last_target else None,
             "uptime": round(self.uptime, 1),
             "stop_reason": self.stop_reason,
+            "stop_kind": (stop_kind(self.stop_reason) if self.stop_reason
+                          else ("manual" if (not self.running and self.ended_at) else "")),
             "missing": list(self.missing),
             "action_counts": dict(self.action_counts),
             "failures": self.failures,
@@ -192,7 +212,7 @@ class Engine:
     def _archive_run(self, ended_at: float | None = None) -> None:
         """Keep a small summary of a finished run; called from the loop exit and from start() for stale stats."""
         stats = self.stats
-        if not stats.ticks and not stats.taps:
+        if not stats.ticks and not stats.taps and not stats.failures:
             return
         ended = ended_at if ended_at is not None else (stats.ended_at or time.time())
         summary = {
@@ -290,6 +310,7 @@ class Engine:
         seen_epoch = self._epoch
         idle_streak = 0
         stuck_streak = 0                # consecutive idle ticks toward a blind recovery tap
+        recover_index = 0               # next point in the recovery tap sequence
         paused_for: str | None = None
         focus_checked = 0.0
         focus_pkg: str | None = None
@@ -301,6 +322,7 @@ class Engine:
             tick_start = time.monotonic()
             post_tap = 0.0
             tapped_at = 0.0
+            tap_settle_ms = 0
             if self._epoch != seen_epoch:
                 # config swapped or counters reset mid-run: old cooldowns/streaks/waits belong to the old run
                 seen_epoch = self._epoch
@@ -309,6 +331,7 @@ class Engine:
                 capped.clear()
                 idle_streak = 0
                 stuck_streak = 0
+                recover_index = 0
             try:
                 cfg = self._config()
                 last_cfg = cfg
@@ -412,6 +435,7 @@ class Engine:
 
                 # expected idle screen (e.g. a battle in progress): no action fires, but the screen is
                 # normal, so it must not count toward stuck recovery
+                recover_points = cfg.recovery_points() if cfg.stuck_after_ticks else []
                 quiet_hit = False
                 if cfg.quiet_template:
                     quiet_tpl = templates.get(cfg.quiet_template)
@@ -492,6 +516,7 @@ class Engine:
                                        + extra + mode)
                     self._fired[action.name] = time.monotonic()
                     tapped_at = self._fired[action.name]
+                    tap_settle_ms = action.settle_ms or cfg.post_tap_ms
                     streaks[action.name] = 0             # every repeat re-earns its confirmation
                     restart_streak = 0
                     if action.require_gone:
@@ -509,7 +534,7 @@ class Engine:
                     idle_streak += 1
                     if quiet_hit:
                         stuck_streak = 0   # an expected idle scene, not stuck
-                    elif cfg.stuck_after_ticks and cfg.recover_tap:
+                    elif cfg.stuck_after_ticks and recover_points:
                         stuck_streak += 1
                 else:
                     stuck_streak = 0       # matched but confirming/cooling: not stuck
@@ -523,7 +548,7 @@ class Engine:
 
                 # stuck recovery: nothing matched for stuck_after_ticks in a row and a blind tap point is set.
                 # Bounded by recover_max per run; once the budget is gone the run stops with a clear reason.
-                if (not matched and not fired and not quiet_hit and cfg.stuck_after_ticks and cfg.recover_tap
+                if (not matched and not fired and not quiet_hit and cfg.stuck_after_ticks and recover_points
                         and stuck_streak >= cfg.stuck_after_ticks
                         and not (cfg.max_runtime_s and self.stats.uptime >= cfg.max_runtime_s)):
                     if self.stats.recoveries >= cfg.recover_max:
@@ -537,7 +562,9 @@ class Engine:
                             log.info(f"stopping — {stuck_exhausted}")
                         self._stop.set()
                         break
-                    rx, ry = int(cfg.recover_tap[0]), int(cfg.recover_tap[1])
+                    point = recover_points[recover_index % len(recover_points)]
+                    recover_index += 1
+                    rx, ry = int(point[0]), int(point[1])
                     if not dry:
                         self._hub.tap(rx, ry)
                         self.stats.taps += 1
@@ -550,8 +577,9 @@ class Engine:
                     idle_streak = 0
                     fired = True
                     tapped_at = time.monotonic()
+                    tap_settle_ms = cfg.post_tap_ms
 
-                post_tap = cfg.post_tap_ms / 1000.0 if (fired and not dry) else 0.0
+                post_tap = (tap_settle_ms or cfg.post_tap_ms) / 1000.0 if (fired and not dry) else 0.0
                 dt = time.monotonic() - tick_start
                 if dt > 1e-6:
                     instant = 1.0 / dt
@@ -570,9 +598,17 @@ class Engine:
                     break
             except AdbError as exc:
                 fail_streak = self._failed_tick(f"adb: {exc}", fail_streak, last_cfg)
+                if self._failure_limit(fail_streak, last_cfg, restart_streak):
+                    fail_streak = 0
+                    if self._stop.is_set():
+                        break
                 continue
             except Exception as exc:
                 fail_streak = self._failed_tick(f"engine: {type(exc).__name__}: {exc}", fail_streak, last_cfg)
+                if self._failure_limit(fail_streak, last_cfg, restart_streak):
+                    fail_streak = 0
+                    if self._stop.is_set():
+                        break
                 continue
 
             elapsed = time.monotonic() - tick_start
@@ -607,6 +643,8 @@ class Engine:
             prev = base * (2 ** min(max(streak - 2, 0), 16))
             if streak > 1 and wait >= cap and prev < cap:
                 self._log.warn(f"retry backoff capped at {cap:.0f}s — retrying every {cap:.0f}s")
+        if streak and cfg and cfg.max_failures and streak >= cfg.max_failures:
+            return streak                 # the loop stops or restarts right away; no point sleeping
         # sliced wait: a reset_stats()/config swap mid-backoff (epoch bump) cuts the sleep short
         epoch = self._epoch
         deadline = time.monotonic() + wait
@@ -616,6 +654,19 @@ class Engine:
                 break
             self._stop.wait(min(0.25, remaining))
         return streak
+
+    def _failure_limit(self, streak: int, cfg: Config | None, restart_streak: int = 1) -> bool:
+        """Stop (or auto-restart) once consecutive failed ticks reach max_failures. True = handled."""
+        if not cfg or not cfg.max_failures or streak < cfg.max_failures or self._stop.is_set():
+            return False
+        reason = f"failure limit reached ({streak} failed ticks)"
+        if cfg.auto_restart and self._restart_after(reason, cfg, restart_streak):
+            return True
+        if not self._stop.is_set():
+            self._log.info(f"stopping — {reason}")
+        self.stats.stop_reason = reason
+        self._stop.set()
+        return True
 
     def _reconnect(self) -> bool:
         """Call device.connect() when the device exposes it. Test doubles may not."""

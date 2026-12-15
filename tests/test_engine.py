@@ -7,7 +7,7 @@ import numpy as np
 from crkwraith.adb import AdbError
 from crkwraith.config import ActionSpec, Config
 from crkwraith.demo import BUTTONS, DemoDevice
-from crkwraith.engine import Engine, EngineStats, FrameHub
+from crkwraith.engine import Engine, EngineStats, FrameHub, stop_kind
 from crkwraith.events import EventLog
 from crkwraith.templates import TemplateStore
 
@@ -1947,3 +1947,134 @@ def test_finished_runs_are_archived_and_recent_records_gaps(tmp_path):
         assert engine.stats.ended_at > 0
     finally:
         engine.stop()
+
+
+def test_stop_kind_buckets_every_stop_reason():
+    assert stop_kind("stop template matched (tickets-empty, score 0.97)") == "stop_template"
+    assert stop_kind("idle limit reached (12 ticks with nothing to fire)") == "idle_limit"
+    assert stop_kind("max runtime reached (30s)") == "max_runtime"
+    assert stop_kind("stuck recovery exhausted (2 taps)") == "stuck_exhausted"
+    assert stop_kind("failure limit reached (3 failed ticks)") == "failure_limit"
+    assert stop_kind("something new") == "other"
+    assert stop_kind("") == ""
+    running = EngineStats(running=True, started_at=time.time())
+    assert running.to_json()["stop_kind"] == ""
+    idle = EngineStats(running=False, ended_at=time.time())
+    assert idle.to_json()["stop_kind"] == "manual"
+    stopped = EngineStats(running=False, ended_at=time.time(), stop_reason="failure limit reached (3 failed ticks)")
+    assert stopped.to_json()["stop_kind"] == "failure_limit"
+
+
+def test_failure_limit_stops_the_run_with_a_clear_reason(tmp_path):
+    store, _frame = play_store(tmp_path)
+    log = EventLog()
+    cfg = Config(
+        tick_ms=150, confidence=0.9, retry_base_ms=200, retry_max_ms=1000, reconnect_after=0,
+        max_failures=3, actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0)],
+    ).normalised()
+    assert cfg.max_failures == 3
+    device = AlwaysOfflineDevice(np.zeros((180, 320, 3), np.uint8))
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: not engine.running, timeout=5.0), "failure limit never stopped the loop"
+        assert wait_until(lambda: len(engine.history()) == 1, timeout=2.0)
+    finally:
+        engine.stop()
+    assert engine.stats.failures == 3
+    assert engine.stats.stop_reason == "failure limit reached (3 failed ticks)"
+    assert engine.stats.to_json()["stop_kind"] == "failure_limit"
+    assert engine.history()[0]["stop_reason"] == "failure limit reached (3 failed ticks)"
+    texts = [ev["text"] for ev in log.since(0)[1]]
+    assert any("stopping — failure limit reached (3 failed ticks)" in t for t in texts), texts
+    assert any("engine stopped — failure limit reached (3 failed ticks)" in t for t in texts), texts
+    assert sum(1 for t in texts if "adb: device offline" in t) == 1       # error text is logged once per streak
+
+
+def test_failure_limit_with_auto_restart_starts_a_fresh_run(tmp_path):
+    store, _frame = play_store(tmp_path)
+    log = EventLog()
+    cfg = Config(
+        tick_ms=150, confidence=0.9, retry_base_ms=200, retry_max_ms=1000, reconnect_after=0,
+        max_failures=2, auto_restart=True, auto_restart_wait_s=0,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0)],
+    ).normalised()
+    device = AlwaysOfflineDevice(np.zeros((180, 320, 3), np.uint8))
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.restarts >= 2, timeout=6.0), engine.stats
+        assert engine.running is True
+        engine.stop()
+    finally:
+        engine.stop()
+    assert engine.stats.stop_reason == ""
+    texts = [ev["text"] for ev in log.since(0)[1]]
+    assert any("auto-restart" in t and "failure limit reached (2 failed ticks)" in t for t in texts), texts
+
+
+def test_stuck_recovery_rotates_through_the_sequence(tmp_path):
+    store, _frame = play_store(tmp_path)
+    log = EventLog()
+    cfg = Config(
+        tick_ms=150, confidence=0.9, stuck_after_ticks=2, recover_max=4,
+        recover_tap=[100, 200], recover_taps=[[100, 200], [300, 400]],
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0)],
+    ).normalised()
+    assert cfg.recovery_points() == [[100, 200], [300, 400]]
+    device = SmallDevice(blank_small_frame())
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: not engine.running, timeout=8.0)
+        assert wait_until(lambda: len(engine.history()) == 1, timeout=2.0)
+    finally:
+        engine.stop()
+    assert device.taps == [(100, 200), (300, 400), (100, 200), (300, 400)]
+    assert engine.stats.recoveries == 4
+    assert engine.stats.stop_reason == "stuck recovery exhausted (4 taps)"
+    texts = [ev["text"] for ev in log.since(0)[1]]
+    assert sum(1 for t in texts if t.startswith("stuck-recovery · tap (100, 200)")) == 2
+    assert sum(1 for t in texts if t.startswith("stuck-recovery · tap (300, 400)")) == 2
+
+
+def test_per_action_settle_overrides_the_global_post_tap(tmp_path):
+    play = noise_crop(6)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    cfg = Config(
+        tick_ms=150, post_tap_ms=0, confidence=0.9,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0, settle_ms=350)],
+    ).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(1.0)
+    finally:
+        engine.stop()
+    assert len(device.taps) >= 2, device.tap_times
+    gaps = [b - a for a, b in zip(device.tap_times, device.tap_times[1:], strict=False)]
+    assert all(gap >= 0.3 for gap in gaps), gaps
+
+
+def test_zero_action_settle_falls_back_to_the_global_post_tap(tmp_path):
+    play = noise_crop(6)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    cfg = Config(
+        tick_ms=150, post_tap_ms=350, confidence=0.9,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0, settle_ms=0)],
+    ).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(1.0)
+    finally:
+        engine.stop()
+    assert len(device.taps) >= 2, device.tap_times
+    gaps = [b - a for a, b in zip(device.tap_times, device.tap_times[1:], strict=False)]
+    assert all(gap >= 0.3 for gap in gaps), gaps

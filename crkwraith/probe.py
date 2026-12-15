@@ -56,3 +56,31 @@ def probe_actions(frame: np.ndarray, cfg: Config, store: TemplateStore) -> list[
                     entry["point"] = [int(cx + action.offset[0]), int(cy + action.offset[1])]
         results.append(entry)
     return results
+
+
+def check_templates(frame: np.ndarray, cfg: Config, store: TemplateStore) -> list[dict]:
+    """Score every stored template on one frame: best score anywhere, sorted best first.
+
+    Same scaling and grayscale path as the engine and probe_actions, so a row marked ok here
+    is what the loop would see on that frame.
+    """
+    _height, width = frame.shape[:2]
+    scale = width / cfg.template_width if cfg.template_width else 1.0
+    templates = store.scaled(scale)
+    if cfg.match_grayscale:
+        if frame.ndim == 3:
+            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        templates = {name: (tpl if tpl.ndim == 2 else cv2.cvtColor(tpl, cv2.COLOR_BGR2GRAY))
+                     for name, tpl in templates.items()}
+    rows: list[dict] = []
+    for name in sorted(templates):
+        hit = best_score(frame, templates[name], None)
+        score = round(hit[0], 4) if hit is not None else 0.0
+        rows.append({
+            "name": name,
+            "score": score,
+            "ok": score >= cfg.confidence,
+            "point": [int(hit[1]), int(hit[2])] if hit is not None else None,
+        })
+    rows.sort(key=lambda row: (-row["score"], row["name"]))
+    return rows

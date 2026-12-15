@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.17.0 — 2026-12-15
+
+### Added
+
+- **Retry cap** — `Config.max_failures` (0–10 000, default 0 = unlimited): after this many consecutive failed ticks the loop stops with `failure limit reached (N failed ticks)` and `stop_kind: failure_limit`; with `auto_restart` on, the fresh run starts instead. A successful reconnect resets the streak, and the last failure does not sit out the backoff.
+- **Recovery sequence** — `Config.recover_taps` (up to 4 points, `"x,y"` strings or `[x, y]`): each stuck recovery taps the next point in order, wrapping around, so one popup can try a corner then a second close button before the budget (`recover_max`) runs out. `recover_tap` still works alone and loses only when a sequence is set.
+- **Per-action settle** — `ActionSpec.settle_ms` (0–10 000, default 0): overrides the global `post_tap_ms` for that action's tap, so a slow scene gets a longer wait without slowing the rest. 0 keeps the global settle.
+- **Stop kind** — `EngineStats.to_json()["stop_kind"]` classifies the stop into `stop_template`, `idle_limit`, `max_runtime`, `stuck_exhausted`, `failure_limit`, `manual`, `other` or empty (never stopped). A finished run with failures is now archived in `history` even when it made no tick.
+- **Check templates** — `GET /api/templates/check` scores every saved template PNG on the current frame (best score, ok against `confidence`, predicted point, sorted best first), through the same scaling and grayscale path as the engine. Control → Live screen → **check templates** shows a flat panel with a bar, score and `ok` / `below` pill per template. No taps, nothing saved; 400 with no device, 502 on adb.
+- **Dashboard** — Routine card adds **scene timing** bars (average gap in ms between steps per action, from `recent`); run history rows show recoveries (`N rec`); Log card adds lowercase kind filters (`all` / `info` / `tap` / `warn` / `error`) that hide the other lines; settings expose `max failures`, `recovery sequence` and an action `settle ms` column.
+
+### Tests
+
+- 320 → 335 (+15), thirteen files. Per file: adb 20, changelog 11, config 74 (+3), doctor 28, engine 83 (+6), matcher 19, presets 5, probe 12 (+3), profiles 28, report 11, routine 14, server 19 (+3), templates 11. New coverage: settle/max_failures/recover_taps round-trips, clamps and rejects; stop_kind buckets; failure limit stop and auto-restart; recovery rotation; per-action settle override and fallback; check_templates sorting, threshold, grayscale and empty store; `/api/templates/check` with and without device/templates; config round-trip of the new fields. `tools/routine_check.py` prints 27 proof points (adds stop kind, per-scene timing and limits). `tools/ui_check.py` 102 → 120: settle column, max failures + recovery sequence save/clear, check templates panel, scene timing bars, stop kind, log filters.
+
 ## 1.16.0 — 2026-12-15
 
 ### Added

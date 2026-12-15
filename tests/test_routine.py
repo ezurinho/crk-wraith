@@ -27,6 +27,9 @@ def test_routine_config_validates_and_makes_post_tap_bind():
     assert cfg.require_package == "com.devsisters.ck"
     assert cfg.stuck_after_ticks == 2 and cfg.recover_max == 2
     assert cfg.recover_tap == list(RECOVER_POINT)
+    assert cfg.recover_taps == [] and cfg.recovery_points() == [list(RECOVER_POINT)]
+    assert cfg.max_failures == 0
+    assert all(action.settle_ms == 0 for action in cfg.actions)
     by_name = {a.name: a for a in cfg.actions}
     assert by_name["rewards"].tap_all is True
     assert by_name["ready"].confirm_ticks == 2

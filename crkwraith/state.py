@@ -12,7 +12,7 @@ from .config import Config, default_config, sanitize_name
 from .doctor import has_failures, run_checks
 from .engine import Engine, FrameHub
 from .events import EventLog
-from .probe import probe_actions
+from .probe import check_templates, probe_actions
 from .report import build_report, render_markdown
 from .templates import TemplateStore
 
@@ -211,6 +211,15 @@ class AppState:
         with self._lock:
             cfg = self.config
         return probe_actions(frame, cfg, self.store)
+
+    def check_templates(self) -> dict:
+        """Score every stored template PNG on the current frame; nothing is tapped or saved."""
+        hub = self.require_hub()
+        frame = hub.frame(max_age=0.0)
+        with self._lock:
+            cfg = self.config
+        rows = check_templates(frame, cfg, self.store)
+        return {"templates": rows, "confidence": cfg.confidence, "count": len(rows)}
 
     def shutdown(self) -> None:
         """Stop the engine before the server process exits."""

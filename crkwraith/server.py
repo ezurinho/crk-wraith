@@ -223,6 +223,16 @@ def create_app(state: AppState) -> FastAPI:
     def api_templates() -> list[dict]:
         return state.snapshot()["templates"]
 
+    @app.get("/api/templates/check")
+    def api_templates_check() -> Response:
+        """Score every template on the current frame (declared before /{name} so it is not a template name)."""
+        try:
+            return JSONResponse(content=state.check_templates(), headers={"Cache-Control": "no-store"})
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AdbError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
     @app.get("/api/templates/{name}")
     def api_template_png(name: str, t: float = Query(default=0.0)) -> Response:
         try:

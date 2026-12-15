@@ -20,6 +20,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.17.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "retry cap: max_failures stops a run after N failed ticks with a clear reason",
+            "recovery sequence: up to 4 close points tried in order, one per recovery",
+            "per-action settle_ms, stop_kind taxonomy, check templates button, log filter and scene timing bars",
+        ],
+    },
+    {
         "version": "1.16.0",
         "date": "2026-12-15",
         "bullets": [

@@ -771,3 +771,73 @@ def test_quiet_template_is_sanitised_and_optional(tmp_path):
     assert Config.from_json(cfg.to_json()).quiet_template == "battle"
     legacy = {"actions": [{"name": "play", "template": "play"}]}
     assert Config.from_json(legacy).quiet_template == ""
+
+
+def test_settle_ms_roundtrip_and_clamp(tmp_path):
+    assert ActionSpec(name="play", template="play").normalised().settle_ms == 0
+    assert ActionSpec(name="play", template="play", settle_ms=250).normalised().to_json()["settle_ms"] == 250
+    raw = {"name": "play", "template": "play", "settle_ms": 99999}
+    assert ActionSpec.from_json(raw).normalised().settle_ms == 10_000
+    assert ActionSpec.from_json({"name": "play", "template": "play", "settle_ms": -5}).normalised().settle_ms == 0
+    assert ActionSpec.from_json({"name": "play", "template": "play", "settle_ms": None}).normalised().settle_ms == 0
+    cfg = Config(actions=[ActionSpec(name="play", template="play", settle_ms=180)]).normalised()
+    again = Config.from_json(cfg.to_json())
+    assert again.to_json() == cfg.to_json()
+    assert again.actions[0].settle_ms == 180
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    assert Config.load(path).actions[0].settle_ms == 180
+
+
+def test_max_failures_roundtrip_and_clamp(tmp_path):
+    cfg = Config.from_json({"actions": []})
+    assert cfg.max_failures == 0
+    assert cfg.to_json()["max_failures"] == 0
+    assert Config(max_failures=-4, actions=[]).normalised().max_failures == 0
+    assert Config(max_failures=99999, actions=[]).normalised().max_failures == 10_000
+    assert Config.from_json({"max_failures": "garbage", "actions": []}).max_failures == 0
+    raw = {"max_failures": 5, "actions": []}
+    cfg = Config.from_json(raw)
+    assert cfg.max_failures == 5
+    assert Config.from_json(cfg.to_json()).to_json() == cfg.to_json()
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    assert Config.load(path).max_failures == 5
+
+
+def test_recover_taps_sequence_roundtrip_and_limits(tmp_path):
+    cfg = Config.from_json({"actions": []})
+    assert cfg.recover_taps == []
+    assert cfg.recovery_points() == []
+    assert cfg.to_json()["recover_taps"] == []
+
+    raw = {"recover_taps": ["1120,640", [1090, 620], {"x": 1}], "actions": []}
+    try:
+        Config.from_json(raw)
+        raise AssertionError("expected ValueError for a bad point")
+    except ValueError:
+        pass
+
+    raw = {"recover_tap": "1120,640", "recover_taps": ["1120,640", [1090, 620], "1240,660"], "actions": []}
+    cfg = Config.from_json(raw)
+    assert cfg.recover_taps == [[1120, 640], [1090, 620], [1240, 660]]
+    assert cfg.recover_tap == [1120, 640]
+    # the sequence wins over the single point; the single point still works when no sequence is set
+    assert cfg.recovery_points() == [[1120, 640], [1090, 620], [1240, 660]]
+    single = Config.from_json({"recover_tap": "1120,640", "actions": []})
+    assert single.recovery_points() == [[1120, 640]]
+    # a fifth point is dropped
+    five = Config(recover_taps=[[1, 1], [2, 2], [3, 3], [4, 4], [5, 5]], actions=[]).normalised()
+    assert five.recover_taps == [[1, 1], [2, 2], [3, 3], [4, 4]]
+    # blank entries are ignored, a non-list is rejected
+    blank = Config(recover_taps=["", "1090,620"], actions=[]).normalised()
+    assert blank.recover_taps == [[1090, 620]]
+    try:
+        Config(recover_taps="1120,640", actions=[]).normalised()
+        raise AssertionError("expected ValueError for a bare string")
+    except ValueError:
+        pass
+    assert Config.from_json(cfg.to_json()).to_json() == cfg.to_json()
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    assert Config.load(path).recover_taps == [[1120, 640], [1090, 620], [1240, 660]]

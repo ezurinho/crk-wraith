@@ -96,6 +96,7 @@
               <div class="card-title">Live screen</div>
               <div class="card-tools">
                 <input id="tplName" class="input sm" placeholder="template name" spellcheck="false" autocomplete="off">
+                <button class="btn sm ghost" id="btnCheckTpl" title="score every template on the current frame">check templates</button>
                 <button class="btn sm" id="btnCapture">
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v4H3M17 3v4h4M7 21v-4H3M17 21v-4h4"/></svg>
                   Capture template
@@ -112,6 +113,7 @@
               <span class="muted" id="previewMeta">—</span>
               <span class="muted" id="captureState"></span>
             </div>
+            <div class="tpl-check" id="tplCheck" hidden></div>
           </div>
 
           <div class="col">
@@ -155,7 +157,7 @@
 
             <div class="card">
               <div class="card-head">
-                <div class="card-title">Routine <span class="muted">— steps, timing and finished runs</span></div>
+                <div class="card-title">Routine <span class="muted">— steps, scene timing and finished runs</span></div>
                 <div class="card-tools">
                   <button class="btn sm ghost" id="btnRunRoutine" title="reset to the home scene and run the routine until its stop template" disabled>run routine once</button>
                   <span class="pill" id="routinePill">idle</span>
@@ -163,6 +165,7 @@
               </div>
               <div class="routine-stop" id="routineStop">idle — no stop reason yet</div>
               <div class="routine-steps" id="routineTimeline"><div class="routine-empty">no steps yet — start the engine or run routine once</div></div>
+              <div class="routine-timing" id="routineTiming"></div>
               <div class="routine-history-title">finished runs</div>
               <div class="routine-history" id="runsBody"><div class="routine-empty">no finished runs yet</div></div>
             </div>
@@ -190,7 +193,14 @@
               <button class="btn sm ghost" id="btnClearLog">clear</button>
             </div>
           </div>
-          <div class="log" id="log"></div>
+          <div class="log-filters" id="logFilters" role="group" aria-label="log filter">
+            <button class="btn sm ghost filter-btn active" data-filter="all" aria-pressed="true">all</button>
+            <button class="btn sm ghost filter-btn" data-filter="info" aria-pressed="false">info</button>
+            <button class="btn sm ghost filter-btn" data-filter="tap" aria-pressed="false">tap</button>
+            <button class="btn sm ghost filter-btn" data-filter="warn" aria-pressed="false">warn</button>
+            <button class="btn sm ghost filter-btn" data-filter="error" aria-pressed="false">error</button>
+          </div>
+          <div class="log" id="log" data-filter="all"></div>
         </div>
         <div class="hotkey-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> start/stop · <kbd>1</kbd>–<kbd>4</kbd> views · <kbd>Esc</kbd> cancel crop</div>
 
@@ -264,6 +274,11 @@
               <span class="muted">calls device.connect() every N consecutive failures</span>
             </label>
             <label class="field">
+              <span>Max failures (0 = unlimited)</span>
+              <input class="input sm" id="cfgMaxFailures" type="number" min="0" max="10000" step="1">
+              <span class="muted">consecutive failed ticks before the run stops with failure limit reached</span>
+            </label>
+            <label class="field">
               <span>Stop template</span>
               <select class="input sm" id="cfgStopTemplate"></select>
             </label>
@@ -286,6 +301,11 @@
               <span>Recovery tap (x,y)</span>
               <input class="input sm" id="cfgRecoverTap" type="text" placeholder="1120,640" spellcheck="false" autocomplete="off">
               <span class="muted">blind point such as a popup corner; empty = off</span>
+            </label>
+            <label class="field">
+              <span>Recovery sequence (x,y; x,y; …)</span>
+              <input class="input sm" id="cfgRecoverTaps" type="text" placeholder="1120,640; 1090,620" spellcheck="false" autocomplete="off">
+              <span class="muted">up to 4 close points tried in order, one per recovery; wins over the single tap</span>
             </label>
             <div class="field">
               <span>Auto restart</span>
@@ -333,6 +353,7 @@
                   <th class="c-gate">gate</th>
                   <th class="c-thresh">match ≥</th>
                   <th class="c-cd">cooldown ms</th>
+                  <th class="c-settle">settle ms</th>
                   <th class="c-confirm">confirm</th>
                   <th class="c-max">max</th>
                   <th class="c-gone">wait gone</th>

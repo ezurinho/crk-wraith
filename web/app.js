@@ -31,6 +31,7 @@
     pauseBusy: false,
     routineBusy: false,
     routineKey: '',
+    tplCheckBusy: false,
     update: null,
     updateBusy: false,
   };
@@ -200,6 +201,7 @@
 
     // probe (manual only — never polled)
     $('#btnProbe').disabled = !dev.connected || state.probeBusy;
+    $('#btnCheckTpl').disabled = !dev.connected || state.tplCheckBusy;
     if (!dev.connected && state.probe) resetProbe();
 
     // config draft (first load or after an external change when clean)
@@ -270,9 +272,10 @@
   function runRowHtml(run) {
     const reason = String(run.stop_reason || '').trim() || 'stopped by hand';
     const seconds = Number(run.duration_s || 0);
+    const rec = Number(run.recoveries) || 0;
     return `<div class="run-row" title="${esc(clockText(run.started_at))} → ${esc(clockText(run.ended_at))}">`
       + `<span class="run-time">${esc(clockText(run.ended_at))}</span>`
-      + `<span class="run-meta">${seconds.toFixed(1)}s · ${Number(run.taps) || 0} taps · ${Number(run.failures) || 0} fail</span>`
+      + `<span class="run-meta">${seconds.toFixed(1)}s · ${Number(run.taps) || 0} taps · ${Number(run.failures) || 0} fail${rec ? ` · ${rec} rec` : ''}</span>`
       + `<span class="run-reason">${esc(reason)}</span></div>`;
   }
 
@@ -301,6 +304,26 @@
     stepsEl.innerHTML = recent.length
       ? [...recent].reverse().map(stepChipHtml).join('')
       : '<div class="routine-empty">no steps yet — start the engine or run routine once</div>';
+    const timingEl = $('#routineTiming');
+    const byAction = new Map();
+    for (const step of recent) {
+      const gap = Number(step.gap_ms) || 0;
+      if (!gap) continue;
+      const row = byAction.get(step.action) || { total: 0, n: 0 };
+      row.total += gap;
+      row.n += 1;
+      byAction.set(step.action, row);
+    }
+    const timing = [...byAction.entries()]
+      .map(([action, row]) => ({ action, avg: Math.round(row.total / row.n) }))
+      .sort((a, b) => b.avg - a.avg);
+    const maxAvg = Math.max(1, ...timing.map((row) => row.avg));
+    timingEl.innerHTML = timing.length
+      ? '<div class="routine-history-title">scene timing · average gap between steps</div>'
+        + timing.map((row) => `<div class="timing-row"><span class="timing-name">${esc(row.action)}</span>`
+          + `<span class="timing-bar"><i style="width:${Math.max(6, Math.round((row.avg / maxAvg) * 100))}%"></i></span>`
+          + `<span class="timing-val">${row.avg} ms</span></div>`).join('')
+      : '';
     runsEl.innerHTML = history.length
       ? history.slice(0, 6).map(runRowHtml).join('')
       : '<div class="routine-empty">no finished runs yet</div>';
@@ -321,6 +344,43 @@
       state.routineBusy = false;
       if (state.snapshot) renderSnapshot();
       else btn.disabled = false;
+    }
+  });
+
+  /* ── check templates: score every template on the current frame ── */
+  function renderTplCheck(res) {
+    const box = $('#tplCheck');
+    const rows = (res && res.templates) || [];
+    box.hidden = false;
+    if (!rows.length) {
+      box.innerHTML = '<div class="routine-empty">no templates saved yet — capture one from the live screen</div>';
+      return;
+    }
+    const confidence = Number(res.confidence) || 0;
+    box.innerHTML = '<div class="tpl-check-head"><span>templates on this frame</span>'
+      + `<span class="muted">${rows.length} scored · ok ≥ ${confidence.toFixed(2)}</span></div>`
+      + rows.map((r) => {
+        const score = Number(r.score) || 0;
+        const pct = Math.max(0, Math.min(100, score * 100)).toFixed(1);
+        return `<div class="tpl-check-row"><span class="tpl-check-name" title="${esc(r.name)}">${esc(r.name)}</span>`
+          + `<span class="tpl-check-bar"><i class="${r.ok ? 'ok' : 'miss'}" style="width:${pct}%"></i></span>`
+          + `<span class="tpl-check-score">${score.toFixed(2)}</span>`
+          + `<span class="pill ${r.ok ? 'ok' : 'err'}">${r.ok ? 'ok' : 'below'}</span></div>`;
+      }).join('');
+  }
+
+  $('#btnCheckTpl').addEventListener('click', async () => {
+    if (state.tplCheckBusy) return;
+    state.tplCheckBusy = true;
+    $('#btnCheckTpl').disabled = true;
+    try {
+      renderTplCheck(await api('/api/templates/check'));
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      state.tplCheckBusy = false;
+      if (state.snapshot) renderSnapshot();
+      else $('#btnCheckTpl').disabled = false;
     }
   });
 
@@ -391,6 +451,23 @@
     while (box.children.length > 400) box.firstElementChild.remove();
     if (stick) box.scrollTop = box.scrollHeight;
   }
+
+  const LOG_FILTERS = ['all', 'info', 'tap', 'warn', 'error'];
+
+  function applyLogFilter(filter) {
+    const value = LOG_FILTERS.includes(filter) ? filter : 'all';
+    $('#log').dataset.filter = value;
+    $$('#logFilters .filter-btn').forEach((btn) => {
+      const active = btn.dataset.filter === value;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  $('#logFilters').addEventListener('click', (event) => {
+    const btn = event.target.closest('.filter-btn');
+    if (btn) applyLogFilter(btn.dataset.filter);
+  });
 
   async function pollEvents() {
     try {
@@ -846,6 +923,7 @@
         </div>
       </td>
       <td class="c-cd"><input class="input sm a-cd" type="number" min="0" max="600000" step="50" value="${Number(action.cooldown_ms)}"></td>
+      <td class="c-settle"><input class="input sm a-settle" type="number" min="0" max="10000" step="50" value="${Number(action.settle_ms ?? 0)}" title="wait after this action's tap; 0 = global post-tap settle"></td>
       <td class="c-confirm"><input class="input sm a-confirm" type="number" min="1" max="10" step="1" value="${Number(action.confirm_ticks ?? 1)}" title="consecutive matching ticks before firing"></td>
       <td class="c-max"><input class="input sm a-max" type="number" min="0" max="1000000" step="1" value="${Number(action.max_fires ?? 0)}" title="fire at most N times per run (0 = unlimited)"></td>
       <td class="c-gone"><input type="checkbox" class="chk a-gone" title="wait until the template leaves the screen before firing again" ${action.require_gone ? 'checked' : ''}></td>
@@ -880,6 +958,11 @@
       markDirty();
     });
     tr.querySelector('.a-cd').addEventListener('input', (ev) => { action.cooldown_ms = Number(ev.target.value || 0); markDirty(); });
+    tr.querySelector('.a-settle').addEventListener('input', (ev) => {
+      const n = Number(ev.target.value);
+      action.settle_ms = Number.isFinite(n) ? Math.max(0, Math.min(10000, Math.trunc(n))) : 0;
+      markDirty();
+    });
     tr.querySelector('.a-confirm').addEventListener('input', (ev) => {
       const n = Number(ev.target.value);
       action.confirm_ticks = Number.isFinite(n) ? Math.max(1, Math.min(10, n)) : 1;
@@ -964,6 +1047,10 @@
     $('#cfgStuckAfter').value = cfg.stuck_after_ticks ?? 0;
     $('#cfgRecoverMax').value = cfg.recover_max ?? 3;
     $('#cfgRecoverTap').value = Array.isArray(cfg.recover_tap) ? cfg.recover_tap.join(',') : (cfg.recover_tap ?? '');
+    $('#cfgMaxFailures').value = cfg.max_failures ?? 0;
+    $('#cfgRecoverTaps').value = Array.isArray(cfg.recover_taps)
+      ? cfg.recover_taps.map((point) => (Array.isArray(point) ? point.join(',') : String(point))).join('; ')
+      : '';
     $('#cfgAutoRestart').checked = cfg.auto_restart ?? false;
     $('#cfgAutoRestartWait').value = cfg.auto_restart_wait_s ?? 0;
 
@@ -989,6 +1076,12 @@
   $('#cfgRetryBase').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.retry_base_ms = Number(ev.target.value || 1000); markDirty(); });
   $('#cfgRetryMax').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.retry_max_ms = Number(ev.target.value || 15000); markDirty(); });
   $('#cfgReconnect').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.reconnect_after = Number(ev.target.value || 3); markDirty(); });
+  $('#cfgMaxFailures').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.max_failures = Math.max(0, Math.min(10000, n));
+    markDirty();
+  });
   $('#cfgStopTemplate').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.stop_template = ev.target.value; markDirty(); });
   $('#cfgQuietTemplate').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.quiet_template = ev.target.value; markDirty(); });
   $('#cfgStuckAfter').addEventListener('input', (ev) => {
@@ -1007,6 +1100,11 @@
     if (!state.draft) return;
     const raw = ev.target.value.trim();
     state.draft.recover_tap = raw || null;
+    markDirty();
+  });
+  $('#cfgRecoverTaps').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    state.draft.recover_taps = ev.target.value.split(';').map((part) => part.trim()).filter(Boolean);
     markDirty();
   });
   $('#cfgAutoRestart').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.auto_restart = ev.target.checked; markDirty(); });

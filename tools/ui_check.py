@@ -352,9 +352,11 @@ def main() -> int:
                 # ── actions editor: add, validation error, save, export, import ──
                 page.click('.nav-btn[data-view="actions"]')
                 wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 4")
-                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 13
+                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 14
                       and page.locator("#actionsTable thead th.c-max").inner_text().strip() == "max",
-                      "action table header carries the max column (13 columns)")
+                      "action table header carries the max and settle columns (14 columns)")
+                check(page.locator("#actionsTable thead th.c-settle").inner_text().strip() == "settle ms",
+                      "action table header carries the settle column")
                 check(page.locator("#actionsTable thead th.c-gate").inner_text().strip() == "gate",
                       "action table header carries the gate column")
                 check(page.evaluate(
@@ -367,6 +369,8 @@ def main() -> int:
                 check(last_name.input_value() == "action-5", "add action appends a new row")
                 check(page.locator("#actionsBody tr:last-child .a-max").input_value() == "0",
                       "new action row starts with max 0")
+                check(page.locator("#actionsBody tr:last-child .a-settle").input_value() == "0",
+                      "new action row starts with settle 0")
                 check(page.evaluate(
                     "() => { const s = document.querySelector('#actionsBody tr:last-child .a-gate');"
                     " return s.value === '' && s.selectedOptions[0].textContent.trim() === '(none)'; }"),
@@ -383,11 +387,14 @@ def main() -> int:
                 last_name.fill("bonus")
                 page.locator("#actionsBody tr:last-child .a-template").select_option("play")
                 page.locator("#actionsBody tr:last-child .a-max").fill("2")
+                page.locator("#actionsBody tr:last-child .a-settle").fill("150")
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')].some(t => t.textContent.includes('config saved'))")
                 check(len(get_json(base, "/api/config")["actions"]) == 5, "save config stores the new action")
                 check(get_json(base, "/api/config")["actions"][-1]["max_fires"] == 2,
                       "max fires input saves max_fires to the config")
+                check(get_json(base, "/api/config")["actions"][-1]["settle_ms"] == 150,
+                      "per-action settle input saves settle_ms to the config")
                 toast_seq = page.evaluate(
                     "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
                     ".map(t => Number(t.dataset.seq || 0)))")
@@ -518,6 +525,37 @@ def main() -> int:
                 check(page.evaluate("() => document.querySelector('#cfgRecoverTap').value === '1120,640'"),
                       "recovery tap comes back into the settings input")
 
+                # ── retry cap + recovery sequence: new engine settings save and come back ──
+                page.wait_for_timeout(900)
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.fill("#cfgMaxFailures", "3")
+                page.fill("#cfgRecoverTaps", "1120,640; 1090,620")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("max_failures") == 3
+                          and c.get("recover_taps") == [[1120, 640], [1090, 620]])
+                check(True, "max failures and recovery sequence save to the config")
+                check(page.evaluate(
+                    "() => document.querySelector('#cfgMaxFailures').value === '3'"
+                    " && document.querySelector('#cfgRecoverTaps').value === '1120,640; 1090,620'"),
+                    "max failures and recovery sequence come back into the inputs")
+                page.wait_for_timeout(900)
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.fill("#cfgMaxFailures", "0")
+                page.fill("#cfgRecoverTaps", "")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("max_failures") == 0 and c.get("recover_taps") == [])
+                check(True, "clearing max failures and recovery sequence saves back")
+
                 # ── templates view: grid + delete ──
                 page.click('.nav-btn[data-view="templates"]')
                 wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 4")
@@ -566,6 +604,26 @@ def main() -> int:
                 page.goto(base + "/", wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
                 wait_until(page, "() => !document.querySelector('#btnRunRoutine').disabled")
+
+                # ── check templates: score every template on the live frame ──
+                total_tpl = len(get_json(base, "/api/templates"))
+                page.click("#btnCheckTpl")
+                wait_until(page, f"() => document.querySelectorAll('#tplCheck .tpl-check-row').length === {total_tpl}")
+                check(page.evaluate("() => !document.querySelector('#tplCheck').hidden"),
+                      "check templates button shows the score panel")
+                first_row = page.inner_text("#tplCheck .tpl-check-row")
+                check("ok" in first_row and "1.00" in first_row, f"best template scores 1.00 on its own scene ({first_row})")
+                check(page.evaluate(
+                    "() => [...document.querySelectorAll('#tplCheck .tpl-check-score')]"
+                    ".map(e => Number(e.textContent)).every((v, i, a) => i === 0 || a[i - 1] >= v)"),
+                    "template scores are sorted best first")
+                check(page.locator("#tplCheck .tpl-check-bar i").first.get_attribute("style").find("width:") >= 0,
+                      "template scores draw a bar")
+                check(page.evaluate(
+                    "() => [...document.querySelectorAll('#tplCheck .tpl-check-row .pill')]"
+                    ".every(p => ['ok', 'below'].includes(p.textContent.trim()))"),
+                    "every template row has an ok or below badge")
+
                 page.click("#btnRunRoutine")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('routine run started'))")
@@ -594,6 +652,44 @@ def main() -> int:
                       f"run routine once resets the scene and taps the whole routine again ({after['taps']} taps)")
                 timeline = page.evaluate("() => document.querySelectorAll('#routineTimeline .step-chip').length")
                 check(2 <= timeline <= 12, f"step timeline stays bounded ({timeline} chips)")
+                check(after.get("stop_kind") == "stop_template",
+                      f"engine state carries the stop kind ({after.get('stop_kind')!r})")
+                timing_rows = page.evaluate(
+                    "() => [...document.querySelectorAll('#routineTiming .timing-row')].map(r => r.textContent)")
+                check(len(timing_rows) >= 2 and all("ms" in t for t in timing_rows),
+                      f"scene timing bars show average gap in ms ({timing_rows[:3]})")
+                check(page.evaluate(
+                    "() => [...document.querySelectorAll('#routineTiming .timing-bar i')]"
+                    ".every(b => /width:\\s*\\d+%/.test(b.getAttribute('style') || ''))"),
+                    "scene timing bars have a width")
+
+                # ── log filter: only the chosen kind of line stays visible ──
+                log_counts = get_json(base, "/api/events?since=0")["events"]
+                kinds = {ev["level"] for ev in log_counts}
+                check("tap" in kinds and "info" in kinds, f"log has info and tap lines ({sorted(kinds)})")
+                page.click('#logFilters .filter-btn[data-filter="tap"]')
+                check(page.evaluate(
+                    "() => document.querySelector('#log').dataset.filter === 'tap'"
+                    " && document.querySelector('#logFilters .filter-btn[data-filter=\"tap\"]').getAttribute('aria-pressed') === 'true'"),
+                    "log filter tap button is pressed")
+                vis = page.evaluate("""() => {
+                  const shown = (sel) => {
+                    const el = document.querySelector('#log ' + sel);
+                    return el ? getComputedStyle(el).display !== 'none' : false;
+                  };
+                  return {tap: shown('.log-line.tap'), info: shown('.log-line.info')};
+                }""")
+                check(vis["tap"] is True and vis["info"] is False,
+                      f"tap filter keeps tap lines and hides info lines ({vis})")
+                page.click('#logFilters .filter-btn[data-filter="all"]')
+                vis = page.evaluate("""() => {
+                  const shown = (sel) => {
+                    const el = document.querySelector('#log ' + sel);
+                    return el ? getComputedStyle(el).display !== 'none' : false;
+                  };
+                  return {tap: shown('.log-line.tap'), info: shown('.log-line.info')};
+                }""")
+                check(vis["tap"] is True and vis["info"] is True, "all filter shows every log line again")
                 check(not errors, f"no page errors in the routine dashboard ({errors})")
                 browser.close()
 

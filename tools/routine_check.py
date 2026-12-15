@@ -48,7 +48,22 @@ def summary_lines(report: dict) -> list[str]:
     lines.append(f"  fires: {stats['action_counts']}  taps {stats['taps']}  failures {stats['failures']}")
     lines.append(f"  recoveries: {stats.get('recoveries', 0)} on popup round(s) {report.get('popup_rounds')}"
                  f" · quiet template {cfg.get('quiet_template') or '-'}")
-    lines.append(f"  stop: {stats['stop_reason']}")
+    lines.append(f"  stop: {stats['stop_reason']} · kind {stats.get('stop_kind') or '-'}")
+    # per-scene timing: how long each scene lasted between transitions (ms from its first capture)
+    t_of = lambda tr: tr["t"]  # noqa: E731
+    scene_ms: dict[str, list[float]] = {}
+    prev_scene = "home"
+    prev_t = t0
+    for tr in report["transitions"]:
+        scene_ms.setdefault(prev_scene, []).append((t_of(tr) - prev_t) * 1000)
+        prev_scene = tr["to"]
+        prev_t = t_of(tr)
+    if report["captures"]:
+        scene_ms.setdefault(prev_scene, []).append((report["captures"][-1]["t"] - prev_t) * 1000)
+    timing = " · ".join(f"{name} {sum(vals) / len(vals):.0f} ms" for name, vals in scene_ms.items())
+    lines.append(f"  scene timing: {timing}")
+    lines.append(f"  limits: max_failures {cfg.get('max_failures', 0)} · settle {cfg['post_tap_ms']} ms"
+                 f" · recover points {len(cfg.get('recover_taps') or []) or (1 if cfg.get('recover_tap') else 0)}")
     return lines
 
 

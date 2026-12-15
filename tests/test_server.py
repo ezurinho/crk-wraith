@@ -295,3 +295,53 @@ def test_api_engine_pause_roundtrip(client):
         assert client.get("/api/state").json()["engine"]["paused"] is False
     finally:
         assert client.post("/api/engine/stop").status_code == 200
+
+
+def test_templates_check_endpoint_scores_every_template(client):
+    frame = demo_frame(client)
+    for name in ("play", "claim", "confirm"):
+        res = client.post("/api/templates", json={"name": name, "png": crop_png(frame, name)})
+        assert res.status_code == 200
+    res = client.get("/api/templates/check")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["count"] == 3 and len(body["templates"]) == 3
+    by_name = {row["name"]: row for row in body["templates"]}
+    assert set(by_name) == {"play", "claim", "confirm"}
+    # the demo home screen shows the play button; every score is a real 0..1 number
+    assert by_name["play"]["score"] > 0.9 and by_name["play"]["ok"] is True
+    assert all(0.0 <= row["score"] <= 1.0 for row in body["templates"])
+    scores = [row["score"] for row in body["templates"]]
+    assert scores == sorted(scores, reverse=True)
+    assert body["confidence"] == client.state.config.confidence
+    # the route is listed as its own path, never treated as a template named "check"
+    assert client.get("/api/templates/check").headers["cache-control"] == "no-store"
+
+
+def test_templates_check_without_templates_or_device(tmp_path, client):
+    body = client.get("/api/templates/check").json()
+    assert body == {"templates": [], "confidence": client.state.config.confidence, "count": 0}
+    lonely = AppState(tmp_path / "lonely")
+    assert lonely.hub is None
+    with TestClient(create_app(lonely)) as other:
+        res = other.get("/api/templates/check")
+        assert res.status_code == 400 and "no device connected" in res.json()["detail"]
+
+
+def test_config_roundtrip_new_engine_fields(client):
+    raw = client.get("/api/config").json()
+    raw["max_failures"] = 4
+    raw["recover_taps"] = ["1120,640", [1090, 620]]
+    raw["actions"][0]["settle_ms"] = 275
+    res = client.put("/api/config", json=raw)
+    assert res.status_code == 200, res.text
+    saved = res.json()
+    assert saved["max_failures"] == 4
+    assert saved["recover_taps"] == [[1120, 640], [1090, 620]]
+    assert saved["actions"][0]["settle_ms"] == 275
+    again = client.get("/api/config").json()
+    assert again["max_failures"] == 4 and again["recover_taps"] == [[1120, 640], [1090, 620]]
+    assert again["actions"][0]["settle_ms"] == 275
+    bad = dict(raw, recover_taps=["nonsense"])
+    res = client.put("/api/config", json=bad)
+    assert res.status_code == 400 and "recover_taps" in res.json()["detail"]
