@@ -829,3 +829,28 @@ def test_every_repeat_re_earns_its_confirmation(tmp_path):
     assert len(device.taps) <= (ticks + 2) // 3, (len(device.taps), ticks)
     gaps = [b - a for a, b in zip(device.tap_times, device.tap_times[1:], strict=False)]
     assert all(gap >= 0.3 for gap in gaps), gaps
+
+
+def test_reset_state_forgets_holds_and_cooldowns(tmp_path):
+    # swapping the live config mid-run calls reset_state(): a held require_gone action fires again
+    play = noise_crop(44)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9,
+                            cooldown_ms=10_000, require_gone=True)],
+    ).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(0.45)
+        assert len(device.taps) == 1
+        engine.reset_state()
+        time.sleep(0.5)
+    finally:
+        engine.stop()
+    assert len(device.taps) == 2, device.taps

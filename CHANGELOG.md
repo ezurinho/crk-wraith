@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.5.0 — 2026-12-15
+
+### Added
+
+- **Config profiles** — `AppState` (`crkwraith/state.py`) gains `list_profiles()` (sorted stems of `<home>/profiles/*.json`, `[]` when the folder does not exist), `profile_name()` (`sanitize_name`, `StateError` on a punctuation-only name), `save_profile(name)` (atomic write of the live `config.to_json()` to `profiles/<slug>.json` via tmp + `replace`), `load_profile(name)` (reads the file, validates through `Config.from_json`, replaces `self.config` and saves it to `config/crk_config.json` so it becomes the live config; `no profile named X` / `profile X is unreadable` `StateError`s leave the active config untouched) and `delete_profile(name)`; `snapshot()` now carries `"profiles": [...]`.
+- **Profile API** — `GET /api/profiles` → `{"profiles": [...]}`; `POST /api/profiles/{name}` snapshots the live config; `POST /api/profiles/{name}/load` → `{config, profiles}`; `DELETE /api/profiles/{name}`. Save and load return 400 on `StateError`; delete returns 404 for an unknown profile.
+- **Profile card (dashboard, Actions view)** — `#profileName`, `#btnProfileSave`, `#profileSelect`, `#btnProfileLoad`, `#btnProfileDelete`. Save snapshots the live config, so a dirty draft is PUT to `/api/config` first; load confirms when the draft is dirty, swaps config + draft + selection and persists it; delete confirms. The select rebuilds only when the profile list changes.
+- **Starter preset** — `presets/crk-farm.json`: eleven CRK-flavoured actions (`claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` as `tap_all`, `tickets-empty`), focus gate `com.devsisters.ck`, `tap_jitter_px` 6, `tick_jitter_pct` 12, `post_tap_ms` 350, `confirm_ticks` 2 on `replay` / `play` / `ready`, `require_gone` on `claim` / `confirm` / `ok` / `auto`. Import it from the Actions view and capture templates with the same names.
+- **Launchers** — `start.ps1` (creates `.venv`, installs `requirements.txt` when its hash changes, runs `python -m crkwraith @args`, exits with the server's code) and `start.bat` (calls `start.ps1` through `pwsh`, falling back to `powershell`).
+
+### Fixed
+
+- `list_profiles` only lists files whose stem already round-trips through `sanitize_name` (a hand-dropped `Farm Run.json` no longer shows up as an unreachable profile).
+- `save_profile` writes a unique tmp file per save, so two concurrent saves of the same profile cannot race on one path.
+- Loading a profile (or swapping configs mid-run) resets the engine's per-action memory (`Engine.reset_state()` clears `_fired` and bumps an epoch so the loop drops `gone_waiting` and `streaks`), so the old profile's cooldowns or confirmation streaks do not leak into the new one.
+- Active-config save failures surface as `StateError` (400) instead of a 500, and the live config is only swapped after the file is written.
+- `DELETE /api/profiles/{name}` returns 404 for an unknown profile (`POST .../load` stays 400).
+- The starter preset sets `stop_template` to `tickets-empty` and ships that action disabled, so the out-of-tickets dialog ends the run instead of being tapped.
+- Dashboard profile names are slugged client-side (full `sanitize_name` mirror, including the Windows `-tpl` suffix) before building the request URL, so names containing `/`, `..` or punctuation save and load cleanly; save with a dirty draft errors instead of silently posting stale config when the draft is missing.
+
+### Tests
+
+- 124 → 145 (`tests/test_engine.py` 35 → 36, `tests/test_profiles.py` 16, `tests/test_presets.py` 4): profile state round-trip, sanitization, `snapshot()` profile list, unknown/corrupt profile errors with the live config untouched, full HTTP profile lifecycle; the preset validates, its 11 actions are unique and carry the expected fields, both launchers exist.
+
 ## 1.4.0 — 2026-12-15
 
 ### Added

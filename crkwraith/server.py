@@ -152,6 +152,34 @@ def create_app(state: AppState) -> FastAPI:
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    # -- profiles ------------------------------------------------------
+    @app.get("/api/profiles")
+    def api_profiles() -> dict:
+        return {"profiles": state.list_profiles()}
+
+    @app.post("/api/profiles/{name}")
+    def api_profile_save(name: str) -> dict:
+        try:
+            return {"profiles": state.save_profile(name)}
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/profiles/{name}/load")
+    def api_profile_load(name: str) -> dict:
+        try:
+            config = state.load_profile(name)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"config": config, "profiles": state.list_profiles()}
+
+    @app.delete("/api/profiles/{name}")
+    def api_profile_delete(name: str) -> dict:
+        try:
+            return {"profiles": state.delete_profile(name)}
+        except StateError as exc:
+            missing = "no profile named" in str(exc)
+            raise HTTPException(status_code=404 if missing else 400, detail=str(exc)) from exc
+
     # -- templates -----------------------------------------------------
     @app.get("/api/templates")
     def api_templates() -> list[dict]:

@@ -391,6 +391,9 @@ select.input { appearance: none; padding-right: 26px; }
 .savebar-btns { display: flex; gap: 8px; }
 .dirty .savebar { border-color: rgba(255, 179, 71, 0.35); }
 
+.profile-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.profile-row select.input { min-width: 140px; }
+
 /* ── templates view ────────────────────────────────────────────── */
 .drop-zone {
   border-style: dashed; border-color: var(--line-2);

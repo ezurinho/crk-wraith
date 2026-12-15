@@ -212,6 +212,16 @@ all become extra taps. Pair it with a **ROI** around the grid (draw it with the
 `▭` button), or crop something distinctive per tile so the template cannot hit
 anything else. If the buttons differ by state, give each state its own action.
 
+## Templates and config profiles
+
+Profiles (`<home>/profiles/<name>.json`) store **config only** — thresholds,
+cooldowns, ROI, the action list — never PNGs. The template store lives in
+`templates/<name>.png` and is shared across every profile, so switching from a
+farm profile to an arena profile keeps the same crops on disk: nothing is lost,
+nothing needs recapturing. Name templates the same across profiles (e.g. `play`,
+`replay`, `ok` in both) and each profile's actions will find their crop as soon
+as it exists.
+
 ## Common failure map
 
 | Symptom on probe / in the log | Likely cause | Fix |

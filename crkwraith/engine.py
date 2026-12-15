@@ -128,6 +128,7 @@ class Engine:
         self.stats = EngineStats()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
+        self._epoch = 0                     # bumped by reset_state(): clears per-action memory on the next tick
         self._fired: dict[str, float] = {}
         self._lock = threading.Lock()
 
@@ -153,6 +154,12 @@ class Engine:
             self._thread.start()
             return True
 
+    def reset_state(self) -> None:
+        """Forget cooldowns and confirmation/presence memory (used when the live config is swapped)."""
+        with self._lock:
+            self._fired.clear()
+            self._epoch += 1
+
     def stop(self, timeout: float = 4.0) -> None:
         with self._lock:
             self._stop.set()
@@ -170,6 +177,7 @@ class Engine:
         missing_logged: set[str] = set()
         gone_waiting: set[str] = set()      # actions fired with require_gone, still waiting for the button to leave
         streaks: dict[str, int] = {}        # consecutive matching ticks per action, for confirm_ticks
+        seen_epoch = self._epoch
         idle_streak = 0
         paused_for: str | None = None
         focus_checked = 0.0
@@ -180,6 +188,11 @@ class Engine:
             tick_start = time.monotonic()
             post_tap = 0.0
             tapped_at = 0.0
+            if self._epoch != seen_epoch:
+                # config swapped mid-run: old cooldowns/streaks/waits belong to the old profile
+                seen_epoch = self._epoch
+                gone_waiting.clear()
+                streaks.clear()
             try:
                 cfg = self._config()
                 period = self._period(cfg)

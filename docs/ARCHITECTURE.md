@@ -14,8 +14,8 @@ build step. Everything travels through `adb` — no root, no device-side agent.
 | `crkwraith/templates.py` | `TemplateStore`: owns `templates/*.png`, decodes and caches images in memory, re-scans mtimes for hot reload, caches resized copies per scale, atomic PNG writes, 4 MB data-URL guard. | In-memory images + scale cache, protected by an `RLock`. |
 | `crkwraith/engine.py` | `FrameHub`: single-flight frame cache with a lock, fast-capture toggle callback, tap passthrough, foreground package passthrough. `Engine`: the autoplay thread, stats, stop conditions, stop template, focus gate, jitter, cooldown bookkeeping, `require_gone` arming, `confirm_ticks` confirmation streaks, post-tap settle, `TAP_ALL_LIMIT` (12) capping a `tap_all` batch. | `EngineStats`, `_fired` timestamps, `gone_waiting`, `streaks` (consecutive matching ticks per action), `_stop` event. |
 | `crkwraith/probe.py` | `probe_actions`: score every configured action against one frame, compute the predicted tap point. Pure function over frame/config/store. | Nothing. |
-| `crkwraith/state.py` | `AppState`: the composition root. Holds device, hub, engine, config, template store, event log; exposes the operations the HTTP layer calls (`connect`, `set_config`, `frame`, `probe`, `engine_start/stop`, `save_template`, `delete_template`, `snapshot`, `shutdown`). Raises `StateError` for anything the dashboard can fix. | Runtime wiring behind an `RLock`. |
-| `crkwraith/server.py` | FastAPI app: static dashboard, JSON API, JPEG frame, MJPEG stream, OpenAPI docs, lifespan hook that stops the engine on shutdown. | Nothing beyond the app object. |
+| `crkwraith/state.py` | `AppState`: the composition root. Holds device, hub, engine, config, template store, event log; exposes the operations the HTTP layer calls (`connect`, `set_config`, `frame`, `probe`, `engine_start/stop`, `save_template`, `delete_template`, `list_profiles`, `profile_name`, `save_profile`, `load_profile`, `delete_profile`, `snapshot`, `shutdown`). Raises `StateError` for anything the dashboard can fix. | Runtime wiring behind an `RLock`, plus the profile files under `<home>/profiles/`. |
+| `crkwraith/server.py` | FastAPI app: static dashboard, JSON API (including `GET /api/profiles`, `POST /api/profiles/{name}`, `POST /api/profiles/{name}/load`, `DELETE /api/profiles/{name}`), JPEG frame, MJPEG stream, OpenAPI docs, lifespan hook that stops the engine on shutdown. | Nothing beyond the app object. |
 | `crkwraith/events.py` | `EventLog`: thread-safe ring buffer (`deque(maxlen=400)`), monotonic `seq`, incremental `since(cursor)`. | The ring buffer behind a `Lock`. |
 | `crkwraith/demo.py` | `DemoDevice`: drop-in replacement for `Device` — 1280×720 synthetic screen, three scenes (home → result → reward), answers taps by changing scene, reports package `com.devsisters.ck` while `focused` is true. | Scene, tap list. |
 | `crkwraith/cli.py` | argparse (`--host`, `--port`, `--home`, `--demo`, `--autoconnect`, `--no-browser`, `--version`), builds `AppState`, optional autoconnect, opens the browser, runs uvicorn. | Nothing. |
@@ -27,8 +27,10 @@ build step. Everything travels through `adb` — no root, no device-side agent.
                  ┌────────────────────── FastAPI (threadpool workers) ──────────────────────┐
 POST /api/probe ─┤ AppState.probe → hub.frame(max_age=0) → probe_actions → {"results":[…]}
 GET /api/stream ─┤ generator loop → state.frame() → encode_jpeg → multipart frames
-GET /api/state  ─┤ AppState.snapshot() (lock) → device / engine stats / templates / config
+GET /api/state  ─┤ AppState.snapshot() (lock) → device / engine stats / templates / config / profiles
 PUT /api/config ─┤ AppState.set_config → Config.from_json().normalised() → atomic save
+POST /api/profiles ─┤ save_profile → profiles/<slug>.json (tmp + replace)
+POST /api/profiles/{name}/load ─┤ load_profile → Config.from_json → replace live config → save crk_config.json
                  └───────────────────────────────────────────────────────────────────────────┘
                                           │ frame()
                                           ▼
@@ -65,7 +67,7 @@ The dashboard never taps on its own; it reads snapshots and posts commands.
 | `FrameHub._lock` | Held during `device.capture` | One capture at a time across engine, `/api/frame`, `/api/probe` and the MJPEG generator. The engine asks for `max_age=0.0` (fresh); the preview reuses the frame up to 120 ms (`max_age`). A slow adb call serialises preview and engine — by design, because concurrent `screencap` on one emulator is slower and flakier. |
 | `TemplateStore._lock` (`RLock`) | Guards image cache, mtime map and scale cache | `scaled()` keeps only the most recent scale key: the engine runs one resolution at a time. A scale change rebuilds the cache. |
 | `EventLog._lock` (`Lock`) | Guards sequence counter and deque | `since(cursor)` returns `(latest_seq, events_after_cursor)`. The dashboard keeps `cursor` and never re-renders lines it already has. |
-| `AppState._lock` (`RLock`) | Guards config, device, hub, engine references and snapshot | `connect()` stops the running engine (joining it) before swapping device/hub/engine, so the old engine never taps a new device. `set_config` validates before taking the lock. |
+| `AppState._lock` (`RLock`) | Guards config, device, hub, engine references and snapshot | `connect()` stops the running engine (joining it) before swapping device/hub/engine, so the old engine never taps a new device. `set_config` validates before taking the lock. `save_profile` copies `config.to_json()` under the lock and writes the file outside it; `load_profile` replaces `self.config` and persists it under the lock, so the engine never sees a half-loaded config. |
 | `Engine._lock` (`Lock`) | Guards `start`/`stop` and the thread handle | `start()` refuses while a healthy thread runs; if the previous run is still unwinding (`_stop` set but thread alive) it joins up to 2 s before starting a fresh run. `stop()` sets the stop event, joins up to 4 s and warns if the thread is mid-capture. The stop event is also the tick sleep primitive, so a stop lands within one tick. |
 | FastAPI sync endpoints (`def`, not `async def`) | Run in the AnyIO threadpool | All `state.*` calls are synchronous; this keeps the event loop free. `snapshot()` takes the state lock only to copy references and serialise the stats, not to capture. |
 | MJPEG generator (`/api/stream`) | Sync generator, one per connected client | Loops `encode_jpeg(state.frame(), quality=70)`, yields a multipart frame, sleeps 80 ms. `StateError`/`AdbError` sleep 400 ms and retry. Exits on `GeneratorExit` when the client disconnects. |
@@ -157,6 +159,36 @@ for actions that are no longer enabled are pruned every tick. An action whose
 cooldown holds it — matched, not idle, not fired. The increment happens before
 the `require_gone` and cooldown checks, so those gates still apply once the
 streak is satisfied.
+
+## Profiles
+
+A profile is a saved copy of the whole config under `<home>/profiles/<slug>.json`,
+written by `AppState.save_profile(name)`: the name goes through `sanitize_name`
+(`StateError` → 400 when nothing slug-worthy is left), the live
+`config.to_json()` is serialised, written to a sibling `.json.tmp` and swapped in
+with `Path.replace`, so a crash mid-write never leaves a half-written profile.
+`list_profiles()` returns the sorted file stems and `[]` when the folder is
+absent — profiles are created on demand, nothing to set up.
+
+`load_profile(name)` reads the file and parses it through `Config.from_json`,
+which runs the normal validation and clamping; a missing file raises
+`no profile named <slug>` and a bad one `profile <slug> is unreadable: …`, both
+`StateError`, and the active config is left exactly as it was. On success the
+new config replaces `self.config` under the state lock **and** is saved to
+`config/crk_config.json`, so loading a profile persists it as the active config
+on disk — a restart comes back to the profile you loaded. `delete_profile(name)`
+unlinks the file or raises the same missing-profile `StateError`.
+
+`snapshot()` includes `profiles: list[str]`, which is what `/api/state` and the
+dashboard's profile select read. The HTTP routes are thin wrappers over these
+four methods: `GET /api/profiles`, `POST /api/profiles/{name}`,
+`POST /api/profiles/{name}/load` (returns `{config, profiles}` so the dashboard
+can adopt the loaded config in one round-trip) and `DELETE /api/profiles/{name}`.
+The engine reads config through the callable every tick, so loading a profile
+while a run is active applies on the next tick — no restart.
+
+Profiles store **config only**. Template PNGs stay in `templates/` and are
+shared across every profile.
 
 ## Probe
 

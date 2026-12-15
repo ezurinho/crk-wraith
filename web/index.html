@@ -243,6 +243,17 @@
           <div class="empty" id="actionsEmpty" hidden>No actions yet. Add one and point it at a template.</div>
         </div>
 
+        <div class="card">
+          <div class="profile-row">
+            <input class="input sm" id="profileName" placeholder="profile name" spellcheck="false" autocomplete="off">
+            <button class="btn sm ghost" id="btnProfileSave" title="save the current config as a profile">save profile</button>
+            <select class="input sm" id="profileSelect"><option value="">— no profiles —</option></select>
+            <button class="btn sm ghost" id="btnProfileLoad" title="replace the live config with this profile">load</button>
+            <button class="btn sm ghost danger" id="btnProfileDelete" title="delete this profile">delete</button>
+          </div>
+          <div class="note">profiles are named config presets (farm, arena…); load replaces the live config</div>
+        </div>
+
         <div class="savebar">
           <span class="muted" id="configHint"></span>
           <div class="savebar-btns">
