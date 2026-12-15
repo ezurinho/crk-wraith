@@ -29,6 +29,8 @@
   "recover_max": 2,
   "recover_tap": null,
   "recover_taps": ["1120,640", "1090,620"],
+  "recover_wait_ms": 300,
+  "recover_wait_max_ms": 6000,
   "actions": [
     { "name": "claim", "template": "claim", "threshold": 0.84, "cooldown_ms": 1500, "tap": null, "offset": [0, 0], "roi": null, "require_gone": true, "tap_all": false, "confirm_ticks": 1, "max_fires": 0, "gate_template": null, "settle_ms": 0, "enabled": true },
     { "name": "confirm", "template": "confirm", "threshold": 0.84, "cooldown_ms": 1200, "tap": null, "offset": [0, 0], "roi": null, "require_gone": true, "tap_all": false, "confirm_ticks": 1, "max_fires": 0, "gate_template": null, "settle_ms": 0, "enabled": true },

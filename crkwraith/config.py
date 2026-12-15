@@ -255,6 +255,8 @@ class Config:
     recover_max: int = 3                  # ceiling on recovery taps per run before the engine stops
     recover_tap: list[int] | None = None  # blind tap point [x, y] used when nothing matches
     recover_taps: list[list[int]] = field(default_factory=list)  # close-tap sequence tried in order (max 4)
+    recover_wait_ms: int = 0              # wait before the first recovery tap; doubles per attempt
+    recover_wait_max_ms: int = 8000       # cap on that exponential recovery backoff
     actions: list[ActionSpec] = field(default_factory=list)
 
     def recovery_points(self) -> list[list[int]]:
@@ -312,6 +314,10 @@ class Config:
         retry_max = int(clamp(int(self.retry_max_ms), 1_000, 120_000))
         if retry_max < retry_base:
             retry_max = retry_base
+        recover_wait = int(clamp(int(self.recover_wait_ms), 0, 30_000))
+        recover_wait_max = int(clamp(int(self.recover_wait_max_ms), 0, 120_000))
+        if recover_wait_max < recover_wait:
+            recover_wait_max = recover_wait
         return Config(
             confidence=round(clamp(float(self.confidence), 0.05, 0.999), 3),
             tick_ms=int(clamp(int(self.tick_ms), 150, 10_000)),
@@ -343,6 +349,8 @@ class Config:
             recover_max=int(clamp(_as_int_default(self.recover_max, 3), 0, 100)),
             recover_tap=recover_point,
             recover_taps=recover_points,
+            recover_wait_ms=recover_wait,
+            recover_wait_max_ms=max(recover_wait, recover_wait_max),
             actions=actions,
         )
 
@@ -378,6 +386,8 @@ class Config:
             "recover_max": self.recover_max,
             "recover_tap": list(self.recover_tap) if self.recover_tap else None,
             "recover_taps": [list(point) for point in self.recover_taps],
+            "recover_wait_ms": self.recover_wait_ms,
+            "recover_wait_max_ms": self.recover_wait_max_ms,
             "actions": [action.to_json() for action in self.actions],
         }
 
@@ -419,6 +429,8 @@ class Config:
             recover_max=_as_int_default(raw.get("recover_max"), 3),
             recover_tap=parse_point(raw.get("recover_tap"), "recover_tap"),
             recover_taps=raw.get("recover_taps") or [],
+            recover_wait_ms=_as_int_default(raw.get("recover_wait_ms"), 0),
+            recover_wait_max_ms=_as_int_default(raw.get("recover_wait_max_ms"), 8000),
             actions=[ActionSpec.from_json(item) for item in actions_raw],
         ).normalised()
 

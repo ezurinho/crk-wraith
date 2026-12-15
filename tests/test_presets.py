@@ -72,6 +72,7 @@ def test_daily_preset_loads_cleanly_with_schedule_and_webhook():
     assert cfg.recover_taps == [[1120, 640], [1090, 620]]
     assert cfg.recover_tap is None
     assert cfg.stuck_after_ticks == 2 and cfg.recover_max == 2
+    assert cfg.recover_wait_ms == 300 and cfg.recover_wait_max_ms == 6000
     assert cfg.max_runtime_s == 600
     names = [a.name for a in cfg.actions]
     assert len(names) == len(set(names)) == 8

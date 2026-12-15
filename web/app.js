@@ -1144,6 +1144,8 @@
     $('#cfgRecoverTaps').value = Array.isArray(cfg.recover_taps)
       ? cfg.recover_taps.map((point) => (Array.isArray(point) ? point.join(',') : String(point))).join('; ')
       : '';
+    $('#cfgRecoverWait').value = cfg.recover_wait_ms ?? 0;
+    $('#cfgRecoverWaitMax').value = cfg.recover_wait_max_ms ?? 8000;
     $('#cfgAutoRestart').checked = cfg.auto_restart ?? false;
     $('#cfgAutoRestartWait').value = cfg.auto_restart_wait_s ?? 0;
     $('#cfgScheduleEnabled').checked = cfg.schedule_enabled ?? false;
@@ -1208,6 +1210,18 @@
   $('#cfgRecoverTaps').addEventListener('input', (ev) => {
     if (!state.draft) return;
     state.draft.recover_taps = ev.target.value.split(';').map((part) => part.trim()).filter(Boolean);
+    markDirty();
+  });
+  $('#cfgRecoverWait').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.recover_wait_ms = Math.max(0, Math.min(30000, n));
+    markDirty();
+  });
+  $('#cfgRecoverWaitMax').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.recover_wait_max_ms = Math.max(0, Math.min(120000, n));
     markDirty();
   });
   $('#cfgAutoRestart').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.auto_restart = ev.target.checked; markDirty(); });

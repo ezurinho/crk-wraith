@@ -327,6 +327,16 @@
               <input class="input sm" id="cfgRecoverTaps" type="text" placeholder="1120,640; 1090,620" spellcheck="false" autocomplete="off">
               <span class="muted">up to 4 close points tried in order, one per recovery; wins over the single tap</span>
             </label>
+            <label class="field">
+              <span>Recovery backoff (ms)</span>
+              <input class="input sm" id="cfgRecoverWait" type="number" min="0" max="30000" step="50">
+              <span class="muted">wait before each recovery tap; doubles after every failed attempt</span>
+            </label>
+            <label class="field">
+              <span>Recovery backoff max (ms)</span>
+              <input class="input sm" id="cfgRecoverWaitMax" type="number" min="0" max="120000" step="100">
+              <span class="muted">ceiling on the wait; a real match resets it to the base</span>
+            </label>
             <div class="field">
               <span>Auto restart</span>
               <label class="toggle field-toggle" title="a stop condition starts a fresh run instead of ending the loop">

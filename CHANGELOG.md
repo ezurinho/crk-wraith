@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.19.0 — 2026-12-15
+
+### Added
+
+- **Recovery backoff** — `Config.recover_wait_ms` (0–30 000, default 0 = off) and `Config.recover_wait_max_ms` (0–120 000, default 8000, never below the base). Before each stuck-recovery tap the engine waits `min(max, base * 2 ** consecutive_recoveries)`; the step resets when a real action fires and the wait is sliced so manual Stop or a config swap cuts it short. Logs `stuck recovery · backoff Nms (attempt K)` before the tap. Clamps, JSON round-trip and `crk-daily.json` (300 ms base, 6000 ms cap) included; `#cfgRecoverWait` / `#cfgRecoverWaitMax` added to Settings.
+- **Demo scenes** — `DemoDevice` adds `disconnect` (retry button), `popup` (close corner), `mail` (claim all / close) and `battle` (no buttons); any trap-scene button returns to `resume_scene`. They render and tap headlessly for tests and proofs.
+- **Stuck recovery proof** — `tools/stuck_check.py` (CI `test` job) builds templates from the demo, runs popup + disconnect traps end-to-end with the real engine, then proves the exhausted path stops cleanly. `tests/test_recovery_scenes.py` (+8 tests) covers scene taps, `resume_scene`, backoff config defaults/round-trip/clamps, doubling/cap/exhaustion, trap recovery with reset, quiet battle, Stop cutting a 5 s backoff and mail template isolation. `tools/ui_check.py` 141 → 143 checks (backoff fields default, save and clear).
+
+### Pending on real MuMu
+
+- ADB connection, templates captured from the live game and a real run to confirm the popup/disconnect close points. Everything above is verified only on the synthetic device.
+
 ## 1.18.0 — 2026-12-15
 
 ### Added

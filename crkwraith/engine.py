@@ -315,6 +315,7 @@ class Engine:
         idle_streak = 0
         stuck_streak = 0                # consecutive idle ticks toward a blind recovery tap
         recover_index = 0               # next point in the recovery tap sequence
+        recover_backoff_step = 0        # consecutive recoveries since the last real match
         paused_for: str | None = None
         focus_checked = 0.0
         focus_pkg: str | None = None
@@ -337,6 +338,7 @@ class Engine:
                 idle_streak = 0
                 stuck_streak = 0
                 recover_index = 0
+                recover_backoff_step = 0
             try:
                 cfg = self._config()
                 last_cfg = cfg
@@ -536,6 +538,7 @@ class Engine:
                 if fired:
                     idle_streak = 0
                     stuck_streak = 0
+                    recover_backoff_step = 0
                 elif not matched:
                     idle_streak += 1
                     if quiet_hit:
@@ -568,8 +571,25 @@ class Engine:
                             log.info(f"stopping — {stuck_exhausted}")
                         self._stop.set()
                         break
+                    # backoff: after each unproductive recovery wait longer before the next tap; a real
+                    # match resets the step. The wait is sliced so Stop or a config swap cuts it short.
+                    wait_ms = min(cfg.recover_wait_max_ms,
+                                  cfg.recover_wait_ms * (2 ** min(recover_backoff_step, 16)))
+                    if wait_ms > 0 and not dry:
+                        log.info(f"stuck recovery · backoff {wait_ms}ms (attempt {recover_backoff_step + 1})")
+                        deadline = time.monotonic() + wait_ms / 1000.0
+                        while True:
+                            remaining = deadline - time.monotonic()
+                            if remaining <= 0 or self._stop.is_set() or self._epoch != seen_epoch:
+                                break
+                            self._stop.wait(min(0.05, remaining))
+                        if self._stop.is_set():
+                            break
+                        if self._epoch != seen_epoch:
+                            continue
                     point = recover_points[recover_index % len(recover_points)]
                     recover_index += 1
+                    recover_backoff_step += 1
                     rx, ry = int(point[0]), int(point[1])
                     if not dry:
                         self._hub.tap(rx, ry)

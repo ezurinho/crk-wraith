@@ -551,18 +551,34 @@ def main() -> int:
                     "() => document.querySelector('#cfgMaxFailures').value === '3'"
                     " && document.querySelector('#cfgRecoverTaps').value === '1120,640; 1090,620'"),
                     "max failures and recovery sequence come back into the inputs")
+                check(page.input_value("#cfgRecoverWait") == "0" and page.input_value("#cfgRecoverWaitMax") == "8000",
+                      "recovery backoff starts at 0 / 8000 ms")
+                page.fill("#cfgRecoverWait", "250")
+                page.fill("#cfgRecoverWaitMax", "4000")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("recover_wait_ms") == 250 and c.get("recover_wait_max_ms") == 4000)
+                check(page.evaluate(
+                    "() => document.querySelector('#cfgRecoverWait').value === '250'"
+                    " && document.querySelector('#cfgRecoverWaitMax').value === '4000'"),
+                    "recovery backoff fields save and come back")
                 page.wait_for_timeout(900)
                 toast_seq = page.evaluate(
                     "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
                     ".map(t => Number(t.dataset.seq || 0)))")
                 page.fill("#cfgMaxFailures", "0")
                 page.fill("#cfgRecoverTaps", "")
+                page.fill("#cfgRecoverWait", "0")
+                page.fill("#cfgRecoverWaitMax", "8000")
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
                                  f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
                 wait_json(base, "/api/config",
-                          lambda c: c.get("max_failures") == 0 and c.get("recover_taps") == [])
-                check(True, "clearing max failures and recovery sequence saves back")
+                          lambda c: c.get("max_failures") == 0 and c.get("recover_taps") == []
+                          and c.get("recover_wait_ms") == 0 and c.get("recover_wait_max_ms") == 8000)
+                check(True, "clearing max failures, recovery sequence and backoff saves back")
 
                 # ── scheduler, stop frame and webhook settings: save, come back, send test ──
                 page.wait_for_timeout(600)
