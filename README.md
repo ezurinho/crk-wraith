@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-335%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.17.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-371%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.18.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.13.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.18.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -64,7 +64,12 @@ cropped PNGs need refreshing, never the engine.
 - **RGB panel theme** — the `rgb` button switches the accent set to a hue that animates across brand mark, slider knobs, probe bars and the 1 px shell frame (`@property --crk-hue`, 12 s loop). Dark is the default; the choice is saved in `localStorage` (`crk-theme`). Under `prefers-reduced-motion: reduce` the hue stays fixed and no transition or animation runs.
 - **Update button** — `update v1.14.0` opens a short changelog (newest four versions, max three bullets each) and **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
-- **Routine demo** — `--routine` runs a complete farm loop on the synthetic device: three reward tiles cleared in one `tap_all` tick, play, a two-capture battle (the `quiet_template`), a `confirm_ticks: 2` ready gate, claim, confirm with one lagged capture held by `require_gone`, an unknown event popup closed by one bounded stuck-recovery tap, a mail popup claimed once and closed once, and an out-of-tickets dialog that ends the run through `stop_template` with no tap. Templates and config are seeded on first start, so the dashboard's Start button runs the whole routine; **run routine once** resets the scene and runs it again. `python tools/routine_check.py` proves it headlessly in a few seconds with a timestamped tap timeline (19 taps, 25 proof points).
+- **Routine demo** — `--routine` runs a complete farm loop on the synthetic device: three reward tiles cleared in one `tap_all` tick, play, a two-capture battle (the `quiet_template`), a `confirm_ticks: 2` ready gate, claim, confirm with one lagged capture held by `require_gone`, an unknown event popup closed by one bounded stuck-recovery tap, a mail popup claimed once and closed once, and an out-of-tickets dialog that ends the run through `stop_template` with no tap. Templates and config are seeded on first start, so the dashboard's Start button runs the whole routine; **run routine once** resets the scene and runs it again. `python tools/routine_check.py` proves it headlessly in a few seconds with a timestamped tap timeline (19 taps, 27 proof points).
+- **Auto routine scheduler** — `schedule_enabled`, `schedule_every_min` (5–1440, default 60) and optional `schedule_window_start` / `schedule_window_end` (`HH:MM`, both or neither; a window past midnight wraps). The Routine card's **auto** toggle arms it and the row below shows `auto every N min · next mm:ss` (or `window opens in mm:ss` outside hours, `running now` during a run). After each run ends — stop template, failure limit or manual **Stop** — the next one is due a full interval later; Stop while idle resets the timer too. A routine that cannot start is logged once and retried after 30 s. `/api/state` exposes `schedule{enabled, every_min, window_start, window_end, in_window, next_run_at, next_run_in_s}`.
+- **Webhook notifications** — `webhook_url` (http/https, blank = off) and `webhook_events` (any of `stopped`, `failure_limit`, `auto_restart`; missing = all three). One compact JSON POST off the engine thread with a 3 s timeout: `{content, event, reason, taps, runtime_s, dry}` — `content` is the line Discord reads (`crk-wraith · stopped — …`, prefix `dry run · ` for a dry run). A `max_failures` stop sends `failure_limit`; an auto-restart sends `auto_restart` and no `stopped`; manual Stop sends nothing. Failures are logged once per event/reason and never raise. Actions → **send test** (`POST /api/webhook/test`, body `{url?}`) shows ok / failed in the toast and status line.
+- **Stop-frame snapshot** — `save_stop_frame` (default on): when a run ends on its own the engine saves its last captured colour frame to `reports/stop-<stamp>.png`, keeps the newest 10 and logs `stop frame saved: …`. `GET /api/report/frames` lists them newest first, `GET /api/report/frames/latest` serves the newest PNG (404 when none), `GET /api/report/frames/{name}` serves a name-checked frame. The Routine card shows a **last stop frame** thumbnail; the JSON report and markdown sheet (`last stop frame` row, `## Stop frames` section) list them.
+- **Today strip** — three header cells (`runs today`, `taps today`, `failures today`) from `/api/state` `today{date, runs, taps, failures}`: finished runs in `engine.history` ended today plus the live run when the engine is running (no double count; a run that began yesterday stays out).
+- **Daily preset** — `presets/crk-daily.json`: schedule on (60 min, 08:00–23:00), placeholder webhook URL with all three events, stop frame on, `max_failures` 5, `recover_taps` `1120,640` then `1090,620`, `quiet_template` battle, `recover_max` 2. Replace the webhook URL before use.
 - **Speed hack** — `tools/crk_speed.lua` for GameGuardian (2.5× local time, farm only).
 
 ## Quick start
@@ -95,6 +100,10 @@ The launcher creates `.venv` on first run, installs `requirements.txt` and start
 ### Starter preset
 
 `presets/crk-farm.json` is a ready outline of eleven CRK actions — `claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` (`tap_all`), `tickets-empty` — with the focus gate set to `com.devsisters.ck`, tap/tick jitter, `post_tap_ms` 350, `confirm_ticks` 2 on the stage buttons and `require_gone` on the buttons that linger. `tickets-empty` is wired as `stop_template` (its action is shipped disabled), so the out-of-tickets dialog ends the run instead of being tapped. Import it from the Actions view (**import json**), then capture templates with the same names; the actions light up as you capture.
+
+### Daily preset
+
+`presets/crk-daily.json` wraps the same template names in an unattended daily loop: schedule on (`schedule_every_min` 60, window `08:00`–`23:00`), `max_runtime_s` 600, `max_failures` 5, `recover_taps` `1120,640; 1090,620`, `quiet_template` battle, stop frame on and a webhook placeholder URL (replace it with your Discord webhook or another http(s) endpoint; events `stopped`, `failure_limit`, `auto_restart`). Import it from the Actions view, capture templates with those names, then press **auto** in the Routine card.
 
 ### Config profiles
 
@@ -271,6 +280,13 @@ helper.
 | `idle_limit_ticks` | 0 – 1000000 | 0 | Stop the engine after this many consecutive ticks with no match. 0 = never stop on misses. |
 | `auto_restart` | bool | `false` | A stop condition starts a fresh run instead of ending the loop: wait `auto_restart_wait_s`, clear the stop reason, reset uptime, bump the epoch. **Stop** during the wait still ends the run. |
 | `auto_restart_wait_s` | 0 – 3600 | 0 | Seconds to wait on the stop event before the fresh run starts. Clamped 0 – 3600. |
+| `save_stop_frame` | bool | `true` | Save the last captured frame as `reports/stop-<stamp>.png` when a run ends on its own (manual Stop saves nothing); newest 10 kept. |
+| `schedule_enabled` | bool | `false` | Auto-run the routine every `schedule_every_min` minutes inside the window. Same switch as the Routine card **auto** toggle. |
+| `schedule_every_min` | 5 – 1440 | 60 | Minutes between automatic routine runs, counted from the end of the last run (or from Stop). |
+| `schedule_window_start` | `HH:MM` or `""` | `""` | Daily window opening; needs both ends. Blank = any time. Past-midnight windows (`22:00`–`06:00`) wrap. |
+| `schedule_window_end` | `HH:MM` or `""` | `""` | Daily window close (half-open: `23:00` stops firing at 23:00). Same time as start raises. |
+| `webhook_url` | `http(s)://…` or `""` | `""` | POST target for run events; blank = off. Non-http(s) schemes raise on save. |
+| `webhook_events` | list of `stopped`, `failure_limit`, `auto_restart` | all three | Events that trigger a webhook; unknown names raise, duplicates are dropped. |
 | `quiet_template` | slug or `""` | `""` | Expected idle screen (a battle in progress): while it matches, idle ticks never count toward stuck recovery. Empty = off. |
 | `stuck_after_ticks` | 0 – 1000 | 0 | Consecutive idle ticks with no match before a blind recovery tap. 0 = off. |
 | `recover_max` | 0 – 100 | 3 | Ceiling on recovery taps per run; once spent, the engine stops with `stuck recovery exhausted (N taps)`. |
@@ -490,6 +506,7 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | POST | `/api/engine/pause` | `{"paused": bool}` (default `true`) — hold the loop without stopping it, or resume → 200 engine JSON; 400 when no device is connected or the engine is not running |
 | POST | `/api/engine/reset` | Zero the engine's counters in place, keep `running`/`dry`, forget cooldowns → 200 engine JSON; 400 when no device is connected |
 | POST | `/api/routine/run` | Run one full routine pass: reset the scene when the device supports it, then start the engine → 200 engine JSON; 400 with a clear reason when the setup is not a routine (no stop template, no enabled actions, missing templates) or the engine is already running |
+| POST | `/api/webhook/test` | Send a test notification now (`{url?}`; blank uses the saved URL) → 200 `{ok, detail, url, status}`; delivery problems are `ok: false`, never a 500 |
 | GET / PUT | `/api/config` | Read / validate + save config (400 on validation error) |
 | GET | `/api/profiles` | `{"profiles": [...]}` — saved config presets |
 | POST | `/api/profiles/{name}` | Snapshot the live config as a profile |
@@ -502,11 +519,15 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | POST | `/api/templates/rename` | `{ old, new }` → `{ template, config, repinned, profiles_updated }`; repoints actions, `stop_template` and saved profiles; same-slug rename is a no-op with `repinned: false`; 400 on missing source or collision |
 | DELETE | `/api/templates/{name}` | Delete; 404 when missing |
 | GET | `/api/doctor` | `{ checks: [{name, status, detail, hint}], failures, ok }` — environment diagnostics; demo mode skips the emulator probe |
+| GET | `/api/report/frames` | Saved stop frames newest first: `{frames: [{name, url, bytes, saved_at}], count, latest}` (`no-store`) |
+| GET | `/api/report/frames/latest` | Newest stop frame PNG, `image/png`; 404 when none saved yet |
+| GET | `/api/report/frames/{name}` | One saved stop frame PNG (name-checked against `stop-<stamp>.png`); 404 otherwise |
 | GET | `/api/events?since=N` | Incremental log: `{ cursor, events }` |
 | GET | `/api/report` | Run report JSON (`no-store`): `generated_at`, `version`, `device`, `engine`, `actions[]`, `config`, `templates`; `?format=md` (or `markdown`) returns the markdown sheet as `text/markdown; charset=utf-8` with `Content-Disposition: attachment; filename="crk-report-<stamp>.md"` |
 
-OpenAPI docs at `/api/docs`. The engine is stopped on server shutdown by the
-FastAPI lifespan hook. `GET /api/state` includes `engine.action_counts`
+OpenAPI docs at `/api/docs`. The scheduler thread and the engine are stopped on
+server shutdown by the FastAPI lifespan hook. `/api/state` also carries
+`schedule{…}`, `today{date, runs, taps, failures}` and `stop_frames[]` (newest first). `GET /api/state` includes `engine.action_counts`
 (`{name: fires}`), `engine.failures`, `engine.reconnects`, `engine.last_error`,
 `engine.recoveries`, `engine.stop_kind` (`stop_template`, `idle_limit`, `max_runtime`,
 `stuck_exhausted`, `failure_limit`, `manual`, `other` or empty), `engine.recent`
@@ -525,7 +546,9 @@ crk-wraith/
 │  ├─ engine.py      FrameHub cache + Engine thread: focus gate, cooldown, jitter, stop conditions, stuck recovery, step timeline, run history, reset_stats, pause/resume
 │  ├─ probe.py       probe_actions (score every action on one frame) + check_templates (score every template, best first)
 │  ├─ doctor.py      environment checks: python/deps, config, templates, adb, emulator (skippable), capture ms, focus gate
-│  ├─ state.py       AppState wiring (device, engine, config, templates, profiles, log), engine_reset, engine_pause, engine_run_routine, rename_template, doctor + StateError
+│  ├─ state.py       AppState wiring (device, engine, config, templates, profiles, log, scheduler, webhook, stop frames, today summary), engine_reset, engine_pause, engine_run_routine, rename_template, doctor + StateError
+│  ├─ scheduler.py   pure clock helpers for the auto routine schedule (window, next eligible time)
+│  ├─ webhook.py     compact event webhook payload/post/notifier with log-once failures
 │  ├─ report.py      build_report / render_markdown: session report JSON and markdown sheet
 │  ├─ server.py      FastAPI app, MJPEG stream, JSON API, lifespan shutdown
 │  ├─ demo.py        Synthetic 1280×720 screen with scene transitions
@@ -534,7 +557,7 @@ crk-wraith/
 │  └─ cli.py         argparse (--doctor, --adb, --demo, --routine, --profile …) + uvicorn
 ├─ web/              index.html · style.css · app.js  (no build step)
 ├─ docs/             ARCHITECTURE.md · TEMPLATE_GUIDE.md
-├─ presets/          crk-farm.json  (starter action outline)
+├─ presets/          crk-farm.json (starter outline) · crk-daily.json (scheduled daily loop)
 ├─ docs/renders/     dark 1920x1080 and 1366x768 renders (control, actions, rgb)
 ├─ tools/            crk_speed.lua, demo_server.py, seed_demo.py, routine_check.py, ui_check.py, render_dashboard.py
 ├─ start.ps1         Windows launcher: venv, install, run
@@ -542,7 +565,8 @@ crk-wraith/
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
 ├─ profiles/         saved config profiles (<name>.json, gitignored)
-335 tests, pytest```
+├─ reports/          stop-frame snapshots (stop-*.png, newest 10, gitignored)
+371 tests, pytest```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
 flow, [docs/TEMPLATE_GUIDE.md](docs/TEMPLATE_GUIDE.md) for the crop workflow,
@@ -551,31 +575,34 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 335 tests
+python -m pytest -q   # 371 tests
 ```
 
-335 tests across thirteen files:
+371 tests across sixteen files:
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 20 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
 | `tests/test_changelog.py` | 11 | version comparison, changelog parsing and limits, bundled fallback, `update_info` without network, newer / same-version / error replies, GitHub payload and network-error paths |
-| `tests/test_config.py` | 74 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip, retry defaults, retry disk round-trip, retry clamps, `retry_max_ms` raised to the base, `reconnect_after` `0` surviving the pipeline, missing/null falling back to 3, numeric strings, pre-1.7 configs on defaults, `max_fires` defaults / null / bool / numeric string / clamp / round-trip / legacy-zero, `gate_template` defaults / null / empty-string → `None`, slug normalisation, JSON and disk round-trip, legacy action loading with `None`, `auto_restart` defaults and `to_json`, missing/null keys falling back to `false` / `0`, string booleans and numeric strings, `0..3600` clamp, JSON and disk round-trip, pre-1.15 configs loading with auto-restart off, stuck recovery defaults / `recover_tap` string parsing / clamps / bad points rejected / disk round-trip, `quiet_template` sanitising, punctuation-only → empty, null → empty, legacy configs |
+| `tests/test_config.py` | 80 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip, retry defaults, retry disk round-trip, retry clamps, `retry_max_ms` raised to the base, `reconnect_after` `0` surviving the pipeline, missing/null falling back to 3, numeric strings, pre-1.7 configs on defaults, `max_fires` defaults / null / bool / numeric string / clamp / round-trip / legacy-zero, `gate_template` defaults / null / empty-string → `None`, slug normalisation, JSON and disk round-trip, legacy action loading with `None`, `auto_restart` defaults and `to_json`, missing/null keys falling back to `false` / `0`, string booleans and numeric strings, `0..3600` clamp, JSON and disk round-trip, pre-1.15 configs loading with auto-restart off, stuck recovery defaults / `recover_tap` string parsing / clamps / bad points rejected / disk round-trip, `quiet_template` sanitising, punctuation-only → empty, null → empty, legacy configs |
 | `tests/test_doctor.py` | 28 | python and dependency rows, missing/valid/corrupt config, missing and present template refs, adb detection and explicit paths, a connect failure as a `fail` row instead of a crash, happy path, wrong-package and right-package focus rows, `run_checks` clean and with no adb, `probe_device=False` never constructing a `Device` while the adb row still passes, `probe_device=True` probing the emulator, report formatting with `-> hint` lines, `has_failures` on `fail` rows only, frozen `Check`, CLI parser accepts `--doctor` / `--adb` / `--adb-port` / `--profile` (and defaults `profile` to `None`), `main --doctor` exits 1 and reports the adb port |
 | `tests/test_engine.py` | 83 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, grayscale match on a colour template, grayscale colour-blindness on a hue-swapped screen, single grayscale match at the expected centre, flaky device recovering after two failures, `reconnect_after` calling `connect()`, `reconnect_after` 0 never reconnecting and a device without `connect`, waits growing between failed ticks, stats JSON exposing `failures`/`reconnects`/`last_error`, per-action fire counters, `reset_stats` when idle (counters zeroed, `running`/`dry` kept), `reset_stats` while running (cooldowns forgotten, the loop keeps tapping), `reset_stats` after a failed tick (clears `last_error`/`failures`, then recovers), pause on an idle engine as a no-op, manual pause skipping capture and taps with resume restoring the loop, resume when not paused returning `False` and logging nothing, stopping while paused clearing the flag, pause twice logging once, `reset_stats` keeping the hold, pause after stop returning `False`, `max_runtime_s` still stopping a paused engine, `max_fires` capping at 2 with one park line while an uncapped second action keeps firing, a parked action counting as idle → idle stop, `reset_stats()` re-arming the cap, a visible gate letting the action fire, a closed gate blocking it until the gate appears mid-run, a missing gate PNG skipping the action with one warning and landing in `stats.missing`, a closed gate resetting the confirmation streak (`confirm_ticks=2`, tap on the third capture), a flickering gate never firing, a closed gate counting as idle → idle stop, two actions sharing one gate both firing, only the action whose gate is visible firing, idle-limit auto-restart keeping the run alive and tapping once the button returns, max-runtime auto-restart resetting `started_at` and uptime, stop-template auto-restart logging and tapping after the dialog clears, `stop()` during a 5 s restart wait returning in under a second with the reason kept, `auto_restart=False` regression guards, a restart paying a tick period without spinning and `max_fires` re-armed after a restart for both stop sites, stuck recovery tapping the blind point twice then stopping with `stuck recovery exhausted (2 taps)` (log lines, recent steps, archived run), `quiet_template` holding recovery off on an expected idle screen, finished runs archived newest-first with `recent` gaps and a fresh timeline on the next start, `stop_kind` buckets, `max_failures` stop and auto-restart, recovery sequence rotation, per-action `settle_ms` override and fallback |
+| `tests/test_frames.py` | 9 | stop frame PNG write, newest-10 prune, same-millisecond suffix, `save_stop_frame` toggle and None guard, `/api/report/frames` list / latest / by-name endpoints, name checks and traversal rejection, report JSON and markdown (`last stop frame`, `## Stop frames`), routine stop saving one 1280×720 frame while manual Stop saves none, today summary (history + live run, yesterday excluded, midnight crossing), snapshot defaults |
 | `tests/test_matcher.py` | 19 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize, `all_matches` ordering, NMS suppression, limit cap, threshold cut, ROI window, degenerate inputs |
-| `tests/test_presets.py` | 5 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), every action loading with `max_fires == 0`, `start.ps1` and `start.bat` present |
+| `tests/test_presets.py` | 6 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), every action loading with `max_fires == 0`, `start.ps1` and `start.bat` present |
 | `tests/test_probe.py` | 12 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only, `check_templates` sorting/point/threshold/grayscale/empty store |
 | `tests/test_profiles.py` | 28 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles`, `rename_template` repointing actions and `stop_template` and saving to disk, an unreferenced rename leaving the config file untouched with `repinned` false, a missing template raising `StateError`, saved profiles rewritten on rename, a same-slug rename leaving the config byte-identical with `repinned` false, `paused_manual` in the snapshot round-trip, `engine_reset()` returning the engine JSON, `engine_reset()` raising `StateError("no device connected")` with no engine, `POST /api/engine/reset` 200 with zeroed counters, `engine_pause()` round-trip on the demo engine, `engine_pause()` raising `StateError("no device connected")` without one, `engine_reset()` logging the `session reset (counters zeroed)` marker |
 | `tests/test_report.py` | 11 | `build_report` fires/parked/missing engine/`generated_at`/config subset; `render_markdown` header and engine/actions/config sections, pipe escaping, `-` cells, parked `yes`, `No actions configured.`, all 14 engine rows, paused and idle state; `AppState` demo report; HTTP JSON and `?format=md` plus the `markdown` / `MARKDOWN` / `MD` variants |
+| `tests/test_schedule.py` | 11 | clock helpers (day, overnight, half-open, `seconds_to_window`, `next_eligible_at`), fake-clock scheduler (due now → running → interval after finish → second run, off clears the timer, Stop resets the interval, window holds an overdue run until it opens, window blocks outside hours, blocked routine retries in 30 s and warns once, enabling while running arms after it ends), and the real routine over HTTP with `TestClient` (toggle via `PUT /api/config`, history archived, next run armed at 300 s, today 1 run / 19 taps, stop frame saved and served) |
 | `tests/test_server.py` | 19 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end, `/api/update` with and without `check`, `POST /api/templates/rename` 200 with the repinned config, rename 400 for a missing source and a colliding name, `GET /api/doctor` in demo mode (rows, `failures`, `ok`, no `emulator` row, no bogus `demo` adb path), `POST /api/engine/pause` round-trip and 400 while idle, `/api/templates/check` scoring and empty/400 paths, config round-trip of `max_failures`/`recover_taps`/`settle_ms` |
 | `tests/test_routine.py` | 14 | routine config validation and `post_tap_ms > tick_ms`, quiet/stuck fields, mail actions, distinct template crops, the RoutineDevice scene machine and reset, the popup + mail walk, first-start auto-seed, the two-round run end to end (19 taps, tap order, `tap_all` batch, confirm gate, lag + `require_gone`, popup recovery, mail claim/close, post-tap gaps, stop-template reason, transitions, recent steps), recovery exhaustion with a wrong point, mail disabled, `require_gone` off double-tapping the lagged frame, `validate_routine` rejections, parser accepts `--routine`, the routine over the HTTP API, and `POST /api/routine/run` twice plus its 400 guards |
 | `tests/test_templates.py` | 11 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits, rename preserving PNG bytes and the listing, same-name rename returning info, same-name rename of a missing template, missing source, collision keeping both files, sanitization of both names, noise crop staying readable |
+| `tests/test_webhook.py` | 9 | payload shape and 1800-char cap; loopback HTTP stub delivery (path, headers, JSON body, 200/500, refused connection); notifier subscription, background delivery and log-once failure throttle; `test()` validation; engine events `stopped` / `failure_limit` / `auto_restart` (no `stopped` on auto-restart) plus the last colour frame passed to the stop-frame callback; `POST /api/webhook/test` with saved-URL fallback and failure replies; state delivery of configured events |
 
 ### Headless browser checks and renders
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 120 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 141 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 
@@ -618,7 +645,7 @@ and confirms one scored row per saved template sorted best first with `ok` / `be
 pills and a bar, and after the run it checks `stop_kind: stop_template`, the scene
 timing bars in ms, and the Log card filters (tap keeps tap lines and hides info,
 all shows both again).
-CI runs it in the `ui` job.
+The scheduler, frame and webhook checks confirm the three today cells and their lowercase labels, that saving the schedule/window/webhook fields and toggling an event round-trips through `/api/config` and the inputs, that **send test** posts the draft URL and shows both `webhook test ok` and `webhook test failed: …` toasts with the status line, that the Routine card **auto** toggle turns `schedule_enabled` off, and that the routine stop frame thumbnail loads from `/api/report/frames/latest` while the frames list and latest PNG endpoints respond. CI runs it in the `ui` job.
 
 ## Doctor / troubleshooting
 

@@ -31,6 +31,7 @@
     pauseBusy: false,
     routineBusy: false,
     routineKey: '',
+    scheduleBusy: false,
     tplCheckBusy: false,
     update: null,
     updateBusy: false,
@@ -171,6 +172,9 @@
       setStopReason(eng.stop_reason);
     }
     renderRoutine(eng, dev);
+    renderToday(snap.today);
+    renderSchedule(snap);
+    renderStopFrames(snap.stop_frames);
     $('#btnStart').disabled = !!(eng && eng.running) || !dev.connected;
     $('#btnStop').disabled = !(eng && eng.running);
     // pause only applies to a live engine; the label flips to Resume while held
@@ -327,6 +331,95 @@
     runsEl.innerHTML = history.length
       ? history.slice(0, 6).map(runRowHtml).join('')
       : '<div class="routine-empty">no finished runs yet</div>';
+  }
+
+  /* ── today summary strip ─────────────────────────────────────── */
+  function renderToday(today) {
+    const t = today || {};
+    $('#todayRuns').textContent = String(Number(t.runs) || 0);
+    $('#todayTaps').textContent = String(Number(t.taps) || 0);
+    const failures = Number(t.failures) || 0;
+    $('#todayFailures').textContent = String(failures);
+    $('#todayFailuresCell').classList.toggle('bad', failures > 0);
+  }
+
+  /* ── routine scheduler row + auto toggle ─────────────────────── */
+  function formatCountdown(seconds) {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function scheduleLine(sched, running) {
+    const s = sched || {};
+    const every = Number(s.every_min) || 60;
+    if (!s.enabled) return 'auto off';
+    const windowText = s.window_start && s.window_end ? ` · window ${s.window_start}–${s.window_end}` : '';
+    if (running) return `auto every ${every} min${windowText} · running now`;
+    if (s.next_run_in_s === null || s.next_run_in_s === undefined) return `auto every ${every} min${windowText} · next —`;
+    const when = s.in_window === false
+      ? `window opens in ${formatCountdown(s.next_run_in_s)}`
+      : `next ${formatCountdown(s.next_run_in_s)}`;
+    return `auto every ${every} min${windowText} · ${when}`;
+  }
+
+  function renderSchedule(snap) {
+    const sched = snap.schedule || {};
+    const running = !!(snap.engine && snap.engine.running);
+    const row = $('#routineSchedule');
+    row.textContent = scheduleLine(sched, running);
+    row.classList.toggle('on', !!sched.enabled);
+    const toggle = $('#routineAuto');
+    if (document.activeElement !== toggle) toggle.checked = !!sched.enabled;
+    toggle.disabled = !(snap.device && snap.device.connected) || state.scheduleBusy;
+  }
+
+  async function setScheduleEnabled(enabled) {
+    if (state.scheduleBusy) return;
+    state.scheduleBusy = true;
+    const toggle = $('#routineAuto');
+    toggle.disabled = true;
+    try {
+      const cfg = await api('/api/config');
+      cfg.schedule_enabled = !!enabled;
+      await api('/api/config', { method: 'PUT', body: cfg });
+      toast(enabled ? 'auto schedule on' : 'auto schedule off', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+      toggle.checked = !enabled;
+    } finally {
+      state.scheduleBusy = false;
+      if (state.snapshot) renderSnapshot();
+      else toggle.disabled = false;
+    }
+  }
+
+  $('#routineAuto').addEventListener('change', (ev) => {
+    setScheduleEnabled(ev.target.checked);
+  });
+
+  /* ── last stop frame thumbnail ───────────────────────────────── */
+  let stopFrameKey = '';
+
+  function renderStopFrames(frames) {
+    const list = Array.isArray(frames) ? frames : [];
+    const box = $('#routineFrame');
+    if (!list.length) {
+      box.hidden = true;
+      stopFrameKey = '';
+      return;
+    }
+    const latest = list[0];
+    const key = `${latest.name}:${latest.saved_at}`;
+    box.hidden = false;
+    if (key === stopFrameKey) return;
+    stopFrameKey = key;
+    $('#stopFrameName').textContent = latest.name;
+    const src = `/api/report/frames/latest?t=${encodeURIComponent(latest.saved_at || '')}`;
+    $('#stopFrameLink').href = src;
+    $('#stopFrameThumb').src = src;
   }
 
   $('#btnRunRoutine').addEventListener('click', async () => {
@@ -1053,6 +1146,16 @@
       : '';
     $('#cfgAutoRestart').checked = cfg.auto_restart ?? false;
     $('#cfgAutoRestartWait').value = cfg.auto_restart_wait_s ?? 0;
+    $('#cfgScheduleEnabled').checked = cfg.schedule_enabled ?? false;
+    $('#cfgScheduleEvery').value = cfg.schedule_every_min ?? 60;
+    $('#cfgScheduleStart').value = cfg.schedule_window_start ?? '';
+    $('#cfgScheduleEnd').value = cfg.schedule_window_end ?? '';
+    $('#cfgSaveStopFrame').checked = cfg.save_stop_frame ?? true;
+    $('#cfgWebhookUrl').value = cfg.webhook_url ?? '';
+    const hookEvents = Array.isArray(cfg.webhook_events) ? cfg.webhook_events : ['stopped', 'failure_limit', 'auto_restart'];
+    $('#cfgWebhookStopped').checked = hookEvents.includes('stopped');
+    $('#cfgWebhookFailureLimit').checked = hookEvents.includes('failure_limit');
+    $('#cfgWebhookAutoRestart').checked = hookEvents.includes('auto_restart');
 
     const body = $('#actionsBody');
     body.innerHTML = '';
@@ -1113,6 +1216,57 @@
     const n = Math.round(Number(ev.target.value || 0));
     state.draft.auto_restart_wait_s = Math.max(0, Math.min(3600, n));
     markDirty();
+  });
+  $('#cfgScheduleEnabled').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.schedule_enabled = ev.target.checked; markDirty(); });
+  $('#cfgScheduleEvery').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 60));
+    state.draft.schedule_every_min = Math.max(5, Math.min(1440, n));
+    markDirty();
+  });
+  $('#cfgScheduleStart').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.schedule_window_start = ev.target.value.trim(); markDirty(); });
+  $('#cfgScheduleEnd').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.schedule_window_end = ev.target.value.trim(); markDirty(); });
+  $('#cfgSaveStopFrame').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.save_stop_frame = ev.target.checked; markDirty(); });
+  $('#cfgWebhookUrl').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.webhook_url = ev.target.value.trim(); markDirty(); });
+
+  function syncWebhookEvents() {
+    if (!state.draft) return;
+    const list = [];
+    if ($('#cfgWebhookStopped').checked) list.push('stopped');
+    if ($('#cfgWebhookFailureLimit').checked) list.push('failure_limit');
+    if ($('#cfgWebhookAutoRestart').checked) list.push('auto_restart');
+    state.draft.webhook_events = list;
+    markDirty();
+  }
+  ['#cfgWebhookStopped', '#cfgWebhookFailureLimit', '#cfgWebhookAutoRestart'].forEach((sel) => {
+    $(sel).addEventListener('change', syncWebhookEvents);
+  });
+
+  $('#btnWebhookTest').addEventListener('click', async () => {
+    const btn = $('#btnWebhookTest');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    const out = $('#webhookTestOut');
+    out.textContent = 'sending…';
+    try {
+      const url = state.draft ? String(state.draft.webhook_url || '').trim() : '';
+      const res = await api('/api/webhook/test', { method: 'POST', body: { url } });
+      if (res && res.ok) {
+        toast('webhook test ok', 'ok');
+        out.textContent = `ok · ${res.detail || ''}`;
+      } else {
+        const detail = (res && res.detail) || 'unknown error';
+        toast(`webhook test failed: ${detail}`, 'err');
+        out.textContent = `failed · ${detail}`;
+      }
+    } catch (err) {
+      toast(`webhook test failed: ${err.message}`, 'err');
+      out.textContent = `failed · ${err.message}`;
+    } finally {
+      delete btn.dataset.busy;
+      btn.disabled = false;
+    }
   });
 
   $('#btnAddAction').addEventListener('click', () => {

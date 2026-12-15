@@ -44,6 +44,10 @@ class PauseBody(BaseModel):
     paused: bool = True
 
 
+class WebhookTestBody(BaseModel):
+    url: str = ""
+
+
 def encode_jpeg(frame, quality: int = 72) -> bytes:
     ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
     if not ok:
@@ -54,6 +58,7 @@ def encode_jpeg(frame, quality: int = 72) -> bytes:
 def create_app(state: AppState) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        state.scheduler_start()
         try:
             yield
         finally:
@@ -178,6 +183,12 @@ def create_app(state: AppState) -> FastAPI:
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @app.post("/api/webhook/test")
+    def api_webhook_test(body: WebhookTestBody | None = None) -> dict:
+        """POST a test notification now. Delivery problems come back as ok false, never a 500."""
+        url = body.url if body is not None else None
+        return state.webhook_test(url)
+
     # -- config --------------------------------------------------------
     @app.get("/api/config")
     def api_config() -> dict:
@@ -270,6 +281,27 @@ def create_app(state: AppState) -> FastAPI:
     @app.get("/api/doctor")
     def api_doctor() -> dict:
         return state.doctor()
+
+    @app.get("/api/report/frames")
+    def api_report_frames() -> Response:
+        """Saved stop frames, newest first (bounded to the last 10)."""
+        frames = state.list_stop_frames()
+        body = {"frames": frames, "count": len(frames), "latest": frames[0]["name"] if frames else None}
+        return JSONResponse(content=body, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/report/frames/latest")
+    def api_report_frame_latest() -> Response:
+        path = state.latest_stop_frame_path()
+        if path is None:
+            raise HTTPException(status_code=404, detail="no stop frame saved yet")
+        return Response(content=path.read_bytes(), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/report/frames/{name}")
+    def api_report_frame(name: str) -> Response:
+        path = state.stop_frame_path(name)
+        if path is None:
+            raise HTTPException(status_code=404, detail="no such stop frame")
+        return Response(content=path.read_bytes(), media_type="image/png", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/report")
     def api_report(fmt: str = Query(default="json", alias="format")) -> Response:

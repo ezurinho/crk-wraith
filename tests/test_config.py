@@ -841,3 +841,91 @@ def test_recover_taps_sequence_roundtrip_and_limits(tmp_path):
     path = tmp_path / "config" / "crk_config.json"
     cfg.save(path)
     assert Config.load(path).recover_taps == [[1120, 640], [1090, 620], [1240, 660]]
+
+
+# -- scheduler, stop frame, webhook settings (1.18.0) ----------------------
+
+
+def test_schedule_frame_and_webhook_defaults():
+    cfg = Config().normalised()
+    assert cfg.save_stop_frame is True
+    assert cfg.schedule_enabled is False
+    assert cfg.schedule_every_min == 60
+    assert cfg.schedule_window_start == "" and cfg.schedule_window_end == ""
+    assert cfg.webhook_url == ""
+    assert cfg.webhook_events == ["stopped", "failure_limit", "auto_restart"]
+    raw = cfg.to_json()
+    assert raw["schedule_enabled"] is False and raw["schedule_every_min"] == 60
+    assert raw["webhook_events"] == ["stopped", "failure_limit", "auto_restart"]
+    assert raw["save_stop_frame"] is True
+
+
+def test_schedule_frame_and_webhook_roundtrip_through_json_and_disk(tmp_path):
+    cfg = Config(
+        schedule_enabled=True, schedule_every_min=15, schedule_window_start="08:00", schedule_window_end="23:30",
+        save_stop_frame=False, webhook_url=" https://discord.com/api/webhooks/123/abc ",
+        webhook_events=["auto_restart", "stopped", "stopped"],
+    ).normalised()
+    assert cfg.schedule_every_min == 15
+    assert cfg.schedule_window_start == "08:00" and cfg.schedule_window_end == "23:30"
+    assert cfg.save_stop_frame is False
+    assert cfg.webhook_url == "https://discord.com/api/webhooks/123/abc"
+    assert cfg.webhook_events == ["stopped", "auto_restart"]      # deduped, canonical order
+    again = Config.from_json(cfg.to_json())
+    assert again == cfg
+    path = tmp_path / "cfg.json"
+    cfg.save(path)
+    assert Config.load(path) == cfg
+
+
+def test_schedule_fields_clamp_and_accept_strings():
+    low = Config(schedule_every_min=-10, schedule_enabled="false", save_stop_frame="0").normalised()
+    assert low.schedule_every_min == 5 and low.schedule_enabled is False and low.save_stop_frame is False
+    high = Config(schedule_every_min=99_999, schedule_enabled="yes", save_stop_frame="true").normalised()
+    assert high.schedule_every_min == 1440 and high.schedule_enabled is True and high.save_stop_frame is True
+    assert Config(schedule_every_min=None).normalised().schedule_every_min == 60
+    assert Config(schedule_every_min="30").normalised().schedule_every_min == 30
+
+
+def test_schedule_window_validation():
+    cfg = Config(schedule_window_start="08:00", schedule_window_end="23:00").normalised()
+    assert (cfg.schedule_window_start, cfg.schedule_window_end) == ("08:00", "23:00")
+    cfg = Config(schedule_window_start="22:00", schedule_window_end="06:00").normalised()
+    assert cfg.schedule_window_end == "06:00"
+    for bad in ("8:00", "24:00", "12:60", "noon", "08:00:00"):
+        with pytest.raises(ValueError, match="HH:MM"):
+            Config(schedule_window_start=bad, schedule_window_end="23:00").normalised()
+    with pytest.raises(ValueError, match="both schedule_window_start and schedule_window_end"):
+        Config(schedule_window_start="08:00").normalised()
+    with pytest.raises(ValueError, match="both schedule_window_start and schedule_window_end"):
+        Config(schedule_window_end="23:00").normalised()
+    with pytest.raises(ValueError, match="cannot be the same"):
+        Config(schedule_window_start="08:00", schedule_window_end="08:00").normalised()
+
+
+def test_webhook_url_and_events_validation():
+    assert Config(webhook_url="  ").normalised().webhook_url == ""
+    assert Config(webhook_url=None).normalised().webhook_url == ""
+    assert Config(webhook_url="http://127.0.0.1:9000/hook").normalised().webhook_url == "http://127.0.0.1:9000/hook"
+    with pytest.raises(ValueError, match="http"):
+        Config(webhook_url="ftp://example.test/hook").normalised()
+    with pytest.raises(ValueError, match="http"):
+        Config(webhook_url="discord.com/api/webhooks/x").normalised()
+    with pytest.raises(ValueError, match="http"):
+        Config(webhook_url="https://").normalised()
+    with pytest.raises(ValueError, match="too long"):
+        Config(webhook_url="https://example.test/" + "a" * 3000).normalised()
+    assert Config(webhook_events=[]).normalised().webhook_events == []
+    assert Config(webhook_events="failure_limit").normalised().webhook_events == ["failure_limit"]
+    with pytest.raises(ValueError, match="unknown webhook event"):
+        Config(webhook_events=["stopped", "exploded"]).normalised()
+    with pytest.raises(ValueError, match="webhook_events must be a list"):
+        Config(webhook_events=123).normalised()
+
+
+def test_old_config_without_new_keys_loads_with_defaults():
+    cfg = Config.from_json({"tick_ms": 500, "actions": []})
+    assert cfg.schedule_enabled is False and cfg.schedule_every_min == 60
+    assert cfg.schedule_window_start == "" and cfg.schedule_window_end == ""
+    assert cfg.save_stop_frame is True
+    assert cfg.webhook_url == "" and cfg.webhook_events == ["stopped", "failure_limit", "auto_restart"]

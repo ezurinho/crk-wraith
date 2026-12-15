@@ -158,12 +158,16 @@ class Engine:
         log: EventLog,
         config: Callable[[], Config],
         rng: random.Random | None = None,
+        on_event: Callable[[str, str, int, float, bool], None] | None = None,
+        on_stop_frame: Callable[[np.ndarray, str], None] | None = None,
     ) -> None:
         self._hub = hub
         self._store = store
         self._log = log
         self._config = config
         self._rng = rng or random.Random()
+        self._on_event = on_event              # (event, reason, taps, runtime_s, dry) for webhooks
+        self._on_stop_frame = on_stop_frame    # (frame, reason) when a run stops on its own
         self.stats = EngineStats()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -317,6 +321,7 @@ class Engine:
         period = 0.7
         fail_streak = 0
         last_cfg: Config | None = None
+        last_capture: np.ndarray | None = None
 
         while not self._stop.is_set():
             tick_start = time.monotonic()
@@ -381,6 +386,7 @@ class Engine:
                     self.stats.paused = False
 
                 frame = self._hub.frame(max_age=0.0)
+                last_capture = frame            # colour copy kept for the stop-frame snapshot
                 width = frame.shape[1]
                 scale = width / cfg.template_width if cfg.template_width else 1.0
                 templates = self._store.scaled(scale)
@@ -624,8 +630,30 @@ class Engine:
         detail = f" — {self.stats.stop_reason}" if self.stats.stop_reason else ""
         log.add("info", f"engine stopped{detail}")
         self._archive_run(ended_at=self.stats.ended_at)
+        if self.stats.stop_reason:
+            # a run that ended on its own (not manual Stop): snapshot the last frame and fire the event
+            if last_capture is not None:
+                self._emit_stop_frame(last_capture, self.stats.stop_reason)
+            event = "failure_limit" if stop_kind(self.stats.stop_reason) == "failure_limit" else "stopped"
+            self._emit(event, self.stats.stop_reason)
 
     # -- helpers -------------------------------------------------------
+    def _emit(self, event: str, reason: str) -> None:
+        if self._on_event is None:
+            return
+        try:
+            self._on_event(event, reason, int(self.stats.taps), round(self.stats.uptime, 1), bool(self.stats.dry))
+        except Exception as exc:
+            self._log.warn(f"event hook failed: {type(exc).__name__}: {exc}")
+
+    def _emit_stop_frame(self, frame: np.ndarray, reason: str) -> None:
+        if self._on_stop_frame is None:
+            return
+        try:
+            self._on_stop_frame(frame, reason)
+        except Exception as exc:
+            self._log.warn(f"stop frame save failed: {type(exc).__name__}: {exc}")
+
     def _failed_tick(self, text: str, streak: int, cfg: Config | None) -> int:
         """Book a failed tick, back off exponentially, and attempt a device reconnect on schedule."""
         streak += 1
@@ -696,6 +724,7 @@ class Engine:
             self._log.info(f"auto-restart in {wait_s}s — {reason}")
         if self._stop.wait(wait_s):
             return False                      # user stop during the delay
+        self._emit("auto_restart", reason)
         self.stats.stop_reason = ""
         self.stats.started_at = time.time()   # a fresh run: uptime and max_runtime restart
         self.stats.restarts += 1

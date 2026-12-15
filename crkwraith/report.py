@@ -63,6 +63,7 @@ def build_report(snap: dict, generated_at: str | None = None) -> dict:
         "actions": actions,
         "config": cfg,
         "templates": [t.get("name", "") for t in snap.get("templates", [])],
+        "stop_frames": [dict(frame) for frame in (snap.get("stop_frames") or [])],
     }
 
 
@@ -76,6 +77,8 @@ def render_markdown(report: dict) -> str:
     """Render a report dict as a markdown sheet: header, engine numbers, actions table, config."""
     engine = report.get("engine") or {}
     device = report.get("device") or {}
+    frames = report.get("stop_frames") or []
+    latest_frame = frames[0].get("name") if frames else None
     lines = [
         f"# CRK Wraith run report — {report.get('generated_at', '')}",
         "",
@@ -114,6 +117,7 @@ def render_markdown(report: dict) -> str:
             f"| last target | {_cell(engine.get('last_target') or '-')} |",
             f"| last error | {_cell(engine.get('last_error') or '-')} |",
             f"| missing | {_cell(', '.join(engine.get('missing') or []))} |",
+            f"| last stop frame | {_cell(latest_frame or '-')} |",
             "",
         ]
     actions = report.get("actions") or []
@@ -142,5 +146,11 @@ def render_markdown(report: dict) -> str:
     ]
     for key, value in (report.get("config") or {}).items():
         lines.append(f"| {key} | {_cell(value)} |")
+    lines.append("")
+    lines += ["## Stop frames", ""]
+    if frames:
+        lines += [f"- {_cell(frame.get('name'))} ({frame.get('bytes', 0)} bytes)" for frame in frames[:10]]
+    else:
+        lines.append("No stop frames saved.")
     lines.append("")
     return "\n".join(lines)

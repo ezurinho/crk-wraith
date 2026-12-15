@@ -2,9 +2,14 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
+import time
+from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
+
+import cv2
 
 from . import __version__
 from .adb import DEFAULT_PORT, AdbError, Device, detect_adb
@@ -14,9 +19,15 @@ from .engine import Engine, FrameHub
 from .events import EventLog
 from .probe import check_templates, probe_actions
 from .report import build_report, render_markdown
+from .scheduler import in_window, next_eligible_at
 from .templates import TemplateStore
+from .webhook import WebhookNotifier
 
 MAX_PIXEL_DIM = 8192
+STOP_FRAMES_MAX = 10
+STOP_FRAME_RE = re.compile(r"^stop-\d{8}-\d{6}-\d{3}(?:-\d+)?\.png$")
+SCHEDULE_TICK_S = 0.25             # how often the scheduler thread checks the clock
+SCHEDULE_RETRY_S = 30.0            # wait before retrying a routine that could not start
 
 
 class StateError(RuntimeError):
@@ -27,14 +38,23 @@ class AppState:
     def __init__(self, home: Path, demo: bool = False, routine: bool = False) -> None:
         self.home = Path(home)
         self.config_path = self.home / "config" / "crk_config.json"
+        self.reports_dir = self.home / "reports"
         self.demo = demo or routine
         self.routine = routine
         self.log = EventLog()
         self.store = TemplateStore(self.home / "templates")
         self._lock = threading.RLock()
+        self._frame_lock = threading.Lock()
+        self._sched_lock = threading.RLock()
         self.config = self._load_config()
         self._doctor_lock = threading.Lock()
         self._doctor_cache: dict | None = None
+        self.webhook = WebhookNotifier(self.log)
+        self._next_run_at: float | None = None
+        self._seen_running = False
+        self._schedule_warned = ""
+        self._schedule_stop = threading.Event()
+        self._scheduler_thread: threading.Thread | None = None
         self.device: Device | None = None
         self.hub: FrameHub | None = None
         self.engine: Engine | None = None
@@ -43,7 +63,7 @@ class AppState:
 
             self.device = RoutineDevice()  # type: ignore[assignment]
             self.hub = self._make_hub(self.device)
-            self.engine = Engine(self.hub, self.store, self.log, lambda: self.config)
+            self.engine = self._make_engine(self.hub)
             if not self.store.list():
                 seed_routine(self)      # first run: templates and routine config are ready to go
             self.log.info("routine demo ready — reward tiles, battle, ready, claim, confirm, out-of-tickets")
@@ -52,7 +72,7 @@ class AppState:
 
             self.device = DemoDevice()  # type: ignore[assignment]
             self.hub = self._make_hub(self.device)
-            self.engine = Engine(self.hub, self.store, self.log, lambda: self.config)
+            self.engine = self._make_engine(self.hub)
             self.log.info("demo device ready — synthetic 1280x720 screen, no emulator needed")
         else:
             adb = detect_adb()
@@ -60,10 +80,28 @@ class AppState:
                 self.log.info(f"adb detected: {adb}")
             else:
                 self.log.warn("adb not found — set CRK_WRAITH_ADB or point the dashboard at it")
+        if self.engine is not None and self.config.schedule_enabled:
+            self._next_run_at = time.time()      # schedule was on: resume it as soon as the server is up
 
     # -- config --------------------------------------------------------
     def _make_hub(self, device) -> FrameHub:
         return FrameHub(device, fast=lambda: self.config.fast_capture)
+
+    def _make_engine(self, hub: FrameHub) -> Engine:
+        return Engine(hub, self.store, self.log, lambda: self.config,
+                      on_event=self._on_engine_event, on_stop_frame=self._on_stop_frame)
+
+    def _on_engine_event(self, event: str, reason: str, taps: int, runtime_s: float, dry: bool) -> None:
+        with self._lock:
+            url = self.config.webhook_url
+            events = list(self.config.webhook_events)
+        self.webhook.notify(url, events, event, reason, taps, runtime_s, dry)
+
+    def _on_stop_frame(self, frame, reason: str) -> None:
+        with self._lock:
+            enabled = self.config.save_stop_frame
+        if enabled:
+            self.save_stop_frame(frame, reason)
 
     def _load_config(self) -> Config:
         try:
@@ -82,8 +120,10 @@ class AppState:
         except (ValueError, TypeError, KeyError) as exc:
             raise StateError(str(exc)) from exc
         with self._lock:
+            old = self.config
             self._save_active(cfg)
             self.config = cfg
+        self._sync_schedule_after_config(old, cfg)
         self.log.info(f"config saved — {len(cfg.actions)} actions, tick {cfg.tick_ms} ms")
         return cfg.to_json()
 
@@ -145,9 +185,11 @@ class AppState:
         except (ValueError, TypeError, KeyError, OSError) as exc:
             raise StateError(f"profile {clean} is unreadable: {exc}") from exc
         with self._lock:
+            old = self.config
             self._save_active(cfg)
             self.config = cfg
             engine = self.engine
+        self._sync_schedule_after_config(old, cfg)
         if engine is not None:
             engine.reset_state()    # old profile's cooldowns/streaks must not leak into the new one
         self.log.info(f"profile loaded: {clean} — {len(cfg.actions)} actions, tick {cfg.tick_ms} ms")
@@ -183,7 +225,7 @@ class AppState:
         with self._lock:
             self.device = device
             self.hub = self._make_hub(device)
-            self.engine = Engine(self.hub, self.store, self.log, lambda: self.config)
+            self.engine = self._make_engine(self.hub)
         self.log.info(f"connected to {device.serial} — {width}x{height}")
         return self.snapshot()["device"]
 
@@ -222,11 +264,13 @@ class AppState:
         return {"templates": rows, "confidence": cfg.confidence, "count": len(rows)}
 
     def shutdown(self) -> None:
-        """Stop the engine before the server process exits."""
+        """Stop the scheduler and the engine before the server process exits."""
+        self.scheduler_stop()
         with self._lock:
             engine = self.engine
         if engine is not None and engine.running:
             engine.stop()
+        self.webhook.wait(1.0)
 
     # -- engine --------------------------------------------------------
     def engine_start(self, dry: bool = False) -> dict:
@@ -240,8 +284,16 @@ class AppState:
 
     def engine_stop(self) -> dict:
         with self._lock:
-            if self.engine is not None:
-                self.engine.stop()
+            engine = self.engine
+            cfg = self.config
+        if engine is not None:
+            engine.stop()
+        with self._sched_lock:
+            self._seen_running = False
+            if cfg.schedule_enabled and engine is not None:
+                # manual Stop resets the timer: the next automatic run waits a full interval from now
+                self._next_run_at = time.time() + cfg.schedule_every_min * 60.0
+                self._schedule_warned = ""
         return self.snapshot()["engine"]
 
     def engine_run_routine(self) -> dict:
@@ -301,6 +353,229 @@ class AppState:
             self.engine.reset_stats()
         self.log.info("session reset (counters zeroed)")
         return self.snapshot()["engine"]
+
+    # -- routine scheduler ---------------------------------------------
+    def _sync_schedule_after_config(self, old: Config, new: Config) -> None:
+        """Arm the timer when the schedule is switched on; disarm it when switched off."""
+        with self._sched_lock:
+            if not new.schedule_enabled:
+                self._next_run_at = None
+                self._schedule_warned = ""
+                return
+            if not old.schedule_enabled:
+                engine_running = bool(self.engine is not None and self.engine.running)
+                self._seen_running = engine_running
+                # first automatic run is due now when the loop is idle; a running loop arms N min after it ends
+                self._next_run_at = None if engine_running else time.time()
+                self._schedule_warned = ""
+
+    def _schedule_json(self, now: float | None = None) -> dict:
+        moment = time.time() if now is None else float(now)
+        with self._lock:
+            cfg = self.config
+        with self._sched_lock:
+            next_at = self._next_run_at
+        eligible = None
+        if cfg.schedule_enabled and next_at is not None:
+            eligible = next_eligible_at(next_at, cfg.schedule_window_start, cfg.schedule_window_end)
+        return {
+            "enabled": bool(cfg.schedule_enabled),
+            "every_min": int(cfg.schedule_every_min),
+            "window_start": cfg.schedule_window_start,
+            "window_end": cfg.schedule_window_end,
+            "in_window": in_window(moment, cfg.schedule_window_start, cfg.schedule_window_end),
+            "next_run_at": round(eligible, 3) if eligible is not None else None,
+            "next_run_in_s": max(0, round(eligible - moment)) if eligible is not None else None,
+        }
+
+    def schedule_tick(self, now: float | None = None) -> dict:
+        """One scheduler pass: start the routine when due and inside the window. Safe to call with a fake clock."""
+        moment = time.time() if now is None else float(now)
+        with self._lock:
+            cfg = self.config
+            engine = self.engine
+            device = self.device
+        should_start = False
+        blocked: str | None = None
+        with self._sched_lock:
+            if not cfg.schedule_enabled:
+                self._next_run_at = None
+                self._schedule_warned = ""
+            else:
+                running = bool(engine is not None and engine.running)
+                was_running = self._seen_running
+                if running:
+                    self._seen_running = True
+                else:
+                    self._seen_running = False
+                    if was_running:
+                        # a run just finished or was stopped: next one a full interval later
+                        self._next_run_at = moment + cfg.schedule_every_min * 60.0
+                        self._schedule_warned = ""
+                    elif self._next_run_at is None:
+                        self._next_run_at = moment
+                    if (self._next_run_at is not None and moment >= self._next_run_at
+                            and in_window(moment, cfg.schedule_window_start, cfg.schedule_window_end)):
+                        if engine is not None and device is not None and getattr(device, "connected", False):
+                            should_start = True
+        if should_start:
+            try:
+                self.engine_run_routine()
+                with self._sched_lock:
+                    self._next_run_at = None
+                    self._seen_running = True
+                    self._schedule_warned = ""
+                self.log.info("schedule: routine started")
+            except StateError as exc:
+                blocked = str(exc)
+                with self._sched_lock:
+                    self._next_run_at = moment + SCHEDULE_RETRY_S
+                    first = self._schedule_warned != blocked
+                    self._schedule_warned = blocked
+                if first:
+                    self.log.warn(f"schedule: routine not started — {blocked}")
+        result = self._schedule_json(moment)
+        if blocked is not None:
+            result["blocked"] = blocked
+        return result
+
+    def scheduler_start(self) -> None:
+        """Start the background scheduler thread (idempotent; called from the app lifespan)."""
+        with self._sched_lock:
+            if self._scheduler_thread is not None and self._scheduler_thread.is_alive():
+                return
+            self._schedule_stop.clear()
+            self._scheduler_thread = threading.Thread(target=self._scheduler_loop, name="crk-scheduler", daemon=True)
+            self._scheduler_thread.start()
+
+    def _scheduler_loop(self) -> None:
+        while not self._schedule_stop.wait(SCHEDULE_TICK_S):
+            try:
+                self.schedule_tick()
+            except Exception as exc:            # a bad clock/config must never kill the timer thread
+                self.log.warn(f"schedule tick failed: {type(exc).__name__}: {exc}")
+
+    def scheduler_stop(self) -> None:
+        self._schedule_stop.set()
+        with self._sched_lock:
+            thread = self._scheduler_thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(1.0)
+        with self._sched_lock:
+            if self._scheduler_thread is thread:
+                self._scheduler_thread = None
+
+    # -- webhook test --------------------------------------------------
+    def webhook_test(self, url: str | None = None) -> dict:
+        """POST a synchronous test notification. Uses the saved URL when `url` is blank."""
+        with self._lock:
+            saved = self.config.webhook_url
+        target = str(url).strip() if url is not None and str(url).strip() else saved
+        result = self.webhook.test(target)
+        if result.get("ok"):
+            self.log.info(f"webhook test ok · {result.get('detail', '')}")
+        else:
+            self.log.warn(f"webhook test failed · {result.get('detail', '')}")
+        return result
+
+    # -- stop frames ---------------------------------------------------
+    def save_stop_frame(self, frame, reason: str = "", now: float | None = None) -> str | None:
+        """Write the last captured frame as reports/stop-<stamp>.png; keep the newest 10."""
+        if frame is None or not hasattr(frame, "shape"):
+            return None
+        ok, buf = cv2.imencode(".png", frame)
+        if not ok:
+            raise ValueError("could not encode stop frame")
+        data = buf.tobytes()
+        stamp = datetime.fromtimestamp(time.time() if now is None else float(now))
+        base = f"stop-{stamp.strftime('%Y%m%d-%H%M%S')}-{stamp.microsecond // 1000:03d}"
+        with self._frame_lock:
+            self.reports_dir.mkdir(parents=True, exist_ok=True)
+            name = f"{base}.png"
+            suffix = 2
+            while (self.reports_dir / name).exists():
+                name = f"{base}-{suffix}.png"
+                suffix += 1
+            target = self.reports_dir / name
+            tmp = self.reports_dir / f".{name}.tmp"
+            tmp.write_bytes(data)
+            tmp.replace(target)
+            self._prune_stop_frames()
+        self.log.info(f"stop frame saved: {name}" + (f" — {reason}" if reason else ""))
+        return name
+
+    def _prune_stop_frames(self, keep: int = STOP_FRAMES_MAX) -> None:
+        frames = sorted(self.reports_dir.glob("stop-*.png"), key=lambda path: path.name)
+        if len(frames) <= keep:
+            return
+        for old in frames[: len(frames) - keep]:
+            try:
+                old.unlink()
+            except OSError:
+                pass
+
+    def list_stop_frames(self) -> list[dict]:
+        """Saved stop frames, newest first (bounded to the last 10)."""
+        with self._frame_lock:
+            if not self.reports_dir.is_dir():
+                return []
+            paths = [path for path in self.reports_dir.iterdir()
+                     if path.is_file() and STOP_FRAME_RE.match(path.name)]
+            paths.sort(key=lambda path: path.name, reverse=True)
+            frames: list[dict] = []
+            for path in paths[:STOP_FRAMES_MAX]:
+                try:
+                    info = path.stat()
+                except OSError:
+                    continue
+                frames.append({
+                    "name": path.name,
+                    "url": f"/api/report/frames/{path.name}",
+                    "bytes": int(info.st_size),
+                    "saved_at": round(info.st_mtime, 3),
+                })
+            return frames
+
+    def stop_frame_path(self, name: str) -> Path | None:
+        """Resolve one saved stop frame by exact safe name; None when missing or invalid."""
+        if not STOP_FRAME_RE.match(str(name or "")):
+            return None
+        with self._frame_lock:
+            root = self.reports_dir.resolve()
+            path = (self.reports_dir / name).resolve()
+            if path.parent != root or not path.is_file():
+                return None
+            return path
+
+    def latest_stop_frame_path(self) -> Path | None:
+        frames = self.list_stop_frames()
+        return self.stop_frame_path(frames[0]["name"]) if frames else None
+
+    # -- today summary -------------------------------------------------
+    def _today_summary(self, now: datetime | None = None) -> dict:
+        """Runs, taps and failures for the local calendar day: finished history plus a live run."""
+        today = (now or datetime.now()).date()
+        with self._lock:
+            engine = self.engine
+            history = engine.history() if engine is not None else []
+            live = None
+            if engine is not None and engine.running:
+                stats = engine.stats
+                live = (stats.started_at, int(stats.taps), int(stats.failures))
+        runs = taps = failures = 0
+        for run in history:
+            ended = float(run.get("ended_at") or 0.0)
+            if ended and datetime.fromtimestamp(ended).date() == today:
+                runs += 1
+                taps += int(run.get("taps") or 0)
+                failures += int(run.get("failures") or 0)
+        if live is not None:
+            started, live_taps, live_failures = live
+            if started and datetime.fromtimestamp(started).date() == today:
+                runs += 1
+                taps += live_taps
+                failures += live_failures
+        return {"date": today.isoformat(), "runs": runs, "taps": taps, "failures": failures}
 
     def report(self) -> dict:
         """Run summary for the dashboard / tools: device, engine numbers, per-action fires and config."""
@@ -476,4 +751,7 @@ class AppState:
                 "templates": [info.to_json() for info in self.store.list()],
                 "profiles": self.list_profiles(),
                 "config": self.config.to_json(),
+                "schedule": self._schedule_json(),
+                "today": self._today_summary(),
+                "stop_frames": self.list_stop_frames(),
             }

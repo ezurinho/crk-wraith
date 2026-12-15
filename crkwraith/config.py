@@ -5,10 +5,14 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 NAME_RE = re.compile(r"[^a-z0-9_-]+")
 TAP_RE = re.compile(r"^\s*(-?\d+)\s*,\s*(-?\d+)\s*$")
+HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 DEFAULT_PORT = 16384
+WEBHOOK_EVENTS: tuple[str, ...] = ("stopped", "failure_limit", "auto_restart")
+MAX_WEBHOOK_URL = 2048
 # Windows device names: a template called "con" would open the console device, not a file
 RESERVED_NAMES = frozenset(
     {"con", "prn", "aux", "nul"}
@@ -53,6 +57,50 @@ def _as_bool(value: object) -> bool:
 
 
 PACKAGE_RE = re.compile(r"^[a-z0-9][a-z0-9._]*$")
+
+
+def clean_webhook_url(raw: object) -> str:
+    """Blank turns webhooks off; anything else must be an http(s) URL with a host."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    if len(text) > MAX_WEBHOOK_URL:
+        raise ValueError("webhook_url is too long")
+    parts = urlsplit(text)
+    if parts.scheme.lower() not in {"http", "https"} or not parts.netloc:
+        raise ValueError("webhook_url must start with http:// or https://")
+    return text
+
+
+def clean_webhook_events(raw: object) -> list[str]:
+    """Known event names only, deduped, canonical order; None/missing means all three."""
+    if raw is None:
+        return list(WEBHOOK_EVENTS)
+    if isinstance(raw, str):
+        items: list = [raw]
+    elif isinstance(raw, (list, tuple)):
+        items = list(raw)
+    else:
+        raise ValueError("webhook_events must be a list of event names")
+    chosen: set[str] = set()
+    for item in items:
+        name = str(item).strip().lower()
+        if not name:
+            continue
+        if name not in WEBHOOK_EVENTS:
+            raise ValueError(f"unknown webhook event: {name!r} (use {', '.join(WEBHOOK_EVENTS)})")
+        chosen.add(name)
+    return [event for event in WEBHOOK_EVENTS if event in chosen]
+
+
+def clean_hhmm(raw: object, label: str) -> str:
+    """Optional clock time HH:MM (00:00-23:59); blank stays blank."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    if not HHMM_RE.match(text):
+        raise ValueError(f"{label} must look like HH:MM (00:00-23:59) — got {text!r}")
+    return text
 
 
 def parse_point(raw: object, label: str) -> list[int] | None:
@@ -196,6 +244,13 @@ class Config:
     quiet_template: str = ""              # expected idle screen (battle): holds off stuck recovery
     auto_restart: bool = False            # a stop condition starts a fresh run instead of ending the loop
     auto_restart_wait_s: int = 0          # pause before that fresh run
+    save_stop_frame: bool = True          # keep the last frame as reports/stop-<stamp>.png on a natural stop
+    schedule_enabled: bool = False        # run routine automatically every schedule_every_min minutes
+    schedule_every_min: int = 60          # 5..1440 minutes between automatic routine runs
+    schedule_window_start: str = ""       # "HH:MM"; blank = any time (window needs both ends)
+    schedule_window_end: str = ""
+    webhook_url: str = ""                 # http(s) URL for run events; blank = off
+    webhook_events: list[str] = field(default_factory=lambda: list(WEBHOOK_EVENTS))
     stuck_after_ticks: int = 0            # 0 = off; consecutive idle ticks before a blind recovery tap
     recover_max: int = 3                  # ceiling on recovery taps per run before the engine stops
     recover_tap: list[int] | None = None  # blind tap point [x, y] used when nothing matches
@@ -245,6 +300,14 @@ class Config:
             if point is not None:
                 recover_points.append(point)
         recover_points = recover_points[:4]
+        window_start = clean_hhmm(self.schedule_window_start, "schedule_window_start")
+        window_end = clean_hhmm(self.schedule_window_end, "schedule_window_end")
+        if bool(window_start) != bool(window_end):
+            raise ValueError("schedule window needs both schedule_window_start and schedule_window_end")
+        if window_start and window_start == window_end:
+            raise ValueError("schedule window start and end cannot be the same time")
+        webhook_url = clean_webhook_url(self.webhook_url)
+        webhook_events = clean_webhook_events(self.webhook_events)
         retry_base = int(clamp(int(self.retry_base_ms), 200, 60_000))
         retry_max = int(clamp(int(self.retry_max_ms), 1_000, 120_000))
         if retry_max < retry_base:
@@ -269,6 +332,13 @@ class Config:
             quiet_template=quiet_template,
             auto_restart=bool(self.auto_restart),
             auto_restart_wait_s=int(clamp(_as_int_default(self.auto_restart_wait_s, 0), 0, 3600)),
+            save_stop_frame=_as_bool(self.save_stop_frame),
+            schedule_enabled=_as_bool(self.schedule_enabled),
+            schedule_every_min=int(clamp(_as_int_default(self.schedule_every_min, 60), 5, 1440)),
+            schedule_window_start=window_start,
+            schedule_window_end=window_end,
+            webhook_url=webhook_url,
+            webhook_events=webhook_events,
             stuck_after_ticks=int(clamp(_as_int_default(self.stuck_after_ticks, 0), 0, 1000)),
             recover_max=int(clamp(_as_int_default(self.recover_max, 3), 0, 100)),
             recover_tap=recover_point,
@@ -297,6 +367,13 @@ class Config:
             "quiet_template": self.quiet_template,
             "auto_restart": self.auto_restart,
             "auto_restart_wait_s": self.auto_restart_wait_s,
+            "save_stop_frame": self.save_stop_frame,
+            "schedule_enabled": self.schedule_enabled,
+            "schedule_every_min": self.schedule_every_min,
+            "schedule_window_start": self.schedule_window_start,
+            "schedule_window_end": self.schedule_window_end,
+            "webhook_url": self.webhook_url,
+            "webhook_events": list(self.webhook_events),
             "stuck_after_ticks": self.stuck_after_ticks,
             "recover_max": self.recover_max,
             "recover_tap": list(self.recover_tap) if self.recover_tap else None,
@@ -331,6 +408,13 @@ class Config:
             quiet_template=str(raw.get("quiet_template") or ""),
             auto_restart=_as_bool(raw.get("auto_restart", False)),
             auto_restart_wait_s=_as_int_default(raw.get("auto_restart_wait_s"), 0),
+            save_stop_frame=_as_bool(raw.get("save_stop_frame", True)),
+            schedule_enabled=_as_bool(raw.get("schedule_enabled", False)),
+            schedule_every_min=_as_int_default(raw.get("schedule_every_min"), 60),
+            schedule_window_start=str(raw.get("schedule_window_start") or ""),
+            schedule_window_end=str(raw.get("schedule_window_end") or ""),
+            webhook_url=str(raw.get("webhook_url") or ""),
+            webhook_events=(raw["webhook_events"] if "webhook_events" in raw else list(WEBHOOK_EVENTS)),
             stuck_after_ticks=_as_int_default(raw.get("stuck_after_ticks"), 0),
             recover_max=_as_int_default(raw.get("recover_max"), 3),
             recover_tap=parse_point(raw.get("recover_tap"), "recover_tap"),

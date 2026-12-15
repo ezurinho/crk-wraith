@@ -111,6 +111,9 @@ def main() -> int:
                       stat: g('.stat span', 'textTransform'),
                       title: g('.card-title', 'textTransform'),
                       field: g('.field > span', 'textTransform'),
+                      today: g('.today-cell span', 'textTransform'),
+                      schedule: g('.routine-schedule', 'textTransform'),
+                      frame: g('.routine-frame-label', 'textTransform'),
                     },
                     btnDur: secs(g('.btn', 'transitionDuration')),
                     navDur: secs(g('.nav-btn', 'transitionDuration')),
@@ -185,6 +188,8 @@ def main() -> int:
                 page.click("#btnUpdateCheck")
                 wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('v9.9.9 is out')")
                 check(page.get_attribute("#updStatus", "class") == "update-status new", "newer release is reported")
+                check(page.locator("#todayStrip .today-cell").count() == 3, "today strip has three header cells")
+                check(page.inner_text("#todayStrip").count("today") == 3, "today cells are labelled runs, taps and failures")
                 page.click("#btnUpdateCheck")
                 wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('could not reach github')")
                 check(page.get_attribute("#updStatus", "class") == "update-status err", "update check error is shown")
@@ -301,6 +306,9 @@ def main() -> int:
                 state_hist = get_json(base, "/api/state")["engine"]
                 check(len(state_hist["history"]) >= 1 and len(state_hist["recent"]) >= 1,
                       "engine state exposes recent steps and finished-run history")
+                wait_until(page, "() => Number(document.querySelector('#todayRuns').textContent) >= 1")
+                check(int(page.inner_text("#todayTaps")) >= 1,
+                      "header today strip counts runs and taps from finished runs")
 
                 # ── copy log: the clipboard stub receives the formatted event text ──
                 page.evaluate("""() => {
@@ -556,6 +564,102 @@ def main() -> int:
                           lambda c: c.get("max_failures") == 0 and c.get("recover_taps") == [])
                 check(True, "clearing max failures and recovery sequence saves back")
 
+                # ── scheduler, stop frame and webhook settings: save, come back, send test ──
+                page.wait_for_timeout(600)
+                check(page.is_checked("#cfgSaveStopFrame"), "save stop frame toggle defaults on")
+                check(not page.is_checked("#cfgScheduleEnabled") and page.input_value("#cfgScheduleEvery") == "60",
+                      "schedule settings start off with 60 min")
+                check(all(page.is_checked(sel) for sel in
+                          ("#cfgWebhookStopped", "#cfgWebhookFailureLimit", "#cfgWebhookAutoRestart")),
+                      "all three webhook events start checked")
+                page.fill("#cfgScheduleEvery", "15")
+                page.fill("#cfgScheduleStart", "08:00")
+                page.fill("#cfgScheduleEnd", "23:00")
+                page.fill("#cfgWebhookUrl", "http://127.0.0.1:9/hook")
+                page.locator("label:has(#cfgWebhookAutoRestart)").click()
+                page.locator("label:has(#cfgScheduleEnabled)").click()
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("schedule_enabled") is True and c.get("schedule_every_min") == 15
+                          and c.get("schedule_window_start") == "08:00" and c.get("schedule_window_end") == "23:00"
+                          and c.get("webhook_url") == "http://127.0.0.1:9/hook"
+                          and c.get("webhook_events") == ["stopped", "failure_limit"])
+                check(True, "schedule, window, webhook url and events save to the config")
+                check(page.evaluate(
+                    "() => document.querySelector('#cfgScheduleEvery').value === '15'"
+                    " && document.querySelector('#cfgScheduleStart').value === '08:00'"
+                    " && document.querySelector('#cfgScheduleEnd').value === '23:00'"
+                    " && document.querySelector('#cfgWebhookUrl').value === 'http://127.0.0.1:9/hook'"
+                    " && document.querySelector('#cfgScheduleEnabled').checked === true"),
+                    "saved schedule and webhook values come back into the inputs")
+                page.click('.nav-btn[data-view="control"]')
+                wait_until(page, "() => document.querySelector('#routineSchedule').textContent.includes('auto every 15 min')")
+                check("window 08:00–23:00" in page.inner_text("#routineSchedule")
+                      and page.is_checked("#routineAuto"),
+                      f"routine card shows the schedule row and auto toggle ({page.inner_text('#routineSchedule')})")
+                payloads = iter([
+                    {"ok": True, "detail": "HTTP 204", "url": "http://127.0.0.1:9/hook", "status": 200},
+                    {"ok": False, "detail": "HTTP 500", "url": "http://127.0.0.1:9/hook", "status": 200},
+                ])
+                seen_bodies: list[dict] = []
+
+                def webhook_test_route(route):
+                    seen_bodies.append(route.request.post_data_json)
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps(next(payloads)))
+
+                page.route("**/api/webhook/test", webhook_test_route)
+                page.click('.nav-btn[data-view="actions"]')
+                wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length >= 1")
+                check(page.inner_text("#btnWebhookTest") == "send test", "send test button is in the webhook settings")
+                page.click("#btnWebhookTest")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('webhook test ok'))")
+                wait_until(page, "() => document.querySelector('#webhookTestOut').textContent.includes('ok')")
+                check(seen_bodies[-1] == {"url": "http://127.0.0.1:9/hook"},
+                      "send test posts the draft webhook url")
+                page.click("#btnWebhookTest")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.err')]"
+                                 ".some(t => t.textContent.includes('webhook test failed'))")
+                wait_until(page, "() => document.querySelector('#webhookTestOut').textContent.includes('failed')")
+                check(True, "webhook test failure shows a failed toast and status line")
+                page.unroute("**/api/webhook/test")
+                # the auto toggle in the Routine card flips the same saved setting off
+                page.click('.nav-btn[data-view="control"]')
+                wait_until(page, "() => document.querySelector('#routineAuto').checked === true")
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.locator("label:has(#routineAuto)").click()
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config", lambda c: c.get("schedule_enabled") is False)
+                wait_until(page, "() => document.querySelector('#routineSchedule').textContent === 'auto off'")
+                check(not page.is_checked("#routineAuto"), "routine card auto toggle turns the schedule off")
+                # turn the saved settings back to defaults for the rest of the run
+                page.click('.nav-btn[data-view="actions"]')
+                wait_until(page, "() => document.querySelector('#cfgTick').value === '555'")
+                page.fill("#cfgScheduleEvery", "60")
+                page.fill("#cfgScheduleStart", "")
+                page.fill("#cfgScheduleEnd", "")
+                page.fill("#cfgWebhookUrl", "")
+                page.locator("label:has(#cfgWebhookAutoRestart)").click()
+                page.wait_for_timeout(700)
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("schedule_every_min") == 60 and c.get("webhook_url") == ""
+                          and c.get("webhook_events") == ["stopped", "failure_limit", "auto_restart"])
+                check(True, "schedule and webhook settings clear back to defaults")
+
                 # ── templates view: grid + delete ──
                 page.click('.nav-btn[data-view="templates"]')
                 wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 4")
@@ -635,6 +739,25 @@ def main() -> int:
                 check(True, "run routine once runs to the stop template and shows the stop reason")
                 check(len(get_json(base, "/api/state")["engine"]["history"]) == 1,
                       "first routine run is archived in the run history")
+                # stop-frame snapshot: saved by the engine, listed over HTTP and shown in the Routine card
+                wait_until(page, "() => !document.querySelector('#routineFrame').hidden")
+                wait_until(page, "() => document.querySelector('#stopFrameThumb').naturalWidth > 0", timeout=8000)
+                frame_src = page.get_attribute("#stopFrameThumb", "src")
+                check("/api/report/frames/latest" in frame_src, "routine card shows the last stop frame thumb")
+                check(page.inner_text("#stopFrameName").endswith(".png"),
+                      "stop frame thumb names the saved snapshot")
+                frame_state = get_json(base, "/api/state")
+                frame_list = get_json(base, "/api/report/frames")
+                check(frame_list["count"] >= 1 and frame_list["latest"] == frame_state["stop_frames"][0]["name"],
+                      "stop frame endpoint lists the snapshot saved by the routine stop")
+                with urllib.request.urlopen(base + "/api/report/frames/latest", timeout=10) as res:
+                    check(res.status == 200 and res.headers.get("content-type") == "image/png" and len(res.read()) > 100,
+                          "latest stop frame endpoint serves a PNG")
+                # today strip counts the finished routine run from the server summary
+                wait_until(page, "() => document.querySelector('#todayRuns').textContent === '1'")
+                check(page.inner_text("#todayTaps") == "19" and page.inner_text("#todayFailures") == "0",
+                      "header today strip shows runs, taps and failures for the day")
+                check(page.inner_text("#routineSchedule") == "auto off", "routine schedule row starts off")
                 steps = page.evaluate("() => [...document.querySelectorAll('#routineTimeline .step-chip')].map(c => c.textContent)")
                 check(any("rewards" in s for s in steps) and any("stuck-recovery" in s for s in steps),
                       f"step timeline lists the routine steps incl the popup recovery ({steps[:3]})")
@@ -650,6 +773,9 @@ def main() -> int:
                 after = get_json(base, "/api/state")["engine"]
                 check(len(after["history"]) == 2 and after["taps"] == 19,
                       f"run routine once resets the scene and taps the whole routine again ({after['taps']} taps)")
+                wait_until(page, "() => document.querySelector('#todayRuns').textContent === '2'")
+                check(page.inner_text("#todayTaps") == "38",
+                      "today strip adds each finished run to the day totals")
                 timeline = page.evaluate("() => document.querySelectorAll('#routineTimeline .step-chip').length")
                 check(2 <= timeline <= 12, f"step timeline stays bounded ({timeline} chips)")
                 check(after.get("stop_kind") == "stop_template",
