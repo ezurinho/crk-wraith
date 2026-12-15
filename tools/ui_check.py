@@ -224,6 +224,16 @@ def main() -> int:
                 state_now = get_json(base, "/api/state")
                 check(state_now["engine"]["taps"] >= 1 and state_now["engine"]["action_counts"].get("play", 0) >= 1,
                       "engine really taps the demo button")
+                # reset counters while the engine keeps running
+                pre = wait_json(base, "/api/state", lambda s: s["engine"]["ticks"] >= 4, timeout=10000)["engine"]
+                pre_ticks, pre_taps = pre["ticks"], pre["taps"]
+                page.click("#btnResetStats")
+                after_reset = wait_json(
+                    base, "/api/state",
+                    lambda s: s["engine"]["ticks"] < pre_ticks and s["engine"]["taps"] < pre_taps, timeout=4000,
+                )["engine"]
+                check(after_reset["ticks"] < pre_ticks and after_reset["running"] is True,
+                      f"reset counters zeroes the running engine stats (ticks {pre_ticks} -> {after_reset['ticks']})")
                 wait_until(page, "() => document.querySelectorAll('#log .log-line.tap').length >= 1")
                 page.click("#btnStop")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'")
@@ -234,6 +244,50 @@ def main() -> int:
                 log_text = Path(download.path()).read_text(encoding="utf-8")
                 check(download.suggested_filename == "crk-wraith-log.txt" and "TAP" in log_text and "play" in log_text,
                       "download log writes the event text file")
+
+                # ── pause / resume: pill flips, the run stays alive ──
+                check(page.is_disabled("#btnPause"), "pause is disabled while the engine is idle")
+                page.click("#btnStart")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                wait_until(page, "() => !document.querySelector('#btnPause').disabled")
+                page.click("#btnPause")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'paused (manual)'")
+                paused_state = wait_json(base, "/api/state",
+                                         lambda s: s["engine"]["running"] is True and s["engine"]["paused"] is True)
+                check(paused_state["engine"]["running"] is True and paused_state["engine"]["paused"] is True,
+                      "pause keeps the engine running and marks it paused")
+                wait_until(page, "() => document.querySelector('#btnPause').textContent.trim() === 'Resume'")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('engine paused'))")
+                check(True, "paused pill shows Resume on the button and confirms with a toast")
+                page.click("#btnPause")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                resumed_state = wait_json(base, "/api/state",
+                                          lambda s: s["engine"]["running"] is True and s["engine"]["paused"] is False)
+                check(resumed_state["engine"]["paused"] is False and resumed_state["engine"]["running"] is True,
+                      "resume clears the pause and keeps the engine running")
+                wait_until(page, "() => document.querySelector('#btnPause').textContent.trim() === 'Pause'")
+                page.click("#btnStop")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'")
+                check(get_json(base, "/api/state")["engine"]["running"] is False,
+                      "stop after pause/resume stops the engine")
+
+                # ── copy log: the clipboard stub receives the formatted event text ──
+                page.evaluate("""() => {
+                  window.__copied = null;
+                  Object.defineProperty(navigator, 'clipboard', {
+                    value: { writeText: (t) => { window.__copied = t; return Promise.resolve(); } },
+                    configurable: true,
+                  });
+                }""")
+                page.click("#btnLogCopy")
+                wait_until(page, "() => !!window.__copied")
+                copied = page.evaluate("() => window.__copied")
+                check("TAP" in copied and "play" in copied,
+                      "copy log puts the formatted event text on the clipboard")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('log copied'))")
+                check(True, "copy log confirms with a toast")
 
                 # ── keyboard: Ctrl+Enter starts, 2 opens actions ──
                 page.click("#btnStart")
@@ -264,6 +318,18 @@ def main() -> int:
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')].some(t => t.textContent.includes('config saved'))")
                 check(len(get_json(base, "/api/config")["actions"]) == 5, "save config stores the new action")
+                # move the second action row up, save, and confirm the stored order changed
+                names_before = [a["name"] for a in get_json(base, "/api/config")["actions"]]
+                check(page.is_disabled("#actionsBody tr:first-child .a-up") and page.is_disabled("#actionsBody tr:last-child .a-down"),
+                      "move-up is disabled on the first row and move-down on the last")
+                page.locator("#actionsBody tr").nth(1).locator(".a-up").click()
+                wait_until(page, "() => document.querySelectorAll('#actionsBody tr .a-name')[0].value === '"
+                                 + names_before[1] + "'")
+                page.click("#btnSaveConfig")
+                swapped = wait_json(base, "/api/config",
+                                    lambda c: [a["name"] for a in c["actions"]][:2] == [names_before[1], names_before[0]])
+                check([a["name"] for a in swapped["actions"]][:2] == [names_before[1], names_before[0]],
+                      "move up reorders the action row and saves that order")
                 with page.expect_download() as config_download:
                     page.click("#btnExport")
                 exported_path = config_download.value.path()

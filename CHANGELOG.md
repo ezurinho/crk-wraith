@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.10.0 — 2026-12-15
+## 1.12.0 — 2026-12-15
 
 ### Added
 
@@ -9,7 +9,34 @@
 
 ### Tests
 
-- 235 -> 244 (`tests/test_routine.py`, 9): routine config validation and `post_tap_ms > tick_ms`, distinct template crops, the RoutineDevice scene machine and reset, first-start auto-seed, the two-round run end to end (tap order, `tap_all` batch within one tick, two ready captures before each ready tap, a lagged reward capture after each confirm tap with exactly one confirm tap per round, every post-tap gap above `post_tap_ms` and the tick period, zero failures and the stop-template reason), `require_gone` off on confirm double-tapping the lagged frame (2 confirm taps, validation rejects it), `validate_routine` rejecting a wrong stop reason and a wrong final scene, parser accepts `--routine`, and the routine driven over the HTTP API (`POST /api/engine/start` -> poll `/api/state` -> stop-template reason, 14 taps, ` · x3` tap line and the stop line in `/api/events`). CI `test` job runs `python tools/routine_check.py` after pytest.
+- 254 -> 263 (`tests/test_routine.py`, 9): routine config validation and `post_tap_ms > tick_ms`, distinct template crops, the RoutineDevice scene machine and reset, first-start auto-seed, the two-round run end to end (tap order, `tap_all` batch within one tick, two ready captures before each ready tap, a lagged reward capture after each confirm tap with exactly one confirm tap per round, every post-tap gap above `post_tap_ms` and the tick period, zero failures and the stop-template reason), `require_gone` off on confirm double-tapping the lagged frame (2 confirm taps, validation rejects it), `validate_routine` rejecting a wrong stop reason and a wrong final scene, parser accepts `--routine`, and the routine driven over the HTTP API (`POST /api/engine/start` -> poll `/api/state` -> stop-template reason, 14 taps, ` · x3` tap line and the stop line in `/api/events`). CI `test` job runs `python tools/routine_check.py` after pytest.
+
+## 1.11.0 — 2026-12-15
+
+### Added
+
+- **Manual pause / resume** — `Engine.pause()` / `Engine.resume()` (`crkwraith/engine.py`) hold the loop with a `_pause` event: ticks keep counting uptime but nothing is captured or tapped, `stats.paused` shows `true`, and the pause is cleared on `start()`. `reset_stats()` keeps the pause armed (the next tick re-asserts `paused`). `AppState.engine_pause(paused)` returns the engine JSON, `StateError("no device connected")` without an engine and `StateError("engine is not running")` when idle. `POST /api/engine/pause` with `{"paused": true|false}` (default true) drives it. The log records `engine paused (manual)` and `engine resumed`.
+- **Copy log** — dashboard Log card: a copy button next to **download log** writes the same `[date time] LEVEL text` export to the clipboard via `navigator.clipboard.writeText` and toasts `log copied`, falling back to an error toast when the browser refuses clipboard access.
+
+### Fixed
+
+- Manual pause is reported separately from the focus-gate pause: `/api/state` and the engine JSON gain `paused_manual`, the Pause/Resume button and its toast follow the real flag, and the pill reads `paused (manual)` or `paused (focus)`.
+- `reset_stats()` keeps `paused` when the manual hold is armed; `pause()` is a real no-op when already paused or when a stop is unwinding; stop clears `_pause`; the pause branch honours `max_runtime_s`; the pause tooltip says matching and taps.
+
+### Tests
+
+- 243 → 254 (+11). Per file: adb 20, changelog 11, config 53, doctor 28, engine 56, matcher 19, presets 4, probe 9, profiles 27, server 16, templates 11 = 254. New coverage: `Engine.pause()` on an idle engine as a no-op, a manual pause skipping capture and taps with `resume()` restoring the loop, `resume()` when not paused returning `False` and logging nothing, stopping while paused clearing the `paused` flag; `state.engine_pause()` round-trip on the demo engine and `StateError("no device connected")` without one; `POST /api/engine/pause` round-trip and 400 while idle. plus (review fixes) pause twice logging once, `reset_stats` preserving the hold, stop clearing `_pause`, `max_runtime_s` stopping a paused engine, `paused_manual` in the snapshot. `tools/ui_check.py` 59 → 66 (pill reads `paused (manual)`, pause disabled while idle, pause/resume pill + `engine.paused` + `engine paused` toast, stop after pause/resume, `copy log` writing the formatted export to the clipboard).
+
+## 1.10.0 — 2026-12-15
+
+### Added
+
+- **Reset counters** — `Engine.reset_stats()` (`crkwraith/engine.py`) replaces `EngineStats` with a fresh one under the engine lock, preserving `running` and `dry`, restarting `uptime`, clearing cooldowns and per-action memory (`_fired`, `_epoch`), and logging `engine counters reset`. `AppState.engine_reset()` (`crkwraith/state.py`) wraps it and returns the engine JSON (`StateError("no device connected")` when no engine exists). `POST /api/engine/reset` returns 200 with that JSON, 400 on `StateError`. Dashboard Engine card: a ghost **reset counters** button (`#btnResetStats`) next to the engine pill, disabled while a reset is in flight or no device is connected.
+- **Startup profile** — `--profile NAME` on `python -m crkwraith` loads a saved profile (`AppState.load_profile`) before autoconnect; a bad name logs the failure and the server still starts, so it can be fixed from the dashboard.
+
+### Tests
+
+- 235 → 243 (+8). Per file: adb 20, changelog 11, config 53, doctor 28, engine 49, matcher 19, presets 4, probe 9, profiles 24, server 15, templates 11 = 243. New coverage: `reset_stats` idle (zeros, `running`/`dry` kept), while running (cooldown forgotten → second tap within 2 s, log line), after a failed tick (clears `last_error`/`failures` then recovers); `state.engine_reset()` demo payload and `StateError` without an engine; `POST /api/engine/reset` 200; `--profile` parser. `tools/ui_check.py` 56 → 59 (reset zeroes a running engine's ticks, move-up/move-down bounds, reorder saved).
 
 ## 1.9.0 — 2026-12-15
 

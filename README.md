@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-244%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.10.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-263%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.12.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.10.0): dark by default, RGB skin below.*
+*Renders are from the current dashboard (1.12.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -32,15 +32,19 @@ cropped PNGs need refreshing, never the engine.
 - **Jitter** — random tap offset (±px) and tick period variation (±%) so the input pattern is not perfectly regular.
 - **Focus gate** — pause while another app owns the screen. The engine only taps while `require_package` (CRK: `com.devsisters.ck`) is in front.
 - **Stop conditions** — stop after `max_runtime_s` or after `idle_limit_ticks` consecutive ticks with no match; the reason is reported in the stats and shown on the dashboard.
+- **Manual pause / resume** — **Pause** in the engine row (`#btnPause`, between **Stop** and **Start engine**, disabled unless the engine is running) posts `POST /api/engine/pause` with `{"paused": true|false}`: ticks keep counting uptime but nothing is captured or tapped, and a second click resumes the loop. The label flips `Pause` / `Resume` from `engine.paused`, the log gets `engine paused (manual)` / `engine resumed`, and stopping while paused clears the flag.
 - **Stop template** — `stop_template` names a crop that means "the run is done" (the out-of-tickets dialog, a refill prompt). It is scored full-screen every tick before any action is matched; a hit stops the engine with its own `stop_reason` and taps nothing.
 - **Post-tap settle** — `post_tap_ms` holds the next capture for at least that long after a real tap, so the game has time to paint the new screen before the loop looks again.
 - **`require_gone`** — per-action: fire once, then wait until the template leaves the screen before firing again. Stops double taps on a button that lingers while the server lags.
 - **`tap_all`** — per-action: tap every match in one tick, best score first, instead of just the best. Built for screens with repeated identical buttons — a row of chests, a grid of claim/reward tiles — where one action should clear all of them. `offset` applies to every hit, the `tap` override is ignored, and the log line gains ` · xN`.
 - **`confirm_ticks`** — per-action 1–10 (default 1): consecutive matching ticks required before the action may fire. A miss resets the streak, and firing resets it too (every repeat re-confirms); a matched-but-confirming action counts as matched, not idle. Waiting out animations, fades and popups without softening the threshold.
 - **Config profiles** — named config presets in `<home>/profiles/<name>.json`: save the live config under a name, load one to swap the whole config (it becomes the active config), delete it. Farm config and arena config side by side, one click each. Templates are shared across profiles.
+- **Startup profile** — `--profile NAME` on `python -m crkwraith` loads `<home>/profiles/<name>.json` before `--autoconnect` runs, so the bot can boot straight into a saved config. A name that does not load logs `could not load profile <name>: …` at error level and the server starts anyway — fix it from the dashboard.
+- **Reset counters** — `reset counters` in the Engine card head (`#btnResetStats`, next to the engine pill, disabled while a reset is in flight or no device is connected) hits `POST /api/engine/reset` and zeroes the run's counters in place: ticks, taps, fires, per-action fire counts, failures, reconnects, `last_error`, `stop_reason`, uptime. `running` and `dry` are kept, so a live run keeps tapping — but cooldowns, `require_gone` holds, `confirm_ticks` streaks and the idle streak are forgotten (`_fired` cleared, epoch bumped, a running failure backoff cut short). A stop already in flight keeps its `stop_reason`. The toast reads `counters reset`; the log gets `engine counters reset`.
+- **Row reorder** — `↑` / `↓` in each action row (`td.c-order`, `.a-up` / `.a-down`) swap the action with its neighbour in the draft, so priority order is edited without retyping; the first row's `↑` and the last row's `↓` are disabled, and the new order is written on **save** like any other draft edit.
 - **Starter preset** — `presets/crk-farm.json`: eleven CRK actions (`claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` as `tap_all`, `tickets-empty` as the `stop_template` with its action disabled) with the focus gate on `com.devsisters.ck`, jitter, `post_tap_ms` 350, `confirm_ticks` 2 on the stage buttons and `require_gone` on the lingering ones. Import it from the Actions view and capture templates with the same names.
 - **One-click launcher** — `start.ps1` / `start.bat` create `.venv`, install `requirements.txt` and start the dashboard, passing arguments through.
-- **Log export** — **download log** in the Log card pulls `/api/events?since=0` and saves `crk-wraith-log.txt`, one line per event: `[YYYY-MM-DD HH:MM:SS] LEVEL  text` (date is the export day, time comes from the event).
+- **Log export** — **download log** in the Log card pulls `/api/events?since=0` and saves `crk-wraith-log.txt`, one line per event: `[YYYY-MM-DD HH:MM:SS] LEVEL  text` (date is the export day, time comes from the event). **copy log** (`#btnLogCopy`, next to it) writes the same text to the clipboard and toasts `log copied`, or `clipboard blocked — use download log` when the browser refuses clipboard access.
 - **Fast capture** — raw `screencap` (RGBA, no PNG encode on the device) by default, transparent fallback to PNG when the header is unexpected.
 - **Grayscale matching** — `match_grayscale: true` converts the frame and templates to luminance before matching: about 1.7× faster per template, at the cost of hue — two buttons that differ only in colour score 1.0 against each other.
 - **Dry run** — logs every match and score without tapping, so you can tune thresholds safely.
@@ -52,7 +56,7 @@ cropped PNGs need refreshing, never the engine.
 - **Resilient** — adb hiccups are logged and retried with the backoff above; a failed capture also reconnects once (`adb connect`, `get-state`, `wm size`) and retries before the device is marked offline. Connect errors say what to fix (port, ADB debugging, unlock); taps clamp to the screen bounds; a missing template is reported, not fatal.
 - **Fires per action** — the Engine card shows `fires — play ×3 · claim ×1`, counted every time an action fires (dry run included; a `tap_all` batch counts once).
 - **RGB panel theme** — the `rgb` button switches the accent set to a hue that animates across brand mark, slider knobs, probe bars and the 1 px shell frame (`@property --crk-hue`, 12 s loop). Dark is the default; the choice is saved in `localStorage` (`crk-theme`). Under `prefers-reduced-motion: reduce` the hue stays fixed and no transition or animation runs.
-- **Update button** — `update v1.10.0` opens a short changelog (newest four versions, max three bullets each) and **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
+- **Update button** — `update v1.12.0` opens a short changelog (newest four versions, max three bullets each) and **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
 - **Routine demo** — `--routine` runs a complete farm loop on the synthetic device: three reward tiles cleared in one `tap_all` tick, play, a two-capture battle, a `confirm_ticks: 2` ready gate, claim, confirm with one lagged capture held by `require_gone`, and an out-of-tickets dialog that ends the run through `stop_template` with no tap. Templates and config are seeded on first start, so the dashboard's Start button runs the whole routine. `python tools/routine_check.py` proves it headlessly in a few seconds with a timestamped tap timeline.
 - **Speed hack** — `tools/crk_speed.lua` for GameGuardian (2.5× local time, farm only).
@@ -71,7 +75,7 @@ The dashboard opens at `http://127.0.0.1:8791/`.
 2. Run the command above. If the emulator is listening, the status pill turns **online** and the preview comes alive.
 3. Open Cookie Run Kingdom on the emulator.
 4. Control → type a name → **Capture template** → drag a box around the button (e.g. the Play button) → it saves instantly.
-5. Repeat for the buttons you want tracked, then hit **Start engine**.
+5. Repeat for the buttons you want tracked, then hit **Start engine**. **Pause** beside it holds the run without stopping it (no capture, no taps) and turns into **Resume**.
 
 ### One-click launcher (Windows)
 
@@ -94,14 +98,11 @@ Named config presets live in `<home>/profiles/<name>.json`. In the Actions view:
 
 ```pwsh
 python -m crkwraith --demo
+python -m crkwraith --routine         # six-scene farm routine, templates and config ready
+python tools/routine_check.py        # headless proof of the full routine, no browser, no window
 ```
 
 Synthetic screen, same API, same dashboard. Capture the PLAY / REPLAY / CLAIM / CONFIRM buttons off the demo feed and watch the engine walk the scenes. The demo device reports package `com.devsisters.ck`, so the focus gate can be tested with `require_package` set as well.
-
-```pwsh
-python -m crkwraith --routine
-python tools/routine_check.py      # headless proof of the full routine, no browser, no window
-```
 
 `--routine` swaps the three-scene demo for the six-scene routine (home, battle, ready, result, reward, empty), seeds its six templates and config when the home folder is empty, and stops on the out-of-tickets dialog after two rounds. `tools/routine_check.py` runs the same routine through the real engine and prints every tap with its millisecond offset; it exits non-zero if any proof point fails.
 
@@ -109,6 +110,8 @@ python tools/routine_check.py      # headless proof of the full routine, no brow
 
 ```
 every tick (tick_ms, default 700 ms, ± tick_jitter_pct)
+  ├─ manual pause (self._pause set):
+  │     stats.paused = True, ticks + 1, wait one tick, no capture, no taps
   ├─ focus gate (if require_package set):
   │     re-read foreground package at most once per second
   │     another app in front → paused, no capture, wait one tick
@@ -209,7 +212,9 @@ validator rejects (400) leaves the stored config untouched and shows a toast.
 **download log** in the Log card does the same for the event ring: it fetches
 `/api/events?since=0` and saves `crk-wraith-log.txt`, one line per event
 formatted `[YYYY-MM-DD HH:MM:SS] LEVEL  text` (the date is the day of the
-export, the time is the event's own `t`). Both go through one `downloadText`
+export, the time is the event's own `t`). **copy log** beside it puts the same
+text on the clipboard (`navigator.clipboard.writeText`), sharing `buildLogText`
+and the `fetchAllEvents` pull. Both downloads go through one `downloadText`
 helper.
 
 ```json
@@ -401,6 +406,7 @@ dashboard has the same steps and a copy button.
 ```
 python -m crkwraith [--host 127.0.0.1] [--port 8791] [--home DIR]
                     [--demo] [--routine] [--autoconnect] [--no-browser]
+                    [--profile NAME]
                     [--doctor] [--adb PATH] [--adb-port 16384] [--version]
 ```
 
@@ -413,6 +419,7 @@ python -m crkwraith [--host 127.0.0.1] [--port 8791] [--home DIR]
 | `--routine` | Demo device with the full farm routine; seeds its templates and config on a fresh home. Implies demo. |
 | `--autoconnect` | Try `127.0.0.1:16384` on startup. |
 | `--no-browser` | Do not open the browser. |
+| `--profile` | Load a saved profile from `<home>/profiles/` on startup, before `--autoconnect`. A name that fails to load logs an error and the server still starts (so you can pick another profile from the dashboard). |
 | `--doctor` | Run diagnostics, print the report, exit — 1 when any row is `fail`, 0 otherwise. Never starts the server. The dashboard's Control → Doctor card runs the same sweep; in demo mode the emulator row is skipped. |
 | `--adb` | Path to `adb.exe` for this run, overriding detection (sets `CRK_WRAITH_ADB`, so the doctor, the server and `--autoconnect` all use it). |
 | `--adb-port` | MuMu adb port the doctor probes (default `16384`, instance 0 — `16384 + 32 × n`). |
@@ -439,6 +446,8 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | POST | `/api/probe` | `{"results": […]}` — score every action, no taps; 400 with no device |
 | POST | `/api/engine/start` | `{ dry: bool }` |
 | POST | `/api/engine/stop` | Stop and join |
+| POST | `/api/engine/pause` | `{"paused": bool}` (default `true`) — hold the loop without stopping it, or resume → 200 engine JSON; 400 when no device is connected or the engine is not running |
+| POST | `/api/engine/reset` | Zero the engine's counters in place, keep `running`/`dry`, forget cooldowns → 200 engine JSON; 400 when no device is connected |
 | GET / PUT | `/api/config` | Read / validate + save config (400 on validation error) |
 | GET | `/api/profiles` | `{"profiles": [...]}` — saved config presets |
 | POST | `/api/profiles/{name}` | Snapshot the live config as a profile |
@@ -466,15 +475,15 @@ crk-wraith/
 │  ├─ matcher.py     _correlate / best_score / best_match / resize_template, flat-template fallback, ROI
 │  ├─ config.py      ActionSpec + Config: validation, clamping, atomic save, default outline
 │  ├─ templates.py   TemplateStore: PNGs on disk, rename, hot reload, scale cache, 4 MB payload guard
-│  ├─ engine.py      FrameHub cache + Engine thread: focus gate, cooldown, jitter, stop conditions, stats
+│  ├─ engine.py      FrameHub cache + Engine thread: focus gate, cooldown, jitter, stop conditions, stats, reset_stats, pause/resume
 │  ├─ probe.py       probe_actions: score every action on one frame, predicted tap point
 │  ├─ doctor.py      environment checks: python/deps, config, templates, adb, emulator (skippable), capture ms, focus gate
-│  ├─ state.py       AppState wiring (device, engine, config, templates, profiles, log), rename_template, doctor + StateError
+│  ├─ state.py       AppState wiring (device, engine, config, templates, profiles, log), engine_reset, engine_pause, rename_template, doctor + StateError
 │  ├─ server.py      FastAPI app, MJPEG stream, JSON API, lifespan shutdown
 │  ├─ demo.py        Synthetic 1280×720 screen with scene transitions
-│  ├─ routine.py     RoutineDevice, routine config/templates and the end-to-end proof checks
 │  ├─ events.py      Ring-buffer log
-│  └─ cli.py         argparse (--doctor, --adb, --demo …) + uvicorn
+│  ├─ routine.py     RoutineDevice, routine config/templates and the end-to-end proof checks
+│  └─ cli.py         argparse (--doctor, --adb, --demo, --routine, --profile …) + uvicorn
 ├─ web/              index.html · style.css · app.js  (no build step)
 ├─ docs/             ARCHITECTURE.md · TEMPLATE_GUIDE.md
 ├─ presets/          crk-farm.json  (starter action outline)
@@ -485,7 +494,7 @@ crk-wraith/
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
 ├─ profiles/         saved config profiles (<name>.json, gitignored)
-244 tests, pytest```
+263 tests, pytest```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
 flow, [docs/TEMPLATE_GUIDE.md](docs/TEMPLATE_GUIDE.md) for the crop workflow,
@@ -497,35 +506,27 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 python -m pytest -q
 ```
 
-244 tests across twelve files:
+263 tests across twelve files:
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 20 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
 | `tests/test_changelog.py` | 11 | version comparison, changelog parsing and limits, bundled fallback, `update_info` without network, newer / same-version / error replies, GitHub payload and network-error paths |
 | `tests/test_config.py` | 53 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip, retry defaults, retry disk round-trip, retry clamps, `retry_max_ms` raised to the base, `reconnect_after` `0` surviving the pipeline, missing/null falling back to 3, numeric strings, pre-1.7 configs on defaults |
-| `tests/test_doctor.py` | 26 | python and dependency rows, missing/valid/corrupt config, missing and present template refs, adb detection and explicit paths, a connect failure as a `fail` row instead of a crash, happy path, wrong-package and right-package focus rows, `run_checks` clean and with no adb, `probe_device=False` never constructing a `Device` while the adb row still passes, `probe_device=True` probing the emulator, report formatting with `-> hint` lines, `has_failures` on `fail` rows only, frozen `Check`, CLI parser accepts `--doctor` / `--adb` / `--adb-port`, `main --doctor` exits 1 and reports the adb port |
-| `tests/test_engine.py` | 45 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, grayscale match on a colour template, grayscale colour-blindness on a hue-swapped screen, single grayscale match at the expected centre, flaky device recovering after two failures, `reconnect_after` calling `connect()`, `reconnect_after` 0 never reconnecting and a device without `connect`, waits growing between failed ticks, stats JSON exposing `failures`/`reconnects`/`last_error` |
+| `tests/test_doctor.py` | 28 | python and dependency rows, missing/valid/corrupt config, missing and present template refs, adb detection and explicit paths, a connect failure as a `fail` row instead of a crash, happy path, wrong-package and right-package focus rows, `run_checks` clean and with no adb, `probe_device=False` never constructing a `Device` while the adb row still passes, `probe_device=True` probing the emulator, report formatting with `-> hint` lines, `has_failures` on `fail` rows only, frozen `Check`, CLI parser accepts `--doctor` / `--adb` / `--adb-port` / `--profile` (and defaults `profile` to `None`), `main --doctor` exits 1 and reports the adb port |
+| `tests/test_engine.py` | 56 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, grayscale match on a colour template, grayscale colour-blindness on a hue-swapped screen, single grayscale match at the expected centre, flaky device recovering after two failures, `reconnect_after` calling `connect()`, `reconnect_after` 0 never reconnecting and a device without `connect`, waits growing between failed ticks, stats JSON exposing `failures`/`reconnects`/`last_error`, per-action fire counters, `reset_stats` when idle (counters zeroed, `running`/`dry` kept), `reset_stats` while running (cooldowns forgotten, the loop keeps tapping), `reset_stats` after a failed tick (clears `last_error`/`failures`, then recovers), pause on an idle engine as a no-op, manual pause skipping capture and taps with resume restoring the loop, resume when not paused returning `False` and logging nothing, stopping while paused clearing the flag, pause twice logging once, `reset_stats` keeping the hold, pause after stop returning `False`, `max_runtime_s` still stopping a paused engine |
 | `tests/test_matcher.py` | 19 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize, `all_matches` ordering, NMS suppression, limit cap, threshold cut, ROI window, degenerate inputs |
 | `tests/test_presets.py` | 4 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), `start.ps1` and `start.bat` present |
 | `tests/test_probe.py` | 9 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only |
-| `tests/test_profiles.py` | 21 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles`, `rename_template` repointing actions and `stop_template` and saving to disk, an unreferenced rename leaving the config file untouched with `repinned` false, a missing template raising `StateError`, saved profiles rewritten on rename, a same-slug rename leaving the config byte-identical with `repinned` false |
-| `tests/test_server.py` | 15 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end, `/api/update` with and without `check`, `POST /api/templates/rename` 200 with the repinned config, rename 400 for a missing source and a colliding name, `GET /api/doctor` in demo mode (rows, `failures`, `ok`, no `emulator` row, no bogus `demo` adb path) |
-| `tests/test_templates.py` | 11 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits, rename preserving PNG bytes and the listing, same-name rename returning info, same-name rename of a missing template, missing source, collision keeping both files, sanitization of both names, noise crop staying readable |
-| `tests/test_doctor.py` | 24 | python and dependency rows, missing/valid/corrupt config, missing and present template refs, adb detection and explicit paths, a connect failure as a `fail` row instead of a crash, happy path, wrong-package and right-package focus rows, `run_checks` clean and with no adb, report formatting with `-> hint` lines, `has_failures` on `fail` rows only, frozen `Check`, CLI parser accepts `--doctor` / `--adb` / `--adb-port`, `main --doctor` exits 1 and reports the adb port |
-| `tests/test_engine.py` | 46 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, grayscale match on a colour template, grayscale colour-blindness on a hue-swapped screen, single grayscale match at the expected centre, flaky device recovering after two failures, `reconnect_after` calling `connect()`, `reconnect_after` 0 never reconnecting and a device without `connect`, waits growing between failed ticks, stats JSON exposing `failures`/`reconnects`/`last_error`, per-action fire counters |
-| `tests/test_matcher.py` | 19 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize, `all_matches` ordering, NMS suppression, limit cap, threshold cut, ROI window, degenerate inputs |
-| `tests/test_presets.py` | 4 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), `start.ps1` and `start.bat` present |
-| `tests/test_probe.py` | 9 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only |
-| `tests/test_profiles.py` | 21 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles` |
-| `tests/test_server.py` | 15 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end, `/api/update` with and without `check` |
+| `tests/test_profiles.py` | 27 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles`, `rename_template` repointing actions and `stop_template` and saving to disk, an unreferenced rename leaving the config file untouched with `repinned` false, a missing template raising `StateError`, saved profiles rewritten on rename, a same-slug rename leaving the config byte-identical with `repinned` false, `paused_manual` in the snapshot round-trip, `engine_reset()` returning the engine JSON, `engine_reset()` raising `StateError("no device connected")` with no engine, `POST /api/engine/reset` 200 with zeroed counters, `engine_pause()` round-trip on the demo engine, `engine_pause()` raising `StateError("no device connected")` without one |
+| `tests/test_server.py` | 16 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end, `/api/update` with and without `check`, `POST /api/templates/rename` 200 with the repinned config, rename 400 for a missing source and a colliding name, `GET /api/doctor` in demo mode (rows, `failures`, `ok`, no `emulator` row, no bogus `demo` adb path), `POST /api/engine/pause` round-trip and 400 while idle |
 | `tests/test_routine.py` | 9 | routine config validation and `post_tap_ms > tick_ms`, distinct template crops, the RoutineDevice scene machine and reset, first-start auto-seed, the two-round run end to end (tap order, `tap_all` batch, confirm gate, lag + `require_gone`, post-tap gaps, stop-template reason), `require_gone` off double-tapping the lagged frame, `validate_routine` rejections, parser accepts `--routine`, and the routine over the HTTP API |
-| `tests/test_templates.py` | 11 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits, rename |
+| `tests/test_templates.py` | 11 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits, rename preserving PNG bytes and the listing, same-name rename returning info, same-name rename of a missing template, missing source, collision keeping both files, sanitization of both names, noise crop staying readable |
 
 ### Headless browser checks and renders
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 56 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 66 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 
@@ -536,7 +537,16 @@ Ctrl+Enter, view keys, add action, duplicate-name error, save, export, import,
 reset, grayscale toggle, profile save/load/delete, template delete, connect
 error toast, RGB toggle (hue changes over time, fixed under reduce-motion,
 survives reload), update panel (changelog, newer release, error reply, Esc,
-outside click), log export and the MJPEG feed. CI runs it in the `ui` job.
+outside click), log export and the MJPEG feed. The reset check hits
+`#btnResetStats` while the demo engine is running and confirms ticks dropped
+while `running` stayed true; the reorder checks confirm `↑` is disabled on the
+first row and `↓` on the last, and that a move-up saved through **save**
+changes the stored action order. The pause checks confirm `#btnPause` is
+disabled while idle, that clicking it flips the pill to `paused`, marks
+`engine.paused` true with `running` still true and toasts `engine paused`, that
+the second click resumes, that stopping after it stops the engine, and that
+`#btnLogCopy` puts the formatted event text on the clipboard. CI runs it in the
+`ui` job.
 
 ## Doctor / troubleshooting
 

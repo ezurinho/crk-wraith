@@ -137,6 +137,7 @@ class Engine:
         self.stats = EngineStats()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
+        self._pause = threading.Event()     # manual pause from the dashboard: skips ticks, keeps the run alive
         self._epoch = 0                     # bumped by reset_state(): clears per-action memory on the next tick
         self._fired: dict[str, float] = {}
         self._lock = threading.Lock()
@@ -157,6 +158,7 @@ class Engine:
                 if thread.is_alive():
                     return False
             self._stop.clear()
+            self._pause.clear()
             self._fired.clear()
             self.stats = EngineStats(running=True, dry=dry, started_at=time.time())
             self._thread = threading.Thread(target=self._run, name="crk-engine", daemon=True)
@@ -168,6 +170,48 @@ class Engine:
         with self._lock:
             self._fired.clear()
             self._epoch += 1
+
+    def pause(self) -> bool:
+        """Hold the loop: ticks keep counting uptime, nothing is matched or tapped (fps/idle stay at their last value).
+
+        False when the engine is not running or a stop is already unwinding. Pausing twice is a no-op.
+        """
+        if not self.running or self._stop.is_set():
+            return False
+        if self._pause.is_set():
+            return True
+        self._pause.set()
+        self.stats.paused = True
+        self._log.info("engine paused (manual)")
+        return True
+
+    def resume(self) -> bool:
+        """Release a manual pause. False when the engine is not paused."""
+        was_paused = self._pause.is_set()
+        self._pause.clear()
+        if was_paused:
+            self.stats.paused = False
+            self._log.info("engine resumed")
+        return was_paused
+
+    @property
+    def paused(self) -> bool:
+        return self._pause.is_set()
+
+    def reset_stats(self) -> None:
+        """Replace the counters without stopping: running/dry kept, uptime restarts, cooldowns and idle streak cleared.
+
+        A stop already in flight keeps its stop_reason; a running failed-tick backoff is cut short (the
+        epoch bump is seen by the sliced wait in `_failed_tick`).
+        """
+        with self._lock:
+            dry = self.stats.dry
+            reason = self.stats.stop_reason if self._stop.is_set() else ""
+            self.stats = EngineStats(running=self.running, dry=dry, started_at=time.time(), stop_reason=reason,
+                                     paused=self._pause.is_set())
+            self._fired.clear()
+            self._epoch += 1
+        self._log.info("engine counters reset")
 
     def stop(self, timeout: float = 4.0) -> None:
         with self._lock:
@@ -200,14 +244,27 @@ class Engine:
             post_tap = 0.0
             tapped_at = 0.0
             if self._epoch != seen_epoch:
-                # config swapped mid-run: old cooldowns/streaks/waits belong to the old profile
+                # config swapped or counters reset mid-run: old cooldowns/streaks/waits belong to the old run
                 seen_epoch = self._epoch
                 gone_waiting.clear()
                 streaks.clear()
+                idle_streak = 0
             try:
                 cfg = self._config()
                 last_cfg = cfg
                 period = self._period(cfg)
+
+                # manual pause: keep the run alive, skip capture and taps entirely
+                if self._pause.is_set():
+                    self.stats.paused = True
+                    self.stats.ticks += 1
+                    if cfg.max_runtime_s and self.stats.uptime >= cfg.max_runtime_s:
+                        self.stats.stop_reason = f"max runtime reached ({cfg.max_runtime_s}s)"
+                        log.info(f"stopping — {self.stats.stop_reason}")
+                        self._stop.set()
+                        break
+                    self._stop.wait(period)
+                    continue
 
                 # focus gate: stay idle while another app owns the screen
                 if cfg.require_package:
@@ -382,6 +439,7 @@ class Engine:
 
         self.stats.running = False
         self.stats.paused = False
+        self._pause.clear()
         detail = f" — {self.stats.stop_reason}" if self.stats.stop_reason else ""
         log.add("info", f"engine stopped{detail}")
 
@@ -403,7 +461,14 @@ class Engine:
             prev = base * (2 ** min(max(streak - 2, 0), 16))
             if streak > 1 and wait >= cap and prev < cap:
                 self._log.warn(f"retry backoff capped at {cap:.0f}s — retrying every {cap:.0f}s")
-        self._stop.wait(wait)
+        # sliced wait: a reset_stats()/config swap mid-backoff (epoch bump) cuts the sleep short
+        epoch = self._epoch
+        deadline = time.monotonic() + wait
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or self._stop.is_set() or self._epoch != epoch:
+                break
+            self._stop.wait(min(0.25, remaining))
         return streak
 
     def _reconnect(self) -> bool:

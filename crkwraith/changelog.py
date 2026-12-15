@@ -20,11 +20,28 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
-        "version": "1.10.0",
+        "version": "1.12.0",
         "date": "2026-12-15",
         "bullets": [
             "full farm routine proof: tap_all tiles, confirm gate, lag + require_gone, stop template",
             "--routine demo seeds its templates and config on first start",
+        ],
+    },
+    {
+        "version": "1.11.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "manual pause and resume from the Engine card (POST /api/engine/pause)",
+            "copy log button next to download log",
+        ],
+    },
+    {
+        "version": "1.10.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "reset counters button in the Engine card (POST /api/engine/reset)",
+            "startup profile: --profile NAME loads a saved config on boot",
+            "action reorder buttons in the actions table",
         ],
     },
     {
@@ -53,6 +70,14 @@ BUNDLED: list[dict] = [
         "bullets": [
             "self-healing engine: failure backoff and automatic reconnect",
             "--doctor diagnostics pass",
+        ],
+    },
+    {
+        "version": "1.6.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "match_grayscale option compares luminance only",
+            "grayscale toggle in the settings card",
         ],
     },
 ]

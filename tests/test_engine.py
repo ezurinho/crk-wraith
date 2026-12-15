@@ -1141,3 +1141,226 @@ def test_stats_json_exposes_failures_reconnects_and_last_error():
     assert payload["failures"] == 4
     assert payload["reconnects"] == 2
     assert payload["last_error"] == "adb: device offline"
+
+
+# -- v1.10: reset_stats ---------------------------------------------------
+
+
+def test_reset_stats_when_idle_zeroes_counters_and_keeps_dry(tmp_path):
+    device, engine, log = make_engine(tmp_path, config_with())
+    engine.stats.ticks = 12
+    engine.stats.taps = 4
+    engine.stats.failures = 3
+    engine.stats.last_error = "adb: device offline"
+    engine.stats.dry = True
+
+    engine.reset_stats()
+
+    assert engine.running is False
+    assert engine.stats.running is False
+    assert engine.stats.dry is True
+    assert engine.stats.ticks == 0
+    assert engine.stats.taps == 0
+    assert engine.stats.failures == 0
+    assert engine.stats.last_error == ""
+    payload = engine.stats.to_json()
+    assert payload["ticks"] == 0
+    assert payload["taps"] == 0
+    assert payload["failures"] == 0
+    assert payload["last_error"] == ""
+    assert payload["running"] is False
+    assert payload["dry"] is True
+    assert any(ev["text"] == "engine counters reset" for ev in log.since(0)[1])
+
+
+def test_reset_stats_while_running_clears_cooldowns_and_keeps_the_loop(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = SmallDevice(frame)
+    log = EventLog()
+    cfg = play_config(tick_ms=150)          # play_config already ships a 10 s cooldown
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: len(device.taps) >= 1, timeout=2.0), "engine never tapped"
+        engine.reset_stats()
+        fresh = engine.stats
+        assert fresh.running is True
+        assert engine.running is True
+        assert fresh.dry is False
+        assert fresh.ticks <= 1          # a tick can land between the reset and this read
+        assert fresh.taps == 0
+        assert any(ev["text"] == "engine counters reset" for ev in log.since(0)[1])
+        # the 10 s cooldown was forgotten: the same screen fires again right away
+        assert wait_until(lambda: len(device.taps) >= 2, timeout=2.0), (
+            f"cooldown survived reset_stats: taps={device.taps}"
+        )
+    finally:
+        engine.stop()
+    assert engine.stats.taps >= 1
+
+
+def test_reset_stats_after_a_failed_tick_clears_last_error(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = FlakyDevice(frame, fail_first=1)
+    log = EventLog()
+    cfg = play_config(tick_ms=150, retry_base_ms=400, retry_max_ms=400, reconnect_after=0)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.failures >= 1, timeout=2.0), "no failed tick booked"
+        assert engine.stats.last_error.startswith("adb: ")
+        engine.reset_stats()
+        fresh = engine.stats
+        assert fresh.failures == 0
+        assert fresh.last_error == ""
+        assert fresh.running is True
+        assert wait_until(lambda: bool(device.taps), timeout=2.0), "no tap after recovery"
+    finally:
+        engine.stop()
+    assert engine.stats.last_error == ""
+
+
+# -- v1.11: manual pause / resume -----------------------------------------
+
+
+def pause_config(cooldown_ms: int = 300) -> Config:
+    return Config(
+        tick_ms=150,
+        confidence=0.9,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=cooldown_ms)],
+    ).normalised()
+
+
+def test_pause_on_an_idle_engine_is_a_noop(tmp_path):
+    device, engine, log = make_engine(tmp_path, config_with())
+    assert engine.pause() is False
+    assert engine.paused is False
+    assert engine.stats.paused is False
+    assert not any("paused" in ev["text"] for ev in log.since(0)[1])
+
+
+def test_manual_pause_skips_capture_and_resume_restores_the_loop(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = SmallDevice(frame)
+    log = EventLog()
+    cfg = pause_config()
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: len(device.taps) >= 1, timeout=2.0), "engine never tapped"
+        assert engine.pause() is True
+        assert engine.paused is True
+        assert engine.stats.paused is True
+        assert any(ev["text"] == "engine paused (manual)" for ev in log.since(0)[1])
+        time.sleep(0.25)                 # let an in-flight tick finish before taking the baseline
+        taps_at_pause = len(device.taps)
+        ticks_at_pause = engine.stats.ticks
+        captures_at_pause = device.captures
+        time.sleep(0.5)
+        assert len(device.taps) == taps_at_pause, "a tap slipped through the pause"
+        assert engine.stats.taps == taps_at_pause
+        assert engine.stats.ticks >= ticks_at_pause + 2, "paused ticks stopped counting"
+        assert device.captures == captures_at_pause, "paused ticks still captured"
+        assert engine.stats.paused is True
+        assert engine.running is True
+
+        assert engine.resume() is True
+        assert engine.paused is False
+        assert engine.stats.paused is False          # honest before the next tick
+        assert any(ev["text"] == "engine resumed" for ev in log.since(0)[1])
+        assert wait_until(lambda: len(device.taps) > taps_at_pause, timeout=2.0), (
+            f"engine never tapped again after resume: taps={device.taps}"
+        )
+    finally:
+        engine.stop()
+
+
+def test_resume_when_not_paused_returns_false_and_logs_nothing(tmp_path):
+    device, engine, log = make_engine(tmp_path, config_with(cooldown_ms=10_000))
+    assert engine.resume() is False
+    assert not any("resumed" in ev["text"] for ev in log.since(0)[1])
+    try:
+        engine.start()
+        assert wait_until(lambda: bool(device.taps), timeout=2.0), "engine never tapped"
+        assert engine.resume() is False
+        assert engine.stats.paused is False
+        assert not any("resumed" in ev["text"] for ev in log.since(0)[1])
+    finally:
+        engine.stop()
+
+
+def test_stopping_while_paused_clears_the_paused_flag(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = SmallDevice(frame)
+    log = EventLog()
+    cfg = pause_config(cooldown_ms=10_000)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: bool(device.taps), timeout=2.0), "engine never tapped"
+        assert engine.pause() is True
+        engine.stop()
+        assert engine.running is False
+        assert engine.stats.paused is False
+        assert engine.stats.to_json()["paused"] is False
+    finally:
+        engine.stop()
+
+    # a fresh start clears the pause event and taps again
+    try:
+        engine.start()
+        assert engine.paused is False
+        assert wait_until(lambda: len(device.taps) >= 2, timeout=2.0), "restart after a paused stop never tapped"
+    finally:
+        engine.stop()
+
+
+def test_pause_twice_logs_once_and_reset_keeps_the_pause_flag(tmp_path):
+    device = SmallDevice(small_frame())
+    store = TemplateStore(tmp_path / "templates")
+    log = EventLog()
+    engine = Engine(FrameHub(device), store, log, lambda: play_config(tick_ms=150))
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.ticks >= 1, timeout=2.0)
+        assert engine.pause() is True
+        assert engine.pause() is True                     # second call is a no-op
+        paused_lines = [ev for ev in log.since(0)[1] if ev["text"] == "engine paused (manual)"]
+        assert len(paused_lines) == 1, [ev["text"] for ev in log.since(0)[1]]
+        engine.reset_stats()
+        assert engine.stats.paused is True                # reset keeps the manual hold
+        assert engine.paused is True
+    finally:
+        engine.stop()
+    assert engine.paused is False                         # stop clears the flag
+
+
+def test_pause_after_stop_started_returns_false_and_stop_clears_pause(tmp_path):
+    device = SmallDevice(small_frame())
+    store = TemplateStore(tmp_path / "templates")
+    log = EventLog()
+    engine = Engine(FrameHub(device), store, log, lambda: play_config(tick_ms=150))
+    engine.start()
+    assert wait_until(lambda: engine.stats.ticks >= 1, timeout=2.0)
+    engine.pause()
+    engine.stop()
+    assert not engine.running
+    assert engine.paused is False
+    assert engine.stats.paused is False
+    assert engine.pause() is False                        # idle: nothing to pause
+
+
+def test_max_runtime_still_stops_a_paused_engine(tmp_path):
+    device = SmallDevice(small_frame())
+    store = TemplateStore(tmp_path / "templates")
+    log = EventLog()
+    cfg = play_config(tick_ms=150, max_runtime_s=1)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.ticks >= 1, timeout=2.0)
+        engine.pause()
+        assert wait_until(lambda: not engine.running, timeout=3.0), "paused engine never hit max_runtime_s"
+        assert "max runtime reached" in engine.stats.stop_reason
+    finally:
+        engine.stop()

@@ -38,6 +38,10 @@ class TemplateRenameBody(BaseModel):
     new: str
 
 
+class PauseBody(BaseModel):
+    paused: bool = True
+
+
 def encode_jpeg(frame, quality: int = 72) -> bytes:
     ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
     if not ok:
@@ -149,6 +153,20 @@ def create_app(state: AppState) -> FastAPI:
     @app.post("/api/engine/stop")
     def api_stop() -> dict:
         return state.engine_stop()
+
+    @app.post("/api/engine/pause")
+    def api_pause(body: PauseBody) -> dict:
+        try:
+            return state.engine_pause(body.paused)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/engine/reset")
+    def api_reset() -> dict:
+        try:
+            return state.engine_reset()
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # -- config --------------------------------------------------------
     @app.get("/api/config")
