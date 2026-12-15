@@ -25,6 +25,8 @@ BUNDLED: list[dict] = [
         "bullets": [
             "run report: GET /api/report (JSON) and ?format=md (markdown sheet)",
             "run report button in the Log card",
+            "full farm routine proof: tap_all tiles, confirm gate, lag + require_gone, stop template",
+            "--routine demo seeds its templates and config on first start",
         ],
     },
     {

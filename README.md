@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-275%20passing-47d98a">
+  <img alt="tests" src="https://img.shields.io/badge/tests-284%20passing-47d98a">
   <img alt="version" src="https://img.shields.io/badge/version-1.13.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the 1.9.0 dashboard: dark by default, RGB skin below. 1.10.0 adds the **reset counters** button to the Engine card; 1.11.0 adds **Pause** in the engine row and **copy log** in the Log card.*
+*Renders are from the current dashboard (1.13.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -58,8 +58,9 @@ cropped PNGs need refreshing, never the engine.
 - **Resilient** — adb hiccups are logged and retried with the backoff above; a failed capture also reconnects once (`adb connect`, `get-state`, `wm size`) and retries before the device is marked offline. Connect errors say what to fix (port, ADB debugging, unlock); taps clamp to the screen bounds; a missing template is reported, not fatal.
 - **Fires per action** — the Engine card shows `fires — play ×3 · claim ×1`, counted every time an action fires (dry run included; a `tap_all` batch counts once).
 - **RGB panel theme** — the `rgb` button switches the accent set to a hue that animates across brand mark, slider knobs, probe bars and the 1 px shell frame (`@property --crk-hue`, 12 s loop). Dark is the default; the choice is saved in `localStorage` (`crk-theme`). Under `prefers-reduced-motion: reduce` the hue stays fixed and no transition or animation runs.
-- **Update button** — `update v1.8.0` opens a short changelog (newest four versions, max three bullets each) and **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
+- **Update button** — `update v1.13.0` opens a short changelog (newest four versions, max three bullets each) and **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
+- **Routine demo** — `--routine` runs a complete farm loop on the synthetic device: three reward tiles cleared in one `tap_all` tick, play, a two-capture battle, a `confirm_ticks: 2` ready gate, claim, confirm with one lagged capture held by `require_gone`, and an out-of-tickets dialog that ends the run through `stop_template` with no tap. Templates and config are seeded on first start, so the dashboard's Start button runs the whole routine. `python tools/routine_check.py` proves it headlessly in a few seconds with a timestamped tap timeline.
 - **Speed hack** — `tools/crk_speed.lua` for GameGuardian (2.5× local time, farm only).
 
 ## Quick start
@@ -99,9 +100,13 @@ Named config presets live in `<home>/profiles/<name>.json`. In the Actions view:
 
 ```pwsh
 python -m crkwraith --demo
+python -m crkwraith --routine         # six-scene farm routine, templates and config ready
+python tools/routine_check.py        # headless proof of the full routine, no browser, no window
 ```
 
 Synthetic screen, same API, same dashboard. Capture the PLAY / REPLAY / CLAIM / CONFIRM buttons off the demo feed and watch the engine walk the scenes. The demo device reports package `com.devsisters.ck`, so the focus gate can be tested with `require_package` set as well.
+
+`--routine` swaps the three-scene demo for the six-scene routine (home, battle, ready, result, reward, empty), seeds its six templates and config when the home folder is empty, and stops on the out-of-tickets dialog after two rounds. `tools/routine_check.py` runs the same routine through the real engine and prints every tap with its millisecond offset; it exits non-zero if any proof point fails.
 
 ## How the loop works
 
@@ -403,7 +408,7 @@ dashboard has the same steps and a copy button.
 
 ```
 python -m crkwraith [--host 127.0.0.1] [--port 8791] [--home DIR]
-                    [--demo] [--autoconnect] [--no-browser]
+                    [--demo] [--routine] [--autoconnect] [--no-browser]
                     [--profile NAME]
                     [--doctor] [--adb PATH] [--adb-port 16384] [--version]
 ```
@@ -414,6 +419,7 @@ python -m crkwraith [--host 127.0.0.1] [--port 8791] [--home DIR]
 | `--port` | Dashboard port (default `8791`). |
 | `--home` | Folder holding `config/`, `templates/` and `profiles/` (default: repo root). |
 | `--demo` | Synthetic device, no emulator. |
+| `--routine` | Demo device with the full farm routine; seeds its templates and config on a fresh home. Implies demo. |
 | `--autoconnect` | Try `127.0.0.1:16384` on startup. |
 | `--no-browser` | Do not open the browser. |
 | `--profile` | Load a saved profile from `<home>/profiles/` on startup, before `--autoconnect`. A name that fails to load logs an error and the server still starts (so you can pick another profile from the dashboard). |
@@ -481,18 +487,19 @@ crk-wraith/
 │  ├─ server.py      FastAPI app, MJPEG stream, JSON API, lifespan shutdown
 │  ├─ demo.py        Synthetic 1280×720 screen with scene transitions
 │  ├─ events.py      Ring-buffer log
-│  └─ cli.py         argparse (--doctor, --adb, --demo, --profile …) + uvicorn
+│  ├─ routine.py     RoutineDevice, routine config/templates and the end-to-end proof checks
+│  └─ cli.py         argparse (--doctor, --adb, --demo, --routine, --profile …) + uvicorn
 ├─ web/              index.html · style.css · app.js  (no build step)
 ├─ docs/             ARCHITECTURE.md · TEMPLATE_GUIDE.md
 ├─ presets/          crk-farm.json  (starter action outline)
 ├─ docs/renders/     dark 1920x1080 and 1366x768 renders (control, actions, rgb)
-├─ tools/            crk_speed.lua, demo_server.py, seed_demo.py, ui_check.py, render_dashboard.py
+├─ tools/            crk_speed.lua, demo_server.py, seed_demo.py, routine_check.py, ui_check.py, render_dashboard.py
 ├─ start.ps1         Windows launcher: venv, install, run
 ├─ start.bat         double-click wrapper for start.ps1
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
 ├─ profiles/         saved config profiles (<name>.json, gitignored)
-275 tests, pytest```
+284 tests, pytest```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
 flow, [docs/TEMPLATE_GUIDE.md](docs/TEMPLATE_GUIDE.md) for the crop workflow,
@@ -501,10 +508,10 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 275 tests
+python -m pytest -q   # 284 tests
 ```
 
-275 tests across twelve files:
+284 tests across thirteen files:
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 20 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
@@ -518,11 +525,13 @@ python -m pytest -q   # 275 tests
 | `tests/test_profiles.py` | 28 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles`, `rename_template` repointing actions and `stop_template` and saving to disk, an unreferenced rename leaving the config file untouched with `repinned` false, a missing template raising `StateError`, saved profiles rewritten on rename, a same-slug rename leaving the config byte-identical with `repinned` false, `paused_manual` in the snapshot round-trip, `engine_reset()` returning the engine JSON, `engine_reset()` raising `StateError("no device connected")` with no engine, `POST /api/engine/reset` 200 with zeroed counters, `engine_pause()` round-trip on the demo engine, `engine_pause()` raising `StateError("no device connected")` without one, `engine_reset()` logging the `session reset (counters zeroed)` marker |
 | `tests/test_report.py` | 11 | `build_report` fires/parked/missing engine/`generated_at`/config subset; `render_markdown` header and engine/actions/config sections, pipe escaping, `-` cells, parked `yes`, `No actions configured.`, all 14 engine rows, paused and idle state; `AppState` demo report; HTTP JSON and `?format=md` plus the `markdown` / `MARKDOWN` / `MD` variants |
 | `tests/test_server.py` | 16 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end, `/api/update` with and without `check`, `POST /api/templates/rename` 200 with the repinned config, rename 400 for a missing source and a colliding name, `GET /api/doctor` in demo mode (rows, `failures`, `ok`, no `emulator` row, no bogus `demo` adb path), `POST /api/engine/pause` round-trip and 400 while idle |
+| `tests/test_routine.py` | 9 | routine config validation and `post_tap_ms > tick_ms`, distinct template crops, the RoutineDevice scene machine and reset, first-start auto-seed, the two-round run end to end (tap order, `tap_all` batch, confirm gate, lag + `require_gone`, post-tap gaps, stop-template reason), `require_gone` off double-tapping the lagged frame, `validate_routine` rejections, parser accepts `--routine`, and the routine over the HTTP API |
 | `tests/test_templates.py` | 11 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits, rename preserving PNG bytes and the listing, same-name rename returning info, same-name rename of a missing template, missing source, collision keeping both files, sanitization of both names, noise crop staying readable |
 
 ### Headless browser checks and renders
 
 ```pwsh
+python tools/routine_check.py      # full farm routine through the real engine, no window
 python tools/ui_check.py          # 75 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
