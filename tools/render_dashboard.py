@@ -33,7 +33,7 @@ def main() -> int:
                     context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1)
                     page = context.new_page()
                     page.goto(base + "/", wait_until="domcontentloaded")
-                    page.wait_for_function("() => document.querySelector('#verChip').textContent.trim() === 'v1.7.0'")
+                    page.wait_for_function("() => document.querySelector('#verChip').textContent.trim() === 'v1.8.0'")
                     page.wait_for_function("() => document.querySelector('#stream').naturalWidth > 0", timeout=15000)
                     page.click("#btnProbe")
                     page.wait_for_function("() => document.querySelectorAll('#probeRows .probe-row').length === 4", timeout=8000)

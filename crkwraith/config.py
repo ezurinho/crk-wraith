@@ -33,6 +33,18 @@ def clamp(value: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, value))
 
 
+def _as_int_default(value, default: int) -> int:
+    """Optional int where 0 is a meaningful value (0 = off), so None/missing falls back to the default."""
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def _as_bool(value: object) -> bool:
     # JSON clients sometimes send "false"/"0" strings; bool("false") would flip them on
     if isinstance(value, str):
@@ -150,6 +162,9 @@ class Config:
     max_runtime_s: int = 0                # 0 = run until stopped
     idle_limit_ticks: int = 0             # 0 = never stop on misses
     post_tap_ms: int = 0                  # minimum settle time after any tap
+    retry_base_ms: int = 1000             # first wait after a failed tick; doubles each failure
+    retry_max_ms: int = 15000             # cap on the failure backoff
+    reconnect_after: int = 3              # try device.connect() every N consecutive failures; 0 = never
     stop_template: str = ""               # stop when this template matches at `confidence`
     actions: list[ActionSpec] = field(default_factory=list)
 
@@ -169,6 +184,10 @@ class Config:
                 stop_template = sanitize_name(stop_template)
             except ValueError:
                 stop_template = ""      # punctuation only / empty slug: treat as no stop gate
+        retry_base = int(clamp(int(self.retry_base_ms), 200, 60_000))
+        retry_max = int(clamp(int(self.retry_max_ms), 1_000, 120_000))
+        if retry_max < retry_base:
+            retry_max = retry_base
         return Config(
             confidence=round(clamp(float(self.confidence), 0.05, 0.999), 3),
             tick_ms=int(clamp(int(self.tick_ms), 150, 10_000)),
@@ -181,6 +200,9 @@ class Config:
             max_runtime_s=int(clamp(int(self.max_runtime_s), 0, 86_400)),
             idle_limit_ticks=int(clamp(int(self.idle_limit_ticks), 0, 1_000_000)),
             post_tap_ms=int(clamp(int(self.post_tap_ms), 0, 10_000)),
+            retry_base_ms=retry_base,
+            retry_max_ms=retry_max,
+            reconnect_after=int(clamp(int(self.reconnect_after), 0, 100)),
             stop_template=stop_template,
             actions=actions,
         )
@@ -198,6 +220,9 @@ class Config:
             "max_runtime_s": self.max_runtime_s,
             "idle_limit_ticks": self.idle_limit_ticks,
             "post_tap_ms": self.post_tap_ms,
+            "retry_base_ms": self.retry_base_ms,
+            "retry_max_ms": self.retry_max_ms,
+            "reconnect_after": self.reconnect_after,
             "stop_template": self.stop_template,
             "actions": [action.to_json() for action in self.actions],
         }
@@ -221,6 +246,9 @@ class Config:
             max_runtime_s=int(raw.get("max_runtime_s", 0)),
             idle_limit_ticks=int(raw.get("idle_limit_ticks", 0)),
             post_tap_ms=int(raw.get("post_tap_ms") or 0),
+            retry_base_ms=int(raw.get("retry_base_ms") or 1000),
+            retry_max_ms=int(raw.get("retry_max_ms") or 15000),
+            reconnect_after=_as_int_default(raw.get("reconnect_after"), 3),
             stop_template=str(raw.get("stop_template") or ""),
             actions=[ActionSpec.from_json(item) for item in actions_raw],
         ).normalised()

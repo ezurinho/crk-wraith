@@ -81,7 +81,7 @@ def main() -> int:
                 page.on("dialog", lambda dialog: dialog.accept())
 
                 page.goto(base + "/", wait_until="domcontentloaded")
-                wait_until(page, "() => document.querySelector('#verChip').textContent.trim() === 'v1.7.0'")
+                wait_until(page, "() => document.querySelector('#verChip').textContent.trim() === 'v1.8.0'")
                 wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
                 page.wait_for_timeout(1200)   # let the MJPEG feed paint
                 check(page.evaluate("() => localStorage.getItem('crk-theme')") == "dark", "dark theme is the default")
@@ -137,7 +137,7 @@ def main() -> int:
                 border = page.evaluate("() => getComputedStyle(document.querySelector('.shell')).borderColor")
                 check(border != "rgba(0, 0, 0, 0)", "rgb skin draws the panel frame border")
                 page.reload(wait_until="domcontentloaded")
-                wait_until(page, "() => document.querySelector('#verChip').textContent.trim() === 'v1.7.0'")
+                wait_until(page, "() => document.querySelector('#verChip').textContent.trim() === 'v1.8.0'")
                 check(page.evaluate("() => document.documentElement.dataset.theme") == "rgb", "rgb choice survives a reload")
                 page.emulate_media(reduced_motion="reduce")
                 check(page.evaluate("() => getComputedStyle(document.documentElement).animationName") == "none",
@@ -157,7 +157,7 @@ def main() -> int:
                 page.click("#btnUpdate")
                 wait_until(page, "() => !document.querySelector('#updatePanel').hidden")
                 wait_until(page, "() => document.querySelectorAll('#updList li').length >= 3")
-                check(page.inner_text("#updCurrent") == "v1.7.0", "update panel shows the current version")
+                check(page.inner_text("#updCurrent") == "v1.8.0", "update panel shows the current version")
                 check(page.inner_text("#updStatus") == "latest changes", "update panel starts with the short changelog")
                 bullets = page.evaluate("() => [...document.querySelectorAll('#updList li')].map(li => li.textContent)")
                 check(3 <= len(bullets) <= 12, f"changelog stays short ({len(bullets)} bullets over 4 versions max)")

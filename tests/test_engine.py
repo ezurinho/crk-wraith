@@ -4,6 +4,7 @@ import time
 import cv2
 import numpy as np
 
+from crkwraith.adb import AdbError
 from crkwraith.config import ActionSpec, Config
 from crkwraith.demo import BUTTONS, DemoDevice
 from crkwraith.engine import Engine, EngineStats, FrameHub
@@ -981,3 +982,162 @@ def test_grayscale_stop_template_stops_on_a_luminance_twin(tmp_path):
     assert device.taps == []
 
 
+# -- v1.7: failure backoff, reconnect, stats ------------------------------
+
+
+class FlakyDevice(SmallDevice):
+    """Raises AdbError for the first `fail_first` captures, then behaves."""
+
+    def __init__(self, frame: np.ndarray, fail_first: int = 2) -> None:
+        super().__init__(frame)
+        self.fail_first = fail_first
+        self.attempts = 0
+
+    def capture(self, fast: bool = False) -> np.ndarray:
+        self.attempts += 1
+        if self.attempts <= self.fail_first:
+            raise AdbError("device offline")
+        return super().capture(fast=fast)
+
+
+class ReconnectDevice(SmallDevice):
+    """Offline until connect() is called; counts the reconnect attempts."""
+
+    def __init__(self, frame: np.ndarray) -> None:
+        super().__init__(frame)
+        self.connects = 0
+        self._broken = True
+
+    def connect(self):
+        self.connects += 1
+        self._broken = False
+        return self.size
+
+    def capture(self, fast: bool = False) -> np.ndarray:
+        if self._broken:
+            raise AdbError("device offline")
+        return super().capture(fast=fast)
+
+
+class AlwaysOfflineDevice(SmallDevice):
+    """Never answers and has no connect() at all."""
+
+    def capture(self, fast: bool = False) -> np.ndarray:
+        self.captures += 1
+        raise AdbError("device offline")
+
+
+def play_frame() -> np.ndarray:
+    crop = noise_crop(61)
+    return small_frame((PLAY_BOX[0], PLAY_BOX[1], crop))
+
+
+def play_store(tmp_path) -> tuple[TemplateStore, np.ndarray]:
+    frame = play_frame()
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    return store, frame
+
+
+def play_config(**overrides) -> Config:
+    cfg_kwargs = {"tick_ms": 150, "confidence": 0.9}
+    cfg_kwargs.update(overrides)
+    return Config(
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=10_000)],
+        **cfg_kwargs,
+    ).normalised()
+
+
+def test_flaky_device_recovers_after_two_failures(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = FlakyDevice(frame, fail_first=2)
+    log = EventLog()
+    cfg = play_config(retry_base_ms=200, retry_max_ms=600, reconnect_after=0)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: bool(device.taps) and engine.stats.last_error == "", timeout=4.0), (
+            f"engine never recovered: failures={engine.stats.failures}, taps={device.taps}"
+        )
+        stats = engine.stats
+        failures, taps, last_error = stats.failures, stats.taps, stats.last_error
+    finally:
+        engine.stop()
+    assert failures >= 2, failures
+    assert taps == 1, taps
+    assert last_error == ""
+    texts = [ev["text"] for ev in log.since(0)[1]]
+    assert any("recovered after" in text for text in texts), texts
+    errors = [ev for ev in log.since(0)[1] if ev["level"] == "error" and "adb:" in ev["text"]]
+    assert errors, texts
+    assert any("device offline" in ev["text"] for ev in errors)
+
+
+def test_reconnect_after_two_failures_calls_device_connect(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = ReconnectDevice(frame)
+    log = EventLog()
+    cfg = play_config(retry_base_ms=200, retry_max_ms=1000, reconnect_after=2)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.reconnects >= 1 and device.connects >= 1, timeout=4.0), (
+            f"never reconnected: reconnects={engine.stats.reconnects}, connects={device.connects}"
+        )
+        reconnects, connects = engine.stats.reconnects, device.connects
+        assert wait_until(lambda: bool(device.taps), timeout=2.0), "no tap after reconnect"
+    finally:
+        engine.stop()
+    assert reconnects >= 1
+    assert connects >= 1
+    assert any("adb reconnected" in ev["text"] for ev in log.since(0)[1])
+
+
+def test_reconnect_after_zero_never_reconnects_and_missing_connect_is_safe(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = AlwaysOfflineDevice(frame)
+    log = EventLog()
+    cfg = play_config(retry_base_ms=200, retry_max_ms=1000, reconnect_after=0)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.failures >= 3, timeout=3.0), (
+            f"only {engine.stats.failures} failures booked"
+        )
+        reconnects = engine.stats.reconnects
+    finally:
+        engine.stop()
+    assert not hasattr(device, "connect")
+    assert reconnects == 0
+    assert engine.stats.last_error.startswith("adb: ")
+
+
+def test_backoff_waits_grow_between_failed_ticks(tmp_path):
+    # base 200 ms, max 400 ms (clamped up to the 1000 ms floor): waits are 200, 400 then cap
+    store, frame = play_store(tmp_path)
+    device = AlwaysOfflineDevice(frame)
+    cfg = play_config(retry_base_ms=200, retry_max_ms=400, reconnect_after=0)
+    assert cfg.retry_base_ms == 200 and cfg.retry_max_ms == 1000
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    started = time.monotonic()
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.failures >= 3, timeout=3.0), (
+            f"only {engine.stats.failures} failures booked"
+        )
+        elapsed = time.monotonic() - started
+    finally:
+        engine.stop()
+    assert elapsed >= 0.55, f"backoff did not wait: {elapsed:.3f}s"
+    assert elapsed < 2.5, f"engine took too long to fail three ticks: {elapsed:.3f}s"
+
+
+def test_stats_json_exposes_failures_reconnects_and_last_error():
+    payload = EngineStats().to_json()
+    assert payload["failures"] == 0
+    assert payload["reconnects"] == 0
+    assert payload["last_error"] == ""
+    payload = EngineStats(failures=4, reconnects=2, last_error="adb: device offline").to_json()
+    assert payload["failures"] == 4
+    assert payload["reconnects"] == 2
+    assert payload["last_error"] == "adb: device offline"

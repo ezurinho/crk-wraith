@@ -123,6 +123,9 @@
       $('#stLast').textContent = '—';
       $('#stTarget').textContent = '—';
       $('#stMissing').textContent = '—';
+      $('#stFailures').textContent = '0';
+      $('#stError').hidden = true;
+      $('#stError').textContent = '';
       setStopReason('');
     } else {
       if (eng.paused) {
@@ -150,6 +153,13 @@
         .map(([name, n]) => `${name} ×${n}`)
         .join(' · ');
       $('#stFires').textContent = fireText || '—';
+      $('#stFailures').textContent = eng.failures
+        ? `${eng.failures}${eng.reconnects ? ` · ${eng.reconnects} reconnected` : ''}`
+        : (eng.reconnects ? `${eng.reconnects} reconnected` : '0');
+      const errText = eng.running && eng.last_error ? eng.last_error : '';
+      const errEl = $('#stError');
+      errEl.hidden = !errText;
+      errEl.textContent = errText;
       setStopReason(eng.stop_reason);
     }
     $('#btnStart').disabled = !!(eng && eng.running) || !dev.connected;
@@ -801,6 +811,9 @@
     $('#cfgFastCapture').checked = cfg.fast_capture ?? true;
     $('#cfgGray').checked = cfg.match_grayscale ?? false;
     $('#cfgPostTap').value = cfg.post_tap_ms ?? 0;
+    $('#cfgRetryBase').value = cfg.retry_base_ms ?? 1000;
+    $('#cfgRetryMax').value = cfg.retry_max_ms ?? 15000;
+    $('#cfgReconnect').value = cfg.reconnect_after ?? 3;
     $('#cfgStopTemplate').innerHTML = stopTemplateOptions(cfg.stop_template ?? '');
     $('#cfgStopTemplate').value = cfg.stop_template ?? '';
 
@@ -823,6 +836,9 @@
   $('#cfgFastCapture').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.fast_capture = ev.target.checked; markDirty(); });
   $('#cfgGray').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.match_grayscale = ev.target.checked; markDirty(); });
   $('#cfgPostTap').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.post_tap_ms = Number(ev.target.value || 0); markDirty(); });
+  $('#cfgRetryBase').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.retry_base_ms = Number(ev.target.value || 1000); markDirty(); });
+  $('#cfgRetryMax').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.retry_max_ms = Number(ev.target.value || 15000); markDirty(); });
+  $('#cfgReconnect').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.reconnect_after = Number(ev.target.value || 3); markDirty(); });
   $('#cfgStopTemplate').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.stop_template = ev.target.value; markDirty(); });
 
   $('#btnAddAction').addEventListener('click', () => {

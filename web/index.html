@@ -144,6 +144,8 @@
               <div class="kv"><span>target</span><code id="stTarget">—</code></div>
               <div class="kv"><span>missing</span><code id="stMissing">—</code></div>
               <div class="kv"><span>fires</span><code id="stFires">—</code></div>
+              <div class="kv"><span>failures</span><code id="stFailures">—</code></div>
+              <div class="engine-reason warn" id="stError" hidden></div>
               <div class="engine-reason" id="stReason" hidden></div>
             </div>
 
@@ -216,6 +218,21 @@
               <span>Post-tap settle (ms · 0-10000)</span>
               <input class="input sm" id="cfgPostTap" type="number" min="0" max="10000" step="50">
               <span class="muted">wait after a tap before the next capture</span>
+            </label>
+            <label class="field">
+              <span>Retry base (ms · 200-60000)</span>
+              <input class="input sm" id="cfgRetryBase" type="number" min="200" max="60000" step="100">
+              <span class="muted">first wait after a failed tick; doubles each failure</span>
+            </label>
+            <label class="field">
+              <span>Retry cap (ms · 1000-120000)</span>
+              <input class="input sm" id="cfgRetryMax" type="number" min="1000" max="120000" step="500">
+              <span class="muted">ceiling on the failure backoff</span>
+            </label>
+            <label class="field">
+              <span>Reconnect after failures (0 = never)</span>
+              <input class="input sm" id="cfgReconnect" type="number" min="0" max="100" step="1">
+              <span class="muted">calls device.connect() every N consecutive failures</span>
             </label>
             <label class="field">
               <span>Stop template</span>
