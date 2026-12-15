@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.15.0 — 2026-12-15
+
+### Added
+
+- **Auto-restart** — `Config.auto_restart` (bool, default `false`) and `Config.auto_restart_wait_s` (int, `0..3600`, default `0`) in `crkwraith/config.py` (`to_json`, `from_json` with `_as_bool` / `_as_int_default`). With `auto_restart` on, a stop condition (`max_runtime_s`, `idle_limit_ticks`) or a `stop_template` match no longer ends the run: `Engine._restart_after()` logs `auto-restart in <wait>s — <reason>`, waits on the stop event (Stop pressed during the delay still ends the run), then clears `stop_reason`, resets `started_at` (fresh uptime / `max_runtime_s`), bumps `_epoch` (cooldowns, streaks, `require_gone` waits and parked announcements clear) and logs `auto-restarted after <reason>`. Each restart pays one tick period before the next capture, clears cooldowns and `action_counts` (so `max_fires` caps re-arm), bumps `stats.restarts` (in the engine JSON) and throttles the log to the first restart and every 20th. Ticks and taps keep accumulating across restarts.
+
+### Fixed
+
+- `_restart_after(reason, cfg, streak=1)` pays one tick period after a restart (the callers `continue` past the end-of-tick wait), clears `_fired` and `action_counts` so a fresh run starts with cooldowns and `max_fires` caps re-armed, bumps `stats.restarts`, and throttles the log to the first restart and every 20th (`auto-restarted after <reason> (xN)`), with `restarts` in the engine JSON; `auto_restart_wait_s=None` normalises to 0; the `stopping —` line is only logged when auto-restart is off (the final `engine stopped — <reason>` still names the condition after a Stop during the wait). A manually paused run still ends on `max_runtime_s` instead of restarting.
+
+### Tests
+
+- 295 → 309 (+14), thirteen test files. Per file: adb 20, changelog 11, config 68, doctor 28, engine 74, matcher 19, presets 5, probe 9, profiles 28, report 11, routine 9, server 16, templates 11 = 309. New coverage — `tests/test_config.py` (+6): `auto_restart` / `auto_restart_wait_s` defaults and `to_json`, missing or null keys falling back to `false` / `0`, string booleans and numeric strings (`"true"`, `"1"`, `"false"`, `1`, `True` and `"garbage"` on the wait), `0..3600` clamp on both sides, JSON and disk round-trip, and a pre-1.15 config without the keys loading with auto-restart off. `tests/test_engine.py` (+8): idle-limit restart keeps the run alive and taps once the button returns, max-runtime restart resets `started_at` and uptime, stop-template restart logs and taps after the dialog clears, `stop()` during a 5 s wait returns in under a second keeping the stop reason, `auto_restart=False` regression guards for both stop sites, a restart pays one tick period (≤ 14 captures/s, no spin) and a restarted run re-arms `max_fires` (`taps >= 2`). `tools/ui_check.py` 82 → 87: the `#cfgAutoRestart` toggle exists and starts unchecked, `#cfgAutoRestartWait` starts at `0` with `min=0` / `max=3600` / `step=1`, toggle on + wait 15 + save writes `auto_restart: true` / `auto_restart_wait_s: 15`, the saved values round-trip back into the two inputs, and toggle off + `0` + save writes `false` / `0`.
+
 ## 1.14.0 — 2026-12-15
 
 ### Added

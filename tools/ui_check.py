@@ -435,6 +435,43 @@ def main() -> int:
                 wait_json(base, "/api/profiles", lambda d: d["profiles"] == [])
                 check(True, "delete profile removes it")
 
+                # ── auto restart: toggle + wait save through the config and back ──
+                check(page.evaluate(
+                    "() => { const c = document.querySelector('#cfgAutoRestart');"
+                    " return !!c && c.type === 'checkbox' && c.checked === false; }"),
+                    "auto restart toggle exists and starts unchecked")
+                check(page.evaluate(
+                    "() => { const i = document.querySelector('#cfgAutoRestartWait');"
+                    " return !!i && i.type === 'number' && i.value === '0'"
+                    " && i.min === '0' && i.max === '3600' && i.step === '1'; }"),
+                    "restart wait input starts at 0 with a 0-3600 step-1 range")
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.locator("label:has(#cfgAutoRestart)").click()
+                page.fill("#cfgAutoRestartWait", "15")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("auto_restart") is True and c.get("auto_restart_wait_s") == 15)
+                check(True, "auto restart toggle and wait 15 save to the config")
+                check(page.evaluate(
+                    "() => document.querySelector('#cfgAutoRestart').checked === true"
+                    " && document.querySelector('#cfgAutoRestartWait').value === '15'"),
+                    "saved auto restart values come back into the settings inputs")
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.locator("label:has(#cfgAutoRestart)").click()
+                page.fill("#cfgAutoRestartWait", "0")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("auto_restart") is False and c.get("auto_restart_wait_s") == 0)
+                check(True, "auto restart off and wait 0 save back to the config")
+
                 # ── templates view: grid + delete ──
                 page.click('.nav-btn[data-view="templates"]')
                 wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 4")

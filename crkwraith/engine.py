@@ -90,6 +90,7 @@ class EngineStats:
     action_counts: dict[str, int] = field(default_factory=dict)
     failures: int = 0            # failed ticks (adb or engine errors), cleared only on restart
     reconnects: int = 0          # device.connect() calls that succeeded mid-run
+    restarts: int = 0            # auto-restarts after a stop condition (auto_restart on)
     last_error: str = ""         # text of the most recent failed tick; cleared on the next good tick
 
     @property
@@ -114,6 +115,7 @@ class EngineStats:
             "action_counts": dict(self.action_counts),
             "failures": self.failures,
             "reconnects": self.reconnects,
+            "restarts": self.restarts,
             "last_error": self.last_error,
         }
 
@@ -231,6 +233,7 @@ class Engine:
         gone_waiting: set[str] = set()      # actions fired with require_gone, still waiting for the button to leave
         streaks: dict[str, int] = {}        # consecutive matching ticks per action, for confirm_ticks
         capped: dict[str, int] = {}         # action -> max_fires value already announced as parked
+        restart_streak = 0                  # consecutive auto-restarts since the last tap (log throttle)
         seen_epoch = self._epoch
         idle_streak = 0
         paused_for: str | None = None
@@ -341,7 +344,12 @@ class Engine:
                             self.stats.stop_reason = (
                                 f"stop template matched ({cfg.stop_template}, score {stop_hit[0]:.2f})"
                             )
-                            log.info(f"stopping — {self.stats.stop_reason}")
+                            if cfg.auto_restart:
+                                restart_streak += 1
+                                if self._restart_after(self.stats.stop_reason, cfg, restart_streak):
+                                    continue
+                            else:
+                                log.info(f"stopping — {self.stats.stop_reason}")
                             self._stop.set()
                             break
 
@@ -419,6 +427,7 @@ class Engine:
                     self._fired[action.name] = time.monotonic()
                     tapped_at = self._fired[action.name]
                     streaks[action.name] = 0             # every repeat re-earns its confirmation
+                    restart_streak = 0
                     if action.require_gone:
                         gone_waiting.add(action.name)
                     stats.last_action = action.name
@@ -446,7 +455,12 @@ class Engine:
                 reason = self._stop_reason(cfg, idle_streak)
                 if reason:
                     self.stats.stop_reason = reason
-                    log.info(f"stopping — {reason}")
+                    if cfg.auto_restart:
+                        restart_streak += 1
+                        if self._restart_after(reason, cfg, restart_streak):
+                            continue
+                    else:
+                        log.info(f"stopping — {reason}")
                     self._stop.set()
                     break
             except AdbError as exc:
@@ -510,6 +524,31 @@ class Engine:
             return False
         self.stats.reconnects += 1
         self._log.info("adb reconnected — retrying")
+        return True
+
+    def _restart_after(self, reason: str, cfg: Config, streak: int = 1) -> bool:
+        """Wait out the auto-restart delay and reset the run. True = continue, False = stop was pressed.
+
+        `streak` is the consecutive restart count: the log announces the first restart and every 20th after
+        it, so an idle loop that restarts forever does not flood the event ring.
+        """
+        wait_s = max(0, cfg.auto_restart_wait_s)
+        announce = streak == 1 or streak % 20 == 0
+        if announce:
+            self._log.info(f"auto-restart in {wait_s}s — {reason}")
+        if self._stop.wait(wait_s):
+            return False                      # user stop during the delay
+        self.stats.stop_reason = ""
+        self.stats.started_at = time.time()   # a fresh run: uptime and max_runtime restart
+        self.stats.restarts += 1
+        self._fired.clear()                   # cooldowns and max_fires caps belong to the finished run
+        self.stats.action_counts.clear()
+        self._epoch += 1                      # the epoch block clears streaks, gone waits and parked announcements
+        if announce:
+            self._log.info(f"auto-restarted after {reason}"
+                           + (f" (x{streak})" if streak > 1 else ""))
+        # the callers `continue`, which skips the end-of-tick wait: pay one tick period here
+        self._stop.wait(max(0.0, self._period(cfg)))
         return True
 
     def _period(self, cfg: Config) -> float:

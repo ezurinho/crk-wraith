@@ -635,3 +635,87 @@ def test_old_action_without_gate_template_loads_as_none():
     cfg = Config.from_json(legacy)
     assert cfg.actions[0].gate_template is None
     assert cfg.to_json()["actions"][0]["gate_template"] is None
+
+
+# -- auto_restart ---------------------------------------------------------
+
+
+def test_auto_restart_defaults_are_false_and_zero():
+    cfg = Config().normalised()
+    assert cfg.auto_restart is False
+    assert cfg.auto_restart_wait_s == 0
+    raw = Config().to_json()
+    assert raw["auto_restart"] is False
+    assert raw["auto_restart_wait_s"] == 0
+
+
+def test_auto_restart_missing_or_null_falls_back_to_defaults():
+    for raw in ({"actions": []}, {"auto_restart": None, "auto_restart_wait_s": None, "actions": []}):
+        cfg = Config.from_json(raw)
+        assert cfg.auto_restart is False
+        assert cfg.auto_restart_wait_s == 0
+        payload = cfg.to_json()
+        assert payload["auto_restart"] is False
+        assert payload["auto_restart_wait_s"] == 0
+
+
+def test_auto_restart_accepts_string_booleans_and_numeric_strings():
+    assert Config.from_json({"auto_restart": "true", "actions": []}).auto_restart is True
+    assert Config.from_json({"auto_restart": "1", "actions": []}).auto_restart is True
+    assert Config.from_json({"auto_restart": "false", "actions": []}).auto_restart is False
+    assert Config.from_json({"auto_restart": 1, "actions": []}).auto_restart is True
+    cfg = Config.from_json({"auto_restart": True, "auto_restart_wait_s": "15", "actions": []})
+    assert cfg.auto_restart is True
+    assert cfg.auto_restart_wait_s == 15
+    assert Config.from_json({"auto_restart_wait_s": True, "actions": []}).auto_restart_wait_s == 0
+    assert Config.from_json({"auto_restart_wait_s": "garbage", "actions": []}).auto_restart_wait_s == 0
+
+
+def test_auto_restart_wait_is_clamped():
+    assert Config(auto_restart_wait_s=-5, actions=[]).normalised().auto_restart_wait_s == 0
+    assert Config(auto_restart_wait_s=99999, actions=[]).normalised().auto_restart_wait_s == 3600
+    assert Config(auto_restart_wait_s=3600, actions=[]).normalised().auto_restart_wait_s == 3600
+    assert Config.from_json({"auto_restart_wait_s": -5, "actions": []}).auto_restart_wait_s == 0
+    assert Config.from_json({"auto_restart_wait_s": 99999, "actions": []}).auto_restart_wait_s == 3600
+
+
+def test_auto_restart_roundtrips_through_json_and_disk(tmp_path):
+    cfg = Config(auto_restart=True, auto_restart_wait_s=30, actions=[]).normalised()
+    payload = cfg.to_json()
+    assert payload["auto_restart"] is True
+    assert payload["auto_restart_wait_s"] == 30
+
+    again = Config.from_json(payload)
+    assert again.auto_restart is True
+    assert again.auto_restart_wait_s == 30
+    assert again.to_json() == payload
+
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    loaded = Config.load(path)
+    assert loaded.auto_restart is True
+    assert loaded.auto_restart_wait_s == 30
+    assert loaded.to_json() == payload
+
+
+def test_old_config_without_auto_restart_keys_loads_off(tmp_path):
+    legacy = {
+        "confidence": 0.85,
+        "tick_ms": 600,
+        "template_width": 1280,
+        "stop_template": "tickets-out",
+        "actions": [{"name": "play", "template": "play", "threshold": 0.9, "cooldown_ms": 1000}],
+    }
+    cfg = Config.from_json(legacy)
+    assert cfg.auto_restart is False
+    assert cfg.auto_restart_wait_s == 0
+    payload = cfg.to_json()
+    assert payload["auto_restart"] is False
+    assert payload["auto_restart_wait_s"] == 0
+
+    path = tmp_path / "config" / "crk_config.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    loaded = Config.load(path)
+    assert loaded.auto_restart is False
+    assert loaded.auto_restart_wait_s == 0

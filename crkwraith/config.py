@@ -174,6 +174,8 @@ class Config:
     retry_max_ms: int = 15000             # cap on the failure backoff
     reconnect_after: int = 3              # try device.connect() every N consecutive failures; 0 = never
     stop_template: str = ""               # stop when this template matches at `confidence`
+    auto_restart: bool = False            # a stop condition starts a fresh run instead of ending the loop
+    auto_restart_wait_s: int = 0          # pause before that fresh run
     actions: list[ActionSpec] = field(default_factory=list)
 
     def normalised(self) -> Config:
@@ -212,6 +214,8 @@ class Config:
             retry_max_ms=retry_max,
             reconnect_after=int(clamp(int(self.reconnect_after), 0, 100)),
             stop_template=stop_template,
+            auto_restart=bool(self.auto_restart),
+            auto_restart_wait_s=int(clamp(_as_int_default(self.auto_restart_wait_s, 0), 0, 3600)),
             actions=actions,
         )
 
@@ -232,6 +236,8 @@ class Config:
             "retry_max_ms": self.retry_max_ms,
             "reconnect_after": self.reconnect_after,
             "stop_template": self.stop_template,
+            "auto_restart": self.auto_restart,
+            "auto_restart_wait_s": self.auto_restart_wait_s,
             "actions": [action.to_json() for action in self.actions],
         }
 
@@ -258,6 +264,8 @@ class Config:
             retry_max_ms=int(raw.get("retry_max_ms") or 15000),
             reconnect_after=_as_int_default(raw.get("reconnect_after"), 3),
             stop_template=str(raw.get("stop_template") or ""),
+            auto_restart=_as_bool(raw.get("auto_restart", False)),
+            auto_restart_wait_s=_as_int_default(raw.get("auto_restart_wait_s"), 0),
             actions=[ActionSpec.from_json(item) for item in actions_raw],
         ).normalised()
 

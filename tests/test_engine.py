@@ -1651,3 +1651,222 @@ def test_only_the_action_whose_gate_is_visible_fires(tmp_path):
     assert device.taps == [(PLAY_BOX[0] + 20, PLAY_BOX[1] + 15)], device.taps
     assert engine.stats.action_counts == {"play": 1}, engine.stats.action_counts
     assert engine.stats.missing == [], engine.stats.missing
+
+
+# -- v1.15: auto_restart --------------------------------------------------
+
+
+def blank_small_frame() -> np.ndarray:
+    return np.full((SMALL_H, SMALL_W, 3), 24, dtype=np.uint8)
+
+
+def auto_restart_config(**overrides) -> Config:
+    cfg_kwargs = {
+        "tick_ms": 150,
+        "confidence": 0.9,
+        "auto_restart": True,
+        "auto_restart_wait_s": 0,
+    }
+    cfg_kwargs.update(overrides)
+    cfg_kwargs.setdefault("actions", [ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=10_000)])
+    return Config(**cfg_kwargs).normalised()
+
+
+def test_idle_limit_auto_restart_keeps_running_and_taps_after_recovery(tmp_path):
+    store, frame = play_store(tmp_path)
+    log = EventLog()
+    cfg = auto_restart_config(idle_limit_ticks=3)
+    device = SmallDevice(blank_small_frame())          # nothing matches yet: the idle limit fires
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(
+            lambda: any("auto-restart in 0s — idle limit reached" in ev["text"] for ev in log.since(0)[1]),
+            timeout=3.0,
+        ), "idle limit never entered the auto-restart delay"
+        assert wait_until(
+            lambda: any("auto-restarted after idle limit reached (3 ticks with nothing to fire)" in ev["text"]
+                        for ev in log.since(0)[1]),
+            timeout=3.0,
+        ), "idle limit never auto-restarted"
+        assert engine.running is True, f"auto-restart ended the run: {engine.stats.stop_reason}"
+        ticks_at_restart = engine.stats.ticks
+        assert wait_until(lambda: engine.stats.ticks >= ticks_at_restart + 3, timeout=2.0), (
+            f"ticks stopped growing after the restart: {ticks_at_restart} -> {engine.stats.ticks}"
+        )
+        assert engine.stats.ticks >= 6, engine.stats.ticks
+        assert engine.running is True, f"engine stopped past the auto-restart: {engine.stats.stop_reason}"
+        device.frame = frame                           # the button appears: the restarted run must tap it
+        assert wait_until(lambda: bool(device.taps), timeout=3.0), "no tap after the auto-restart"
+    finally:
+        engine.stop()
+    assert engine.stats.stop_reason == ""
+    assert engine.stats.taps >= 1
+    assert engine.stats.last_action == "play"
+
+
+def test_max_runtime_auto_restart_resets_started_at_and_uptime(tmp_path):
+    store, frame = play_store(tmp_path)
+    log = EventLog()
+    cfg = auto_restart_config(max_runtime_s=1)
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        started_at0 = engine.stats.started_at
+        assert wait_until(
+            lambda: any("auto-restarted after max runtime reached (1s)" in ev["text"] for ev in log.since(0)[1]),
+            timeout=3.5,
+        ), "max runtime never auto-restarted"
+        restarted_at = engine.stats.started_at
+        uptime = engine.stats.uptime
+        running = engine.running
+        assert wait_until(lambda: engine.stats.ticks >= 10, timeout=1.5), engine.stats.ticks
+        still_running = engine.running
+    finally:
+        engine.stop()
+    assert running is True, f"auto-restart ended the run: {engine.stats.stop_reason}"
+    assert still_running is True, f"auto-restart did not keep the loop alive: {engine.stats.stop_reason}"
+    assert restarted_at > started_at0, (started_at0, restarted_at)
+    assert uptime < 1.0, f"uptime survived the restart: {uptime:.2f}s"
+
+
+def stop_template_frames() -> tuple[np.ndarray, np.ndarray]:
+    """(play + stop dialog, play alone)."""
+    play, stop = noise_crop(101), noise_crop(102)
+    with_stop = small_frame((PLAY_BOX[0], PLAY_BOX[1], play), (STOP_BOX[0], STOP_BOX[1], stop))
+    return with_stop, small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+
+
+def stop_template_store(tmp_path, with_stop: np.ndarray) -> TemplateStore:
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", with_stop, PLAY_BOX)
+    write_template(store, "tickets-out", with_stop, STOP_BOX)
+    return store
+
+
+def test_stop_template_auto_restart_keeps_running_and_taps_once_it_clears(tmp_path):
+    with_stop, play_only = stop_template_frames()
+    store = stop_template_store(tmp_path, with_stop)
+    log = EventLog()
+    cfg = auto_restart_config(stop_template="tickets-out")
+    device = SmallDevice(with_stop)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(
+            lambda: any("auto-restarted after stop template matched (" in ev["text"] for ev in log.since(0)[1]),
+            timeout=3.0,
+        ), "stop template did not auto-restart"
+        assert engine.running is True, f"auto-restart ended the run: {engine.stats.stop_reason}"
+        device.frame = play_only                   # the dialog closes: the fresh run taps
+        assert wait_until(lambda: bool(device.taps), timeout=2.0), "no tap after the stop template cleared"
+    finally:
+        engine.stop()
+    assert engine.stats.stop_reason == ""
+    assert engine.stats.taps >= 1
+    assert engine.stats.last_action == "play"
+
+
+def test_stop_template_without_auto_restart_still_stops_the_run(tmp_path):
+    with_stop, _ = stop_template_frames()
+    store = stop_template_store(tmp_path, with_stop)
+    log = EventLog()
+    cfg = auto_restart_config(auto_restart=False, stop_template="tickets-out")
+    device = SmallDevice(with_stop)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: not engine.running, timeout=3.0), "engine ignored stop_template"
+        stop_set = engine._stop.is_set()
+    finally:
+        engine.stop()
+    assert stop_set is True
+    assert "stop template matched" in engine.stats.stop_reason
+    assert "tickets-out" in engine.stats.stop_reason
+    assert device.taps == []
+    texts = [ev["text"] for ev in log.since(0)[1]]
+    assert not any("auto-restart" in text for text in texts), texts
+
+
+def test_stop_pressed_during_the_auto_restart_wait_ends_the_run(tmp_path):
+    store, _ = play_store(tmp_path)
+    log = EventLog()
+    cfg = auto_restart_config(idle_limit_ticks=3, auto_restart_wait_s=5)
+    device = SmallDevice(blank_small_frame())
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    engine.start()
+    try:
+        assert wait_until(
+            lambda: any("auto-restart in 5s — idle limit reached" in ev["text"] for ev in log.since(0)[1]),
+            timeout=3.0,
+        ), "engine never entered the auto-restart delay"
+        pressed = time.monotonic()
+        engine.stop()
+        elapsed = time.monotonic() - pressed
+    finally:
+        engine.stop()
+    assert elapsed < 1.0, f"stop() sat out the auto-restart delay: {elapsed:.2f}s"
+    assert engine.running is False
+    assert "idle limit reached" in engine.stats.stop_reason, engine.stats.stop_reason
+    assert engine.stats.to_json()["stop_reason"] == engine.stats.stop_reason
+
+
+def test_idle_limit_without_auto_restart_stops_the_run(tmp_path):
+    store, _ = play_store(tmp_path)
+    log = EventLog()
+    cfg = auto_restart_config(idle_limit_ticks=3, auto_restart=False)
+    device = SmallDevice(blank_small_frame())
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: not engine.running, timeout=3.0), "engine ignored idle_limit_ticks"
+        stop_set = engine._stop.is_set()
+    finally:
+        engine.stop()
+    assert stop_set is True
+    assert "idle limit reached" in engine.stats.stop_reason, engine.stats.stop_reason
+    assert engine.stats.idle >= 3
+    assert device.taps == []
+    texts = [ev["text"] for ev in log.since(0)[1]]
+    assert not any("auto-restart" in text for text in texts), texts
+
+
+def test_auto_restart_pays_a_tick_period_and_does_not_spin(tmp_path):
+    with_stop, _ = stop_template_frames()
+    store = stop_template_store(tmp_path, with_stop)
+    log = EventLog()
+    cfg = auto_restart_config(stop_template="tickets-out")      # 150 ms tick, wait 0
+    device = SmallDevice(with_stop)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.restarts >= 1, timeout=3.0)
+        captures_at = device.captures
+        time.sleep(1.0)
+        captures = device.captures - captures_at
+    finally:
+        engine.stop()
+    # one capture per tick period: 1 s / 0.15 s = 6.7 -> allow generous slack for slow CI, never ~390/s
+    assert captures <= 14, f"auto-restart spins: {captures} captures in 1 s"
+    assert engine.stats.restarts >= 3, engine.stats.restarts
+
+
+def test_auto_restart_starts_a_fresh_run_with_caps_rearmed(tmp_path):
+    store, frame = play_store(tmp_path)
+    log = EventLog()
+    cfg = auto_restart_config(
+        idle_limit_ticks=3,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0, max_fires=1)],
+    )
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.restarts >= 2, timeout=6.0), (
+            f"expected two restarts after the cap parked the action, got {engine.stats.restarts}")
+    finally:
+        engine.stop()
+    # one fire per run: the restarted run fired again instead of inheriting the parked cap
+    assert engine.stats.restarts >= 2
+    assert engine.stats.taps >= 2, f"cap was inherited across the restart: {engine.stats.taps} tap(s)"

@@ -254,6 +254,20 @@
               <select class="input sm" id="cfgStopTemplate"></select>
             </label>
             <div class="field">
+              <span>Auto restart</span>
+              <label class="toggle field-toggle" title="a stop condition starts a fresh run instead of ending the loop">
+                <input type="checkbox" id="cfgAutoRestart">
+                <span class="track"></span>
+                <span class="label">auto restart</span>
+              </label>
+              <span class="muted">a stop condition (max runtime, idle limit, stop template) starts a fresh run</span>
+            </div>
+            <label class="field">
+              <span>Restart wait (s · 0-3600)</span>
+              <input class="input sm" id="cfgAutoRestartWait" type="number" min="0" max="3600" step="1">
+              <span class="muted">pause before the fresh run starts</span>
+            </label>
+            <div class="field">
               <span>Capture</span>
               <label class="toggle field-toggle">
                 <input type="checkbox" id="cfgFastCapture">

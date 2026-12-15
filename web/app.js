@@ -883,6 +883,8 @@
     $('#cfgReconnect').value = cfg.reconnect_after ?? 3;
     $('#cfgStopTemplate').innerHTML = stopTemplateOptions(cfg.stop_template ?? '');
     $('#cfgStopTemplate').value = cfg.stop_template ?? '';
+    $('#cfgAutoRestart').checked = cfg.auto_restart ?? false;
+    $('#cfgAutoRestartWait').value = cfg.auto_restart_wait_s ?? 0;
 
     const body = $('#actionsBody');
     body.innerHTML = '';
@@ -907,6 +909,13 @@
   $('#cfgRetryMax').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.retry_max_ms = Number(ev.target.value || 15000); markDirty(); });
   $('#cfgReconnect').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.reconnect_after = Number(ev.target.value || 3); markDirty(); });
   $('#cfgStopTemplate').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.stop_template = ev.target.value; markDirty(); });
+  $('#cfgAutoRestart').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.auto_restart = ev.target.checked; markDirty(); });
+  $('#cfgAutoRestartWait').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.auto_restart_wait_s = Math.max(0, Math.min(3600, n));
+    markDirty();
+  });
 
   $('#btnAddAction').addEventListener('click', () => {
     if (!state.draft) return;

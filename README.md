@@ -6,8 +6,8 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-295%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.14.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-309%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.15.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
@@ -32,6 +32,7 @@ cropped PNGs need refreshing, never the engine.
 - **Jitter** — random tap offset (±px) and tick period variation (±%) so the input pattern is not perfectly regular.
 - **Focus gate** — pause while another app owns the screen. The engine only taps while `require_package` (CRK: `com.devsisters.ck`) is in front.
 - **Stop conditions** — stop after `max_runtime_s` or after `idle_limit_ticks` consecutive ticks with no match; the reason is reported in the stats and shown on the dashboard.
+- **Auto-restart** — `auto_restart` on turns every stop condition (`max_runtime_s`, `idle_limit_ticks`, `stop_template`) into a fresh run instead of the end of the session: the engine logs `auto-restart in <wait>s — <reason>`, waits `auto_restart_wait_s` on the stop event (pressing **Stop** during the wait still ends the run), clears `stop_reason`, resets `started_at` so uptime and `max_runtime_s` start over, clears `_fired` and `action_counts` (a fresh run starts with cooldowns and `max_fires` caps re-armed), bumps the epoch (confirmation streaks, `require_gone` waits and parked announcements clear), pays one tick period so a persistent stop template cannot spin, bumps `stats.restarts` and logs `auto-restarted after <reason>` (first restart and every 20th, so an idle loop does not flood the log). Ticks and taps keep accumulating across restarts. A manually paused run ends on `max_runtime_s` rather than restarting. Off by default — nothing changes unless you turn it on.
 - **Manual pause / resume** — **Pause** in the engine row (`#btnPause`, between **Stop** and **Start engine**, disabled unless the engine is running) posts `POST /api/engine/pause` with `{"paused": true|false}`: ticks keep counting uptime but nothing is captured or tapped, and a second click resumes the loop. The label flips `Pause` / `Resume` from `engine.paused`, the log gets `engine paused (manual)` / `engine resumed`, and stopping while paused clears the flag.
 - **Stop template** — `stop_template` names a crop that means "the run is done" (the out-of-tickets dialog, a refill prompt). It is scored full-screen every tick before any action is matched; a hit stops the engine with its own `stop_reason` and taps nothing.
 - **Post-tap settle** — `post_tap_ms` holds the next capture for at least that long after a real tap, so the game has time to paint the new screen before the loop looks again.
@@ -139,6 +140,8 @@ every tick (tick_ms, default 700 ms, ± tick_jitter_pct)
   │     → tap (unless dry), log line, stats, stop scanning this tick
   ├─ nothing matched → idle streak + 1; a matched-but-cooling or -waiting action resets nothing
   ├─ stop conditions: max_runtime_s reached / idle_limit_ticks consecutive misses
+  │     auto_restart on → wait auto_restart_wait_s on the stop event, reset started_at,
+  │     bump epoch (cooldowns, streaks, holds, parked announcements clear), keep running
   └─ sleep the rest of the tick, and at least post_tap_ms after any real tap
 
 on a failed tick (adb or engine exception):
@@ -233,6 +236,8 @@ helper.
   "require_package": "com.devsisters.ck",
   "max_runtime_s": 0,
   "idle_limit_ticks": 0,
+  "auto_restart": false,
+  "auto_restart_wait_s": 0,
   "actions": [
     { "name": "claim",   "template": "claim",   "gate_template": null, "threshold": 0.85, "cooldown_ms": 1500, "tap": null, "offset": [0, 0], "roi": null, "require_gone": false, "max_fires": 0, "enabled": true },
     { "name": "confirm", "template": "confirm", "gate_template": null, "threshold": 0.85, "cooldown_ms": 1200, "tap": null, "offset": [0, 0], "roi": [400, 380, 480, 180], "enabled": true },
@@ -255,6 +260,8 @@ helper.
 | `require_package` | `""` or `^[a-z0-9][a-z0-9._]*$` | `""` | Focus gate: pause unless this Android package is in front. Lowercased, validated. Empty disables the gate. |
 | `max_runtime_s` | 0 – 86400 | 0 | Stop the engine after this many seconds of uptime. 0 = run until stopped. |
 | `idle_limit_ticks` | 0 – 1000000 | 0 | Stop the engine after this many consecutive ticks with no match. 0 = never stop on misses. |
+| `auto_restart` | bool | `false` | A stop condition starts a fresh run instead of ending the loop: wait `auto_restart_wait_s`, clear the stop reason, reset uptime, bump the epoch. **Stop** during the wait still ends the run. |
+| `auto_restart_wait_s` | 0 – 3600 | 0 | Seconds to wait on the stop event before the fresh run starts. Clamped 0 – 3600. |
 | `post_tap_ms` | 0 – 10000 | 0 | Minimum wait after any real tap before the next capture, so the game has time to react instead of the loop matching the old screen again. |
 | `retry_base_ms` | 200 – 60000 | 1000 | First wait after a failed tick (adb error or any engine exception); it doubles on each consecutive failure. |
 | `retry_max_ms` | 1000 – 120000 | 15000 | Ceiling on that backoff. Raised to `retry_base_ms` when set lower. |
@@ -357,6 +364,17 @@ The stop template is checked before the action list every tick, so the screen
 that ends the run is never tapped on the way out. A missing stop-template PNG
 logs one `stop template missing: <name>.png` warning and the run continues.
 
+With `auto_restart` on, none of the three stop conditions ends the run. The
+engine logs `auto-restart in <wait>s — <reason>`, waits `auto_restart_wait_s`
+on the stop event, clears `stop_reason`, resets `started_at` (fresh uptime and
+`max_runtime_s`), bumps the epoch so cooldowns, confirmation streaks,
+`require_gone` waits and parked announcements clear, and logs
+`auto-restarted after <reason>`. Ticks, taps and fire counters keep
+accumulating. Pressing **Stop** during the wait ends the run and keeps the
+reason. The controls are the **auto restart** toggle (`#cfgAutoRestart`) and
+**Restart wait (s)** (`#cfgAutoRestartWait`, 0 – 3600, step 1) in the
+**Engine settings** card.
+
 ### Fast capture
 
 `fast_capture: true` (default) runs `exec-out screencap` without `-p` and
@@ -370,7 +388,8 @@ off only if you want to pin the PNG path.
 ### Grayscale matching
 
 `match_grayscale: true` (default `false`; checkbox **grayscale match** next to
-**raw screencap** in the **Engine settings** card) converts the frame and every
+**raw screencap** in the **Engine settings** card, alongside the **auto restart**
+toggle and **Restart wait (s)** field) converts the frame and every
 scaled template with `cv2.COLOR_BGR2GRAY` right after `store.scaled(scale)`,
 before the stop-template check and the action loop — the stop template,
 `best_match` and `all_matches` all run on single-channel data, and the probe
@@ -503,7 +522,7 @@ crk-wraith/
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
 ├─ profiles/         saved config profiles (<name>.json, gitignored)
-295 tests, pytest```
+309 tests, pytest```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
 flow, [docs/TEMPLATE_GUIDE.md](docs/TEMPLATE_GUIDE.md) for the crop workflow,
@@ -512,17 +531,17 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 295 tests
+python -m pytest -q   # 309 tests
 ```
 
-295 tests across thirteen files:
+309 tests across thirteen files:
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 20 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
 | `tests/test_changelog.py` | 11 | version comparison, changelog parsing and limits, bundled fallback, `update_info` without network, newer / same-version / error replies, GitHub payload and network-error paths |
-| `tests/test_config.py` | 62 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip, retry defaults, retry disk round-trip, retry clamps, `retry_max_ms` raised to the base, `reconnect_after` `0` surviving the pipeline, missing/null falling back to 3, numeric strings, pre-1.7 configs on defaults, `max_fires` defaults / null / bool / numeric string / clamp / round-trip / legacy-zero, `gate_template` defaults / null / empty-string → `None`, slug normalisation, JSON and disk round-trip, legacy action loading with `None` |
+| `tests/test_config.py` | 68 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip, retry defaults, retry disk round-trip, retry clamps, `retry_max_ms` raised to the base, `reconnect_after` `0` surviving the pipeline, missing/null falling back to 3, numeric strings, pre-1.7 configs on defaults, `max_fires` defaults / null / bool / numeric string / clamp / round-trip / legacy-zero, `gate_template` defaults / null / empty-string → `None`, slug normalisation, JSON and disk round-trip, legacy action loading with `None`, `auto_restart` defaults and `to_json`, missing/null keys falling back to `false` / `0`, string booleans and numeric strings, `0..3600` clamp, JSON and disk round-trip, pre-1.15 configs loading with auto-restart off |
 | `tests/test_doctor.py` | 28 | python and dependency rows, missing/valid/corrupt config, missing and present template refs, adb detection and explicit paths, a connect failure as a `fail` row instead of a crash, happy path, wrong-package and right-package focus rows, `run_checks` clean and with no adb, `probe_device=False` never constructing a `Device` while the adb row still passes, `probe_device=True` probing the emulator, report formatting with `-> hint` lines, `has_failures` on `fail` rows only, frozen `Check`, CLI parser accepts `--doctor` / `--adb` / `--adb-port` / `--profile` (and defaults `profile` to `None`), `main --doctor` exits 1 and reports the adb port |
-| `tests/test_engine.py` | 66 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, grayscale match on a colour template, grayscale colour-blindness on a hue-swapped screen, single grayscale match at the expected centre, flaky device recovering after two failures, `reconnect_after` calling `connect()`, `reconnect_after` 0 never reconnecting and a device without `connect`, waits growing between failed ticks, stats JSON exposing `failures`/`reconnects`/`last_error`, per-action fire counters, `reset_stats` when idle (counters zeroed, `running`/`dry` kept), `reset_stats` while running (cooldowns forgotten, the loop keeps tapping), `reset_stats` after a failed tick (clears `last_error`/`failures`, then recovers), pause on an idle engine as a no-op, manual pause skipping capture and taps with resume restoring the loop, resume when not paused returning `False` and logging nothing, stopping while paused clearing the flag, pause twice logging once, `reset_stats` keeping the hold, pause after stop returning `False`, `max_runtime_s` still stopping a paused engine, `max_fires` capping at 2 with one park line while an uncapped second action keeps firing, a parked action counting as idle → idle stop, `reset_stats()` re-arming the cap, a visible gate letting the action fire, a closed gate blocking it until the gate appears mid-run, a missing gate PNG skipping the action with one warning and landing in `stats.missing`, a closed gate resetting the confirmation streak (`confirm_ticks=2`, tap on the third capture), a flickering gate never firing, a closed gate counting as idle → idle stop, two actions sharing one gate both firing, and only the action whose gate is visible firing |
+| `tests/test_engine.py` | 74 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, grayscale match on a colour template, grayscale colour-blindness on a hue-swapped screen, single grayscale match at the expected centre, flaky device recovering after two failures, `reconnect_after` calling `connect()`, `reconnect_after` 0 never reconnecting and a device without `connect`, waits growing between failed ticks, stats JSON exposing `failures`/`reconnects`/`last_error`, per-action fire counters, `reset_stats` when idle (counters zeroed, `running`/`dry` kept), `reset_stats` while running (cooldowns forgotten, the loop keeps tapping), `reset_stats` after a failed tick (clears `last_error`/`failures`, then recovers), pause on an idle engine as a no-op, manual pause skipping capture and taps with resume restoring the loop, resume when not paused returning `False` and logging nothing, stopping while paused clearing the flag, pause twice logging once, `reset_stats` keeping the hold, pause after stop returning `False`, `max_runtime_s` still stopping a paused engine, `max_fires` capping at 2 with one park line while an uncapped second action keeps firing, a parked action counting as idle → idle stop, `reset_stats()` re-arming the cap, a visible gate letting the action fire, a closed gate blocking it until the gate appears mid-run, a missing gate PNG skipping the action with one warning and landing in `stats.missing`, a closed gate resetting the confirmation streak (`confirm_ticks=2`, tap on the third capture), a flickering gate never firing, a closed gate counting as idle → idle stop, two actions sharing one gate both firing, only the action whose gate is visible firing, idle-limit auto-restart keeping the run alive and tapping once the button returns, max-runtime auto-restart resetting `started_at` and uptime, stop-template auto-restart logging and tapping after the dialog clears, `stop()` during a 5 s restart wait returning in under a second with the reason kept, `auto_restart=False` regression guards, a restart paying a tick period without spinning and `max_fires` re-armed after a restart for both stop sites |
 | `tests/test_matcher.py` | 19 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize, `all_matches` ordering, NMS suppression, limit cap, threshold cut, ROI window, degenerate inputs |
 | `tests/test_presets.py` | 5 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), every action loading with `max_fires == 0`, `start.ps1` and `start.bat` present |
 | `tests/test_probe.py` | 9 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only |
@@ -536,7 +555,7 @@ python -m pytest -q   # 295 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 82 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 87 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 
@@ -566,7 +585,12 @@ that it toasts `report saved`, and that `GET /api/report` returns `engine` and a
 `template`, that a new row's `.a-gate` select renders `(none)`, that the select
 lists `(none)` plus every template, that clearing a gate empties the row, that
 saving writes `gate_template: "replay"` and clearing it writes `null`, and that
-the header count is 13.
+the header count is 13. The auto-restart checks confirm `#cfgAutoRestart` exists and
+starts unchecked, that `#cfgAutoRestartWait` starts at `0` with `min=0` / `max=3600`
+/ `step=1`, that toggling it on and typing `15` then saving writes
+`auto_restart: true` / `auto_restart_wait_s: 15`, that the saved pair round-trips
+back into the two inputs, and that toggling off with `0` and saving writes
+`false` / `0`.
 CI runs it in the `ui` job.
 
 ## Doctor / troubleshooting
