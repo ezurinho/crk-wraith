@@ -1,6 +1,7 @@
 """Raw `screencap` decoder: header layouts, size guards and the RGBA -> BGR swap."""
 import struct
 
+import cv2
 import numpy as np
 
 from crkwraith.adb import MAX_DIM, decode_raw_screencap
@@ -65,3 +66,211 @@ def test_zero_and_oversized_dimensions_return_none():
     assert decode_raw_screencap(struct.pack("<III", 2, 0, 1) + b"\x00" * 32) is None
     assert decode_raw_screencap(struct.pack("<III", MAX_DIM + 1, 1, 1) + b"\x00" * 16) is None
     assert decode_raw_screencap(struct.pack("<III", 1, MAX_DIM + 1, 1) + b"\x00" * 16) is None
+
+
+# -- Device: connect, capture, tap error paths and recovery --------------------
+
+import pytest  # noqa: E402
+
+from crkwraith.adb import AdbError, Device  # noqa: E402
+
+
+class ScriptedAdb(Device):
+    """Device with scripted adb replies; no subprocess is started."""
+
+    def __init__(self, exec_out="connected to 127.0.0.1:16384\n", state="device", size="Physical size: 1280x720\n"):
+        super().__init__("adb", 16384)
+        self.exec_out = exec_out
+        self.state = state
+        self.size_text = size
+        self.exec_calls = []
+        self.shell_calls = []
+        self.connect_calls = 0
+        self.fail_get_state = False
+
+    def _exec(self, *args, timeout=15.0):
+        self.exec_calls.append(args)
+        if isinstance(self.exec_out, Exception):
+            raise self.exec_out
+        return self.exec_out.encode()
+
+    def _adb(self, *args, timeout=15.0):
+        if args[:1] == ("get-state",):
+            if self.fail_get_state:
+                raise AdbError("device offline")
+            return (self.state + "\n").encode()
+        raise AssertionError(f"unexpected adb call {args}")
+
+    def shell(self, *args, timeout=15.0):
+        self.shell_calls.append(args)
+        return self.size_text
+
+
+def test_connect_explains_a_refused_port():
+    device = ScriptedAdb(exec_out="failed to connect to '127.0.0.1:16384': Connection refused\n")
+    with pytest.raises(AdbError) as err:
+        device.connect()
+    text = str(err.value)
+    assert "emulator not listening on 127.0.0.1:16384" in text
+    assert "16384 + 32" in text
+    assert device.connected is False
+
+
+def test_connect_explains_missing_adb_binary():
+    device = ScriptedAdb(exec_out=AdbError("adb not found at adb"))
+    with pytest.raises(AdbError) as err:
+        device.connect()
+    assert "cannot reach the emulator at 127.0.0.1:16384" in str(err.value)
+    assert "ADB debugging" in str(err.value)
+
+
+def test_connect_rejects_a_device_that_is_not_ready():
+    device = ScriptedAdb(state="offline")
+    with pytest.raises(AdbError) as err:
+        device.connect()
+    text = str(err.value)
+    assert "not ready (get-state: offline)" in text
+    assert "unlock the emulator" in text
+    assert device.connected is False
+
+
+def test_connect_explains_get_state_failure():
+    device = ScriptedAdb()
+    device.fail_get_state = True
+    with pytest.raises(AdbError) as err:
+        device.connect()
+    assert "get-state failed (device offline)" in str(err.value)
+
+
+def test_connect_returns_size_and_clears_last_error():
+    device = ScriptedAdb()
+    device.last_error = "old error"
+    assert device.connect() == (1280, 720)
+    assert device.connected is True
+    assert device.last_error == ""
+    assert ("connect", "127.0.0.1:16384") in device.exec_calls
+
+
+class FlakyCapture(Device):
+    def __init__(self, fail_times=1, reconnect_ok=True):
+        super().__init__("adb", 16384)
+        self.fail_times = fail_times
+        self.reconnect_ok = reconnect_ok
+        self.attempts = 0
+        self.reconnects = 0
+
+    def connect(self):
+        self.reconnects += 1
+        if not self.reconnect_ok:
+            raise AdbError("emulator not listening on 127.0.0.1:16384")
+        self.connected = True
+        return (2, 2)
+
+    def _screencap_once(self, fast):
+        self.attempts += 1
+        if self.attempts <= self.fail_times:
+            raise AdbError("device offline")
+        return np.zeros((2, 2, 3), dtype=np.uint8)
+
+
+def test_capture_reconnects_once_and_recovers():
+    device = FlakyCapture(fail_times=1, reconnect_ok=True)
+    image = device.capture()
+    assert image.shape == (2, 2, 3)
+    assert device.reconnects == 1
+    assert device.attempts == 2
+    assert device.connected is True
+
+
+def test_capture_fails_closed_with_both_reasons_when_reconnect_fails():
+    device = FlakyCapture(fail_times=5, reconnect_ok=False)
+    with pytest.raises(AdbError) as err:
+        device.capture()
+    text = str(err.value)
+    assert "screen capture failed (device offline)" in text
+    assert "reconnect failed: emulator not listening" in text
+    assert device.connected is False
+    assert "emulator not listening" in device.last_error
+    assert device.attempts == 1
+
+
+def test_capture_fails_after_a_failed_retry():
+    device = FlakyCapture(fail_times=99, reconnect_ok=True)
+    with pytest.raises(AdbError) as err:
+        device.capture()
+    assert "screen capture failed after reconnect: device offline" in str(err.value)
+    assert device.connected is False
+
+
+class RawScripted(Device):
+    def __init__(self, replies):
+        super().__init__("adb", 16384)
+        self.replies = list(replies)
+        self.calls = []
+
+    def _adb(self, *args, timeout=15.0):
+        self.calls.append(args)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+def test_empty_screencap_has_a_clear_message():
+    device = RawScripted([b""])
+    with pytest.raises(AdbError) as err:
+        device._screencap_once(fast=False)
+    assert "screencap returned no data" in str(err.value)
+
+
+def test_undecodable_screencap_has_a_clear_message():
+    device = RawScripted([b"not a png"])
+    with pytest.raises(AdbError) as err:
+        device._screencap_once(fast=False)
+    assert "undecodable image" in str(err.value)
+
+
+def test_fast_capture_falls_back_to_png_on_bad_raw_header():
+    ok, buf = cv2.imencode(".png", np.zeros((3, 3, 3), dtype=np.uint8))
+    assert ok
+    device = RawScripted([b"garbage-header", buf.tobytes()])
+    image = device._screencap_once(fast=True)
+    assert image.shape == (3, 3, 3)
+    assert device.calls == [("exec-out", "screencap"), ("exec-out", "screencap", "-p")]
+
+
+class TapRecorder(Device):
+    def __init__(self, size=(1280, 720), fail=False):
+        super().__init__("adb", 16384)
+        self.size = size
+        self.fail = fail
+        self.calls = []
+
+    def shell(self, *args, timeout=15.0):
+        self.calls.append(args)
+        if self.fail:
+            raise AdbError("device offline")
+        return ""
+
+
+def test_tap_clamps_to_the_screen_bounds():
+    device = TapRecorder()
+    device.tap(-5, 9999)
+    device.tap(2000, -1)
+    assert device.calls == [
+        ("input", "tap", "0", "719"),
+        ("input", "tap", "1279", "0"),
+    ]
+
+
+def test_tap_without_known_size_passes_coordinates_through():
+    device = TapRecorder(size=None)
+    device.tap(400, 300)
+    assert device.calls == [("input", "tap", "400", "300")]
+
+
+def test_tap_error_names_the_point():
+    device = TapRecorder(fail=True)
+    with pytest.raises(AdbError) as err:
+        device.tap(10, 20)
+    assert "tap (10, 20) failed: device offline" in str(err.value)

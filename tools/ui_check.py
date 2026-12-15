@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""Headless end-to-end check of the CRK Wraith dashboard: every button, headless Chromium.
+
+Starts a throwaway `--demo` server in a temp home, seeds the four demo templates, drives
+the real page with Playwright (no visible window), and exits non-zero on any failure.
+"""
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+
+from demo_server import demo_server  # noqa: E402
+from seed_demo import seed  # noqa: E402
+
+PASSES: list[str] = []
+
+
+def check(condition: bool, label: str) -> None:
+    if not condition:
+        raise AssertionError(label)
+    PASSES.append(label)
+    print(f"ok  {label}")
+
+
+def get_json(base: str, path: str) -> dict:
+    with urllib.request.urlopen(base + path, timeout=10) as res:
+        return json.loads(res.read())
+
+
+def wait_json(base: str, path: str, predicate, timeout: float = 8.0) -> dict:
+    deadline = time.time() + timeout
+    last: dict = {}
+    while time.time() < deadline:
+        last = get_json(base, path)
+        if predicate(last):
+            return last
+        time.sleep(0.1)
+    raise AssertionError(f"{path} did not reach the expected value; last={str(last)[:200]}")
+
+
+def wait_until(page, predicate: str, timeout: float = 8000) -> None:
+    page.wait_for_function(predicate, timeout=timeout)
+
+
+def hue_color(page) -> str:
+    return page.evaluate("() => getComputedStyle(document.querySelector('.brand-mark')).color")
+
+
+def main() -> int:
+    from playwright.sync_api import sync_playwright
+
+    with tempfile.TemporaryDirectory(prefix="crk-ui-") as tmp:
+        home = Path(tmp)
+        with demo_server(home) as base:
+            seed(base)
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(headless=True)
+                context = browser.new_context(viewport={"width": 1600, "height": 1000}, accept_downloads=True)
+                page = context.new_page()
+                errors: list[str] = []
+                expected_400: list[str] = []
+
+                def on_console(msg):
+                    if msg.type != "error":
+                        return
+                    # the duplicate-name save is meant to fail with 400; Chromium logs it as console noise
+                    if "400 (Bad Request)" in msg.text:
+                        expected_400.append(msg.text)
+                    else:
+                        errors.append(f"console.{msg.type}: {msg.text}")
+
+                page.on("console", on_console)
+                page.on("pageerror", lambda exc: errors.append(f"pageerror: {exc}"))
+                page.on("dialog", lambda dialog: dialog.accept())
+
+                page.goto(base + "/", wait_until="domcontentloaded")
+                wait_until(page, "() => document.querySelector('#verChip').textContent.trim() === 'v1.8.0'")
+                wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
+                page.wait_for_timeout(1200)   # let the MJPEG feed paint
+                check(page.evaluate("() => localStorage.getItem('crk-theme')") == "dark", "dark theme is the default")
+                check(page.evaluate("() => getComputedStyle(document.body).backgroundColor") == "rgb(8, 10, 14)",
+                      "body background is the dark base")
+                check(page.evaluate("() => getComputedStyle(document.body).fontVariantNumeric.includes('tabular-nums')"),
+                      "tabular numbers are on")
+
+                # labels lowercase + no gradients/glows + animation timing contract
+                css = page.evaluate("""() => {
+                  const sheets = [...document.styleSheets];
+                  const rules = [];
+                  for (const s of sheets) { try { rules.push(...[...s.cssRules].map(r => r.cssText)); } catch (e) {} }
+                  const bad = rules.filter(t => /gradient|box-shadow|text-shadow/i.test(t));
+                  const g = (sel, prop, pseudo) => getComputedStyle(document.querySelector(sel), pseudo || null)[prop];
+                  const secs = v => v.split(',').map(x => parseFloat(x) * (x.trim().endsWith('ms') ? 0.001 : 1));
+                  return {
+                    bad,
+                    lower: {
+                      brand: g('.brand-name', 'textTransform'),
+                      btn: g('.btn.primary', 'textTransform'),
+                      pill: g('#enginePill', 'textTransform'),
+                      stat: g('.stat span', 'textTransform'),
+                      title: g('.card-title', 'textTransform'),
+                      field: g('.field > span', 'textTransform'),
+                    },
+                    btnDur: secs(g('.btn', 'transitionDuration')),
+                    navDur: secs(g('.nav-btn', 'transitionDuration')),
+                    knobDur: secs(g('.toggle .track', 'transitionDuration', '::after')),
+                    viewDur: secs(g('.view.active', 'animationDuration')),
+                    btnProps: g('.btn', 'transitionProperty'),
+                  };
+                }""")
+                check(not css["bad"], f"no gradients or glows in the stylesheet ({len(css['bad'])} matched)")
+                check(all(v == "lowercase" for v in css["lower"].values()),
+                      f"labels are lowercase {css['lower']}")
+                check(all(0.12 <= d <= 0.22 for d in css["btnDur"] + css["navDur"] + css["knobDur"] + css["viewDur"]),
+                      f"animation and transition timings are 120-220 ms "
+                      f"({css['btnDur'] + css['navDur'] + css['knobDur'] + css['viewDur']})")
+                check({p.strip() for p in css["btnProps"].split(",")} <= {"transform", "opacity"},
+                      f"button transitions only transform and opacity ({css['btnProps']})")
+
+                # ── rgb theme: animates for real, persists, respects reduce-motion ──
+                check(page.evaluate("() => document.documentElement.dataset.theme || ''") == "", "no rgb theme before the click")
+                page.click("#btnTheme")
+                check(page.evaluate("() => document.documentElement.dataset.theme") == "rgb", "rgb toggle sets the theme")
+                check(page.evaluate("() => getComputedStyle(document.documentElement).animationName") == "crk-hue",
+                      "rgb hue animation is running on the root")
+                c0 = hue_color(page)
+                page.wait_for_timeout(1300)
+                c1 = hue_color(page)
+                check(c0 != c1, f"rgb accent colour changes over time ({c0} -> {c1})")
+                border = page.evaluate("() => getComputedStyle(document.querySelector('.shell')).borderColor")
+                check(border != "rgba(0, 0, 0, 0)", "rgb skin draws the panel frame border")
+                page.reload(wait_until="domcontentloaded")
+                wait_until(page, "() => document.querySelector('#verChip').textContent.trim() === 'v1.8.0'")
+                check(page.evaluate("() => document.documentElement.dataset.theme") == "rgb", "rgb choice survives a reload")
+                page.emulate_media(reduced_motion="reduce")
+                check(page.evaluate("() => getComputedStyle(document.documentElement).animationName") == "none",
+                      "reduce-motion stops the rgb hue animation")
+                r0 = hue_color(page)
+                page.wait_for_timeout(700)
+                r1 = hue_color(page)
+                check(r0 == r1, "reduce-motion keeps the rgb hue still")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.btn')).transitionDuration") == "0s",
+                      "reduce-motion turns transitions off")
+                page.emulate_media(reduced_motion="no-preference")
+                page.click("#btnTheme")
+                check(page.evaluate("() => document.documentElement.dataset.theme || ''") == "", "second click returns to dark")
+                check(page.evaluate("() => localStorage.getItem('crk-theme')") == "dark", "dark choice saved")
+
+                # ── update button: short changelog + mocked github check states ──
+                page.click("#btnUpdate")
+                wait_until(page, "() => !document.querySelector('#updatePanel').hidden")
+                wait_until(page, "() => document.querySelectorAll('#updList li').length >= 3")
+                check(page.inner_text("#updCurrent") == "v1.8.0", "update panel shows the current version")
+                check(page.inner_text("#updStatus") == "latest changes", "update panel starts with the short changelog")
+                bullets = page.evaluate("() => [...document.querySelectorAll('#updList li')].map(li => li.textContent)")
+                check(3 <= len(bullets) <= 12, f"changelog stays short ({len(bullets)} bullets over 4 versions max)")
+                check("github.com/ezurinho/crk-wraith/releases" in page.get_attribute("#updLink", "href"),
+                      "update panel links the releases page")
+                calls = {"n": 0}
+
+                def update_route(route):
+                    calls["n"] += 1
+                    if calls["n"] == 1:
+                        body = json.dumps({"version": "1.5.0", "checked": True, "latest": "9.9.9",
+                                           "update_available": True, "url": "https://github.com/ezurinho/crk-wraith/releases",
+                                           "error": "", "changelog": []})
+                    else:
+                        body = json.dumps({"version": "1.5.0", "checked": True, "latest": "",
+                                           "update_available": False, "url": "https://github.com/ezurinho/crk-wraith/releases",
+                                           "error": "could not reach github: offline", "changelog": []})
+                    route.fulfill(status=200, content_type="application/json", body=body)
+
+                page.route("**/api/update?check=1", update_route)
+                page.click("#btnUpdateCheck")
+                wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('v9.9.9 is out')")
+                check(page.get_attribute("#updStatus", "class") == "update-status new", "newer release is reported")
+                page.click("#btnUpdateCheck")
+                wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('could not reach github')")
+                check(page.get_attribute("#updStatus", "class") == "update-status err", "update check error is shown")
+                check(page.inner_text("#btnUpdateCheck") == "check github", "check button returns to idle")
+                page.unroute("**/api/update?check=1")
+                page.keyboard.press("Escape")
+                check(page.evaluate("() => document.querySelector('#updatePanel').hidden"), "Esc closes the update panel")
+                page.click("#btnUpdate")
+                page.click(".topbar-title h1")
+                check(page.evaluate("() => document.querySelector('#updatePanel').hidden"), "outside click closes the panel")
+
+                # ── connect button: a server 400 shows the real reason in a toast ──
+                def connect_route(route):
+                    route.fulfill(status=400, content_type="application/json",
+                                  body=json.dumps({"detail": "adb not found — install MuMu or set CRK_WRAITH_ADB"}))
+
+                page.route("**/api/device/connect", connect_route)
+                page.fill("#portInput", "16384")
+                page.click("#btnConnect")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.err')].some(t => t.textContent.includes('adb not found'))")
+                check(page.inner_text("#btnConnect") == "connect" and page.is_enabled("#btnConnect"),
+                      "connect button shows the server error and returns to idle")
+                page.unroute("**/api/device/connect")
+
+                # ── probe + engine start/stop + fires + log export ──
+                page.click("#btnProbe")
+                wait_until(page, "() => document.querySelectorAll('#probeRows .probe-row').length === 4")
+                rows_text = page.inner_text("#probeRows")
+                check("play" in rows_text and "tap (" in rows_text, "probe scores the four actions and predicts a tap point")
+                probe_hits = page.evaluate("() => [...document.querySelectorAll('#probeRows .pill')].filter(p => p.textContent === 'hit').length")
+                check(probe_hits >= 1, f"probe finds at least one hit on the home scene ({probe_hits})")
+                page.click("#btnStart")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                wait_until(page, "() => document.querySelector('#stFires').textContent.includes('×')", timeout=8000)
+                fires = page.inner_text("#stFires")
+                check("play ×" in fires, f"engine fires are counted per action ({fires})")
+                state_now = get_json(base, "/api/state")
+                check(state_now["engine"]["taps"] >= 1 and state_now["engine"]["action_counts"].get("play", 0) >= 1,
+                      "engine really taps the demo button")
+                wait_until(page, "() => document.querySelectorAll('#log .log-line.tap').length >= 1")
+                page.click("#btnStop")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'")
+                check(get_json(base, "/api/state")["engine"]["running"] is False, "stop button stops the engine")
+                with page.expect_download() as download_info:
+                    page.click("#btnLogExport")
+                download = download_info.value
+                log_text = Path(download.path()).read_text(encoding="utf-8")
+                check(download.suggested_filename == "crk-wraith-log.txt" and "TAP" in log_text and "play" in log_text,
+                      "download log writes the event text file")
+
+                # ── keyboard: Ctrl+Enter starts, 2 opens actions ──
+                page.click("#btnStart")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                page.keyboard.press("Control+Enter")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'")
+                check(True, "Ctrl+Enter toggles the engine")
+                page.keyboard.press("2")
+                wait_until(page, "() => document.querySelector('#view-actions').classList.contains('active')")
+                check(page.text_content("#viewTitle") == "Actions", "number key switches views")
+                page.keyboard.press("1")
+                wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
+
+                # ── actions editor: add, validation error, save, export, import ──
+                page.click('.nav-btn[data-view="actions"]')
+                wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 4")
+                page.click("#btnAddAction")
+                wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 5")
+                last_name = page.locator("#actionsBody tr:last-child .a-name")
+                check(last_name.input_value() == "action-5", "add action appends a new row")
+                last_name.fill("play")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.err')].some(t => t.textContent.includes('duplicate action name'))")
+                check(True, "duplicate action name shows a clear error")
+                check(len(get_json(base, "/api/config")["actions"]) == 4, "rejected save leaves the stored config untouched")
+                last_name.fill("bonus")
+                page.locator("#actionsBody tr:last-child .a-template").select_option("play")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')].some(t => t.textContent.includes('config saved'))")
+                check(len(get_json(base, "/api/config")["actions"]) == 5, "save config stores the new action")
+                with page.expect_download() as config_download:
+                    page.click("#btnExport")
+                exported_path = config_download.value.path()
+                exported = json.loads(Path(exported_path).read_text(encoding="utf-8"))
+                check(config_download.value.suggested_filename == "crk-wraith-config.json" and len(exported["actions"]) == 5,
+                      "export json downloads the current config")
+                exported["tick_ms"] = 555
+                exported["actions"][-1]["name"] = "bonus-imported"
+                import_file = home / "import-config.json"
+                import_file.write_text(json.dumps(exported), encoding="utf-8")
+                page.set_input_files("#fileImportConfig", str(import_file))
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')].some(t => t.textContent.includes('config imported'))")
+                saved = get_json(base, "/api/config")
+                check(saved["tick_ms"] == 555 and saved["actions"][-1]["name"] == "bonus-imported",
+                      "import json replaces the stored config")
+                page.click("#btnResetDraft")
+                wait_until(page, "() => document.querySelector('#cfgTick').value === '555'")
+                check(True, "reset restores the saved draft")
+
+                # ── merged 1.6.0/1.5.0 controls: grayscale toggle + config profiles ──
+                page.locator("label:has(#cfgGray)").click()
+                page.click("#btnSaveConfig")
+                wait_json(base, "/api/config", lambda c: c["match_grayscale"] is True)
+                check(True, "grayscale match toggle saves through the config")
+                page.fill("#profileName", "farm test")
+                check(page.is_enabled("#btnProfileSave"), "save profile enables once a name is typed")
+                page.click("#btnProfileSave")
+                wait_json(base, "/api/profiles", lambda d: d["profiles"] == ["farm-test"])
+                check(True, "save profile stores the slugged profile")
+                page.fill("#cfgTick", "444")
+                page.click("#btnSaveConfig")
+                wait_json(base, "/api/config", lambda c: c["tick_ms"] == 444)
+                page.select_option("#profileSelect", "farm-test")
+                page.click("#btnProfileLoad")
+                wait_json(base, "/api/config", lambda c: c["tick_ms"] == 555 and c["match_grayscale"] is True)
+                check(True, "load profile replaces the live config")
+                page.wait_for_timeout(500)
+                page.click("#btnProfileDelete")
+                wait_json(base, "/api/profiles", lambda d: d["profiles"] == [])
+                check(True, "delete profile removes it")
+
+                # ── templates view: grid + delete ──
+                page.click('.nav-btn[data-view="templates"]')
+                wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 4")
+                check(page.evaluate("() => document.querySelectorAll('#tplGrid .tpl img').length") == 4, "templates grid lists four cards")
+                page.locator("#tplGrid .tpl button").first.click()
+                wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 3")
+                check(len(get_json(base, "/api/templates")) == 3, "delete template removes the PNG")
+
+                # ── connect button surfaces a clear server error (demo rejects nothing, so force bad port) ──
+                page.click('.nav-btn[data-view="control"]')
+                wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
+                wait_until(page, "() => document.querySelector('#stream').naturalWidth > 0", timeout=12000)
+                check(True, "mjpeg live feed paints in the preview")
+                check(len(expected_400) == 2, f"only the two intended 400s hit the console ({len(expected_400)})")
+                check(not errors, f"no console or page errors ({errors})")
+                browser.close()
+
+    print(f"\nui check: {len(PASSES)} checks passed")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except AssertionError as exc:
+        print(f"FAIL: {exc}")
+        sys.exit(1)

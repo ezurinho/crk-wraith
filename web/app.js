@@ -27,6 +27,8 @@
     actionsKey: '',
     probe: null,
     probeBusy: false,
+    update: null,
+    updateBusy: false,
   };
 
   const stream = $('#stream');
@@ -46,9 +48,8 @@
     box.textContent = text;
     $('#toasts').appendChild(box);
     setTimeout(() => {
-      box.style.transition = 'opacity .2s';
-      box.style.opacity = '0';
-      setTimeout(() => box.remove(), 220);
+      box.classList.add('out');
+      setTimeout(() => box.remove(), 200);
     }, 2600);
   }
 
@@ -103,6 +104,9 @@
     $('#devAdb').textContent = dev.adb || '—';
     $('#devSerial').textContent = dev.connected ? dev.serial : '—';
     $('#devSize').textContent = dev.connected ? `${dev.width}×${dev.height}` : '—';
+    const lastError = String(dev.last_error || '').trim();
+    $('#devErrorRow').hidden = !lastError;
+    $('#devError').textContent = lastError || '—';
     if (document.activeElement !== $('#portInput') && dev.port && !dev.demo) {
       $('#portInput').placeholder = `ADB port · ${dev.port}`;
     }
@@ -143,6 +147,12 @@
         : '—';
       $('#stTarget').textContent = eng.last_target ? `${eng.last_target[0]}, ${eng.last_target[1]}` : '—';
       $('#stMissing').textContent = eng.missing.length ? eng.missing.join(', ') : 'none';
+      const counts = eng.action_counts || {};
+      const fireText = Object.entries(counts)
+        .sort((a, b) => b[1] - a[1])
+        .map(([name, n]) => `${name} ×${n}`)
+        .join(' · ');
+      $('#stFires').textContent = fireText || '—';
       $('#stFailures').textContent = eng.failures
         ? `${eng.failures}${eng.reconnects ? ` · ${eng.reconnects} reconnected` : ''}`
         : (eng.reconnects ? `${eng.reconnects} reconnected` : '0');
@@ -195,8 +205,9 @@
     // templates
     renderTemplates(snap.templates);
 
-    // footer
+    // footer + version chip
     $('#verLine').textContent = `CRK Wraith v${snap.version}${dev.demo ? ' · demo' : ''}`;
+    $('#verChip').textContent = `v${snap.version}`;
     $('#captureState').textContent = cropStateText();
   }
 
@@ -452,7 +463,14 @@
   // one frame fetch shared by template capture and ROI drawing
   async function loadFrame() {
     const res = await fetch(`/api/frame?t=${Date.now()}`);
-    if (!res.ok) throw new Error('no frame — is the device connected?');
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const body = await res.json();
+        detail = body && body.detail ? String(body.detail) : '';
+      } catch (err) { /* not json */ }
+      throw new Error(detail || 'no frame — is the device connected?');
+    }
     const bitmap = await createImageBitmap(await res.blob());
     state.cropSource = bitmap;
     cropCanvas.width = bitmap.width;
@@ -618,6 +636,7 @@
 
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
+      if (!$('#updatePanel').hidden) setUpdateOpen(false);
       if (state.cropMode) {
         const wasRoi = !!state.roiDraw;
         exitCrop();
@@ -1273,8 +1292,102 @@
     }
   });
 
+  /* ── theme: dark by default, animated rgb hue optional ───────── */
+  const THEME_KEY = 'crk-theme';
+
+  function applyTheme(theme) {
+    const rgb = theme === 'rgb';
+    if (rgb) document.documentElement.dataset.theme = 'rgb';
+    else delete document.documentElement.dataset.theme;
+    const btn = $('#btnTheme');
+    btn.classList.toggle('rgb-on', rgb);
+    btn.setAttribute('aria-pressed', rgb ? 'true' : 'false');
+    btn.title = rgb ? 'rgb hue theme on — click for dark' : 'rgb hue theme';
+    try { localStorage.setItem(THEME_KEY, rgb ? 'rgb' : 'dark'); } catch (err) { /* storage blocked */ }
+  }
+
+  function initTheme() {
+    let saved = 'dark';
+    try { saved = localStorage.getItem(THEME_KEY) || 'dark'; } catch (err) { saved = 'dark'; }
+    applyTheme(saved === 'rgb' ? 'rgb' : 'dark');
+  }
+
+  $('#btnTheme').addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme === 'rgb' ? 'dark' : 'rgb');
+  });
+
+  /* ── update button with short changelog ──────────────────────── */
+  function renderUpdate() {
+    const info = state.update;
+    if (!info) return;
+    $('#updCurrent').textContent = `v${info.version}`;
+    $('#updLink').href = info.url || 'https://github.com/ezurinho/crk-wraith/releases';
+    const status = $('#updStatus');
+    if (info.checked) {
+      if (info.error) {
+        status.textContent = info.error;
+        status.className = 'update-status err';
+      } else if (info.update_available && info.latest) {
+        status.textContent = `v${info.latest} is out on github`;
+        status.className = 'update-status new';
+      } else {
+        status.textContent = `up to date · latest on github is v${info.latest || info.version}`;
+        status.className = 'update-status ok';
+      }
+    } else {
+      status.textContent = 'latest changes';
+      status.className = 'update-status';
+    }
+    const rows = (info.changelog || []).map((entry) => `
+      <div class="update-ver"><b>v${esc(entry.version)}</b><span>${esc(entry.date || '')}</span></div>
+      <ul>${(entry.bullets || []).map((b) => `<li>${esc(b)}</li>`).join('')}</ul>`);
+    $('#updList').innerHTML = rows.join('') || '<div class="update-status">no changelog entries</div>';
+  }
+
+  async function loadUpdate(check = false) {
+    try {
+      state.update = await api(`/api/update${check ? '?check=1' : ''}`);
+      renderUpdate();
+    } catch (err) {
+      toast(`update info failed: ${err.message}`, 'err');
+    }
+  }
+
+  function setUpdateOpen(open) {
+    $('#updatePanel').hidden = !open;
+    $('#btnUpdate').setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  $('#btnUpdate').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const open = $('#updatePanel').hidden;
+    setUpdateOpen(open);
+    if (open && !state.update) loadUpdate(false);
+  });
+
+  $('#btnUpdateCheck').addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    if (state.updateBusy) return;
+    state.updateBusy = true;
+    const btn = $('#btnUpdateCheck');
+    btn.disabled = true;
+    btn.textContent = 'checking…';
+    try {
+      await loadUpdate(true);
+    } finally {
+      state.updateBusy = false;
+      btn.disabled = false;
+      btn.textContent = 'check github';
+    }
+  });
+
+  $('#updatePanel').addEventListener('click', (ev) => ev.stopPropagation());
+  document.addEventListener('click', () => setUpdateOpen(false));
+
   /* ── boot ────────────────────────────────────────────────────── */
+  initTheme();
   setView('control');
+  loadUpdate(false);
   pollState();
   pollEvents();
   setInterval(pollState, 600);

@@ -243,3 +243,33 @@ def test_engine_stops_itself_on_idle_limit(client):
     assert "idle limit" in engine["stop_reason"]
     assert engine["idle"] >= 3
     assert engine["missing"] == ["play"]
+
+
+def test_update_endpoint_returns_version_and_short_changelog(client):
+    res = client.get("/api/update")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["version"] == client.get("/api/state").json()["version"]
+    assert data["checked"] is False
+    assert data["changelog"] and data["changelog"][0]["version"] == data["version"]
+    assert len(data["changelog"][0]["bullets"]) <= 3
+
+
+def test_update_endpoint_forwards_check_and_handles_an_error(client, monkeypatch):
+    from crkwraith import changelog
+
+    monkeypatch.setattr(changelog, "check_latest", lambda: {"ok": False, "error": "could not reach github: offline"})
+    data = client.get("/api/update?check=true").json()
+    assert data["checked"] is True
+    assert data["update_available"] is False
+    assert data["error"] == "could not reach github: offline"
+
+    monkeypatch.setattr(changelog, "check_latest", lambda: {
+        "ok": True,
+        "latest": "9.9.9",
+        "url": "https://example.test/v9.9.9",
+    })
+    data = client.get("/api/update?check=true").json()
+    assert data["update_available"] is True
+    assert data["latest"] == "9.9.9"
+    assert data["url"] == "https://example.test/v9.9.9"

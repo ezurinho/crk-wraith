@@ -49,11 +49,8 @@ def request(base: str, method: str, path: str, body: dict | None = None) -> dict
         raise SystemExit(f"{method} {path} -> {exc.code}: {exc.read().decode(errors='replace')}") from exc
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Seed the demo dashboard")
-    parser.add_argument("--base", default="http://127.0.0.1:8791")
-    args = parser.parse_args()
-
+def seed(base: str) -> dict:
+    """Upload the four demo templates and a ready config to a running --demo server."""
     for name, scene in BUTTON_SCENE.items():
         device = DemoDevice()
         device.scene = scene
@@ -63,8 +60,7 @@ def main() -> int:
         if not ok:
             raise SystemExit(f"could not encode {name}")
         data_url = "data:image/png;base64," + base64.b64encode(buf.tobytes()).decode()
-        info = request(args.base, "POST", "/api/templates", {"name": name, "png": data_url})
-        print(f"template {info['name']}.png {info['width']}x{info['height']}")
+        request(base, "POST", "/api/templates", {"name": name, "png": data_url})
 
     config = {
         "confidence": 0.85,
@@ -76,14 +72,24 @@ def main() -> int:
         "require_package": "com.devsisters.ck",
         "max_runtime_s": 0,
         "idle_limit_ticks": 0,
+        "post_tap_ms": 0,
+        "stop_template": "",
         "actions": [
-            {**action, "tap": None, "offset": [0, 0], "roi": None, "enabled": True}
+            {**action, "tap": None, "offset": [0, 0], "roi": None, "enabled": True, "confirm_ticks": 1,
+             "require_gone": False, "tap_all": False}
             for action in ACTIONS
         ],
     }
-    saved = request(args.base, "PUT", "/api/config", config)
-    print(f"config saved — {len(saved['actions'])} actions")
-    state = request(args.base, "GET", "/api/state")
+    request(base, "PUT", "/api/config", config)
+    return request(base, "GET", "/api/state")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Seed the demo dashboard")
+    parser.add_argument("--base", default="http://127.0.0.1:8791")
+    args = parser.parse_args()
+    state = seed(args.base)
+    print(f"seeded {len(state['templates'])} templates, {len(state['config']['actions'])} actions")
     print(f"device {state['device']['width']}x{state['device']['height']} demo={state['device']['demo']}")
     return 0
 

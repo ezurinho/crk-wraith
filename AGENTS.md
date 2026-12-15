@@ -8,21 +8,23 @@ match → `input tap`, with a FastAPI + vanilla JS dashboard. Version lives in
 
 | Path | What |
 |---|---|
-| `crkwraith/adb.py` | adb discovery, `Device` (connect, size, `capture(fast)`, `foreground_package`, `tap`), `decode_raw_screencap` |
+| `crkwraith/adb.py` | adb discovery, `Device` (connect with fix hints, size, `capture(fast)` with one-shot reconnect, `foreground_package`, `tap` clamped to screen), `decode_raw_screencap` |
 | `crkwraith/matcher.py` | `_correlate`, `best_score(..., roi)`, `best_match(..., roi)`, `resize_template` |
 | `crkwraith/config.py` | `ActionSpec`, `Config` validation/clamping, atomic save, `DEFAULT_ACTIONS`, `default_home` |
 | `crkwraith/templates.py` | `TemplateStore`: `templates/*.png`, mtime hot reload, `scaled()` cache, 4 MB guard, atomic writes |
 | `crkwraith/engine.py` | `FrameHub` (one capture at a time, cache, tap/focus passthrough) and `Engine` thread + `EngineStats` |
 | `crkwraith/probe.py` | `probe_actions` — score every action on one frame, predicted tap point |
 | `crkwraith/state.py` | `AppState` composition root + `StateError` |
-| `crkwraith/server.py` | FastAPI app, routes, MJPEG generator, lifespan shutdown |
+| `crkwraith/changelog.py` | short changelog parser, bundled fallback, optional GitHub latest-release check |
+| `crkwraith/server.py` | FastAPI app, routes (`/api/update`), MJPEG generator, lifespan shutdown |
 | `crkwraith/events.py` | `EventLog` ring buffer |
 | `crkwraith/demo.py` | `DemoDevice` 1280×720 synthetic screen, package `com.devsisters.ck` |
 | `crkwraith/cli.py` | entry point (port 8791) |
 | `web/` | `index.html`, `style.css`, `app.js` — no build step |
 | `tools/crk_speed.lua` | GameGuardian 2.5× speed script |
-| `tests/` | pytest suite (82 tests) |
-| `docs/` | `ARCHITECTURE.md`, `TEMPLATE_GUIDE.md` |
+| `tools/ui_check.py`, `render_dashboard.py`, `demo_server.py`, `seed_demo.py` | headless Chromium e2e checks and 1920/1366 renders against a throwaway `--demo` server |
+| `tests/` | pytest suite (218 tests) |
+| `docs/` | `ARCHITECTURE.md`, `TEMPLATE_GUIDE.md`, `renders/` |
 | `config/`, `templates/` | runtime state, gitignored |
 
 ## Commands (Windows, PowerShell 7)
@@ -32,12 +34,15 @@ pip install -r requirements.txt
 python -m crkwraith --autoconnect            # dashboard on http://127.0.0.1:8791/
 python -m crkwraith --demo                   # synthetic device, no emulator
 python -m crkwraith --demo --no-browser --port 8792
-python -m pytest -q                          # 82 tests
+python -m pytest -q                          # 218 tests
+python tools/ui_check.py                     # headless end-to-end dashboard check (53 checks)
+python tools/render_dashboard.py             # dark renders at 1920x1080 and 1366x768
 ```
 
 Run a single test file: `python -m pytest -q tests/test_engine.py`. The CI
-(.github/workflows/ci.yml) installs `opencv-python-headless` and runs the same
-command plus a demo smoke test on Python 3.12.
+(.github/workflows/ci.yml, workflow name `check`) runs `ruff check .` and
+`python -m pytest -q` on Python 3.11 and 3.12, and a `ui` job installs Chromium
+with Playwright and runs `python tools/ui_check.py`.
 
 ## Conventions
 
@@ -50,12 +55,15 @@ command plus a demo smoke test on Python 3.12.
 - **Engine semantics.** First enabled action in config order that matches above its threshold and is off cooldown wins the tick. A matched-but-cooling action counts as activity (not idle). Target = `tap` override, else centre + `offset`, then ±`tap_jitter_px`. Stop reasons are strings in `stats.stop_reason` and surface in `/api/state`.
 - **Probe must agree with the engine.** It uses the same `best_score`, the same scale, the same ROI, and returns the predicted tap point (tap override, else centre + offset). Adding a match feature means routing it through `matcher.py` so both get it.
 - **Web has no build step.** `web/index.html` loads `/assets/style.css` and `/assets/app.js`. Escape anything inserted via `innerHTML` with the `esc()` helper. State polls every 600 ms, events every 800 ms, cursor-based. No frameworks, no bundler.
+- **Visual rules.** Dark by default; RGB is an optional skin through `:root[data-theme="rgb"]` and the animated `--crk-hue` (static under reduce-motion, saved in `localStorage` `crk-theme`). No gradients, no box-shadow/text-shadow accents. Labels are lowercase through CSS `text-transform`, numbers use `tabular-nums`. Transitions touch only `transform`/`opacity` at 120–220 ms; `prefers-reduced-motion: reduce` disables animation and transitions. `tools/ui_check.py` asserts these rules, keep it passing.
+- **Update check.** `crkwraith/changelog.py` owns parsing and the GitHub lookup; `/api/update` must never 500 on network errors (they go into `error`). Do not add network calls without `check=true`.
+- **Renders.** `python tools/render_dashboard.py` writes `docs/renders/{control,actions}-{1920x1080,1366x768}.png` plus `rgb-1920x1080.png`; look at them before pushing UI changes. The actions table has a 1260 px minimum width and scrolls inside its card on narrow screens.
 - **Tests.** New behaviour gets a test in the matching file: `test_config.py` for validation/round-trip, `test_matcher.py` for scoring/ROI, `test_engine.py` for loop behaviour (use a seeded `random.Random` when jitter is involved and a demo/tmp device), `test_probe.py` for probe rows, `test_server.py` for routes with `TestClient` + `AppState(tmp_path, demo=True)`. Never hit a real emulator in tests.
 
 ## Where things live
 
 - Route list and status codes: `crkwraith/server.py`.
 - Engine loop: `Engine._run` and `Engine._stop_reason` in `crkwraith/engine.py`.
-- Stat keys (`to_json`): `running, dry, paused, ticks, taps, idle, fps, last_action, last_score, last_target, uptime, stop_reason, missing`.
+- Stat keys (`to_json`): `running, dry, paused, ticks, taps, idle, fps, last_action, last_score, last_target, uptime, stop_reason, missing, action_counts`.
 - Settings UI ids (`cfg*`) and actions table: `web/index.html` + `web/app.js`.
 - Docs to update when behaviour changes: `README.md` (config table, API table, Tests), `CHANGELOG.md`, `docs/ARCHITECTURE.md`, `docs/TEMPLATE_GUIDE.md`.

@@ -1,4 +1,4 @@
-name: ci
+name: check
 
 on:
   push:
@@ -8,6 +8,26 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi uvicorn numpy pytest httpx opencv-python-headless ruff
+      - name: Lint
+        run: ruff check .
+      - name: Run tests
+        run: python -m pytest -q
+
+  ui:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -16,19 +36,10 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install fastapi uvicorn numpy pytest httpx opencv-python-headless
-      - name: Run tests
-        run: python -m pytest -q
-      - name: Demo smoke test
-        run: |
-          python - <<'PY'
-          from fastapi.testclient import TestClient
-          from crkwraith.state import AppState
-          from crkwraith.server import create_app
-          import tempfile, pathlib
-          home = pathlib.Path(tempfile.mkdtemp())
-          client = TestClient(create_app(AppState(home, demo=True)))
-          assert client.get("/api/state").json()["device"]["connected"] is True
-          assert client.get("/api/frame").status_code == 200
-          print("demo smoke ok")
-          PY
+          pip install fastapi uvicorn numpy pytest httpx opencv-python-headless ruff playwright
+      - name: Lint tools
+        run: ruff check .
+      - name: Install headless chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Headless dashboard check
+        run: python tools/ui_check.py

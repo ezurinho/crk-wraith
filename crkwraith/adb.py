@@ -21,6 +21,7 @@ ADB_CANDIDATES: tuple[str, ...] = (
 DEFAULT_PORT = 16384                      # instance N listens on 16384 + 32 * N
 WM_SIZE_RE = re.compile(r"(\d+)x(\d+)")
 MAX_DIM = 8192
+PORT_HINT = "start the emulator, turn on ADB debugging, and check the port (16384 + 32 x instance)"
 # `dumpsys window` prints the focused window as Window{hash u0 pkg/activity}
 FOCUS_PATTERNS = (
     re.compile(r"mCurrentFocus=Window\{[^}]*? ([A-Za-z][A-Za-z0-9_.]*)/"),
@@ -51,6 +52,7 @@ class Device:
         self.port = int(port)
         self.size: tuple[int, int] | None = None
         self.connected = False
+        self.last_error = ""
 
     @property
     def serial(self) -> str:
@@ -61,6 +63,7 @@ class Device:
             proc = subprocess.run(
                 [self.adb_path, *args],
                 capture_output=True,
+                stdin=subprocess.DEVNULL,
                 timeout=timeout,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
@@ -82,13 +85,29 @@ class Device:
         return self._adb("shell", *args, timeout=timeout).decode(errors="replace")
 
     def connect(self) -> tuple[int, int]:
-        """Attach to the emulator and read its screen size. Raises AdbError if it is not listening."""
-        self._exec("connect", self.serial, timeout=10.0)
-        state = self._adb("get-state", timeout=10.0).decode(errors="replace").strip()
+        """Attach to the emulator and read its screen size. Raises AdbError with a fix hint."""
+        try:
+            out = self._exec("connect", self.serial, timeout=10.0).decode(errors="replace").strip()
+        except AdbError as exc:
+            raise AdbError(f"cannot reach the emulator at {self.serial} ({exc}) — {PORT_HINT}") from exc
+        low = out.lower()
+        if any(word in low for word in ("failed", "cannot", "unable", "refused")):
+            raise AdbError(f"emulator not listening on {self.serial} — {PORT_HINT} (adb: {out})")
+        try:
+            state = self._adb("get-state", timeout=10.0).decode(errors="replace").strip()
+        except AdbError as exc:
+            raise AdbError(
+                f"adb connected to {self.serial} but get-state failed ({exc}) "
+                "— unlock the emulator and enable ADB debugging"
+            ) from exc
         if state != "device":
-            raise AdbError(f"emulator at {self.serial} is not answering (get-state: {state or 'empty'})")
+            raise AdbError(
+                f"emulator at {self.serial} is not ready (get-state: {state or 'empty'}) — "
+                f"unlock the emulator, then {PORT_HINT}"
+            )
         self.size = self.screen_size()
         self.connected = True
+        self.last_error = ""
         return self.size
 
     def screen_size(self) -> tuple[int, int]:
@@ -98,22 +117,42 @@ class Device:
             raise AdbError(f"cannot parse wm size: {text.strip()}")
         return int(match.group(1)), int(match.group(2))
 
-    def capture(self, fast: bool = False) -> np.ndarray:
-        """Grab the screen. `fast` reads raw RGBA (no PNG encode on the device) and falls back to PNG."""
-        try:
-            if fast:
-                raw = self._adb("exec-out", "screencap", timeout=20.0)
-                image = decode_raw_screencap(raw)
-                if image is not None:
-                    return image
-            raw = self._adb("exec-out", "screencap", "-p", timeout=20.0)
-        except AdbError:
-            self.connected = False
-            raise
+    def _screencap_once(self, fast: bool) -> np.ndarray:
+        if fast:
+            raw = self._adb("exec-out", "screencap", timeout=20.0)
+            image = decode_raw_screencap(raw)
+            if image is not None:
+                return image
+        raw = self._adb("exec-out", "screencap", "-p", timeout=20.0)
+        if not raw:
+            raise AdbError("screencap returned no data — the emulator is offline or still booting")
         image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
         if image is None:
-            raise AdbError("screencap returned an undecodable image")
+            raise AdbError("screencap returned an undecodable image — the screen may be locked or protected")
         return image
+
+    def capture(self, fast: bool = False) -> np.ndarray:
+        """Grab the screen. `fast` reads raw RGBA (no PNG encode on the device) and falls back to PNG.
+
+        A failed capture gets one bounded reconnect attempt, so a dropped adb transport
+        heals without the user touching the dashboard.
+        """
+        try:
+            return self._screencap_once(fast)
+        except AdbError as exc:
+            first = str(exc)
+        try:
+            self.connect()
+        except AdbError as again:
+            self.connected = False
+            self.last_error = str(again)
+            raise AdbError(f"screen capture failed ({first}); reconnect failed: {again}") from again
+        try:
+            return self._screencap_once(fast)
+        except AdbError as exc:
+            self.connected = False
+            self.last_error = str(exc)
+            raise AdbError(f"screen capture failed after reconnect: {exc}") from exc
 
     def foreground_package(self) -> str | None:
         """Android package of the focused window, or None when it cannot be read."""
@@ -129,11 +168,15 @@ class Device:
         return None
 
     def tap(self, x: int, y: int) -> None:
+        tx, ty = int(x), int(y)
+        if self.size:
+            width, height = self.size
+            tx = max(0, min(width - 1, tx))
+            ty = max(0, min(height - 1, ty))
         try:
-            self.shell("input", "tap", str(int(x)), str(int(y)), timeout=10.0)
-        except AdbError:
-            self.connected = False
-            raise
+            self.shell("input", "tap", str(tx), str(ty), timeout=10.0)
+        except AdbError as exc:
+            raise AdbError(f"tap ({tx}, {ty}) failed: {exc}") from exc
 
 
 def decode_raw_screencap(raw: bytes) -> np.ndarray | None:

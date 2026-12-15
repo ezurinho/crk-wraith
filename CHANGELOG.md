@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.8.0 — 2026-12-15
+## 1.9.0 — 2026-12-15
+
+Merge of the two 1.8.0 development lines: dashboard theme/update/fire-counters line and the template-rename/doctor line. 235 tests.
 
 ### Added
 
@@ -9,7 +11,27 @@
 
 ### Tests
 
-- 190 → 207. Per file: adb 6, config 53, doctor 26, engine 45, matcher 19, presets 4, probe 9, profiles 21, server 13, templates 11 = 207. New coverage: store rename preserving PNG bytes and the listing, same-name rename returning info, same-name rename of a missing template, missing source, collision keeping both files, sanitization of both names, noise crop staying readable; `state.rename_template` repointing actions and `stop_template` and persisting to disk, an unreferenced rename leaving the config file byte-identical with `repinned` false, missing template surfacing as `StateError`; HTTP rename 200 with repinned config plus 400 for missing and colliding targets, `GET /api/doctor` in demo mode returning rows, integer `failures`, boolean `ok` and no `emulator` row; `run_checks(probe_device=False)` never constructing a `Device` while the adb row still passes, and `probe_device=True` probing the emulator; saved profiles rewritten on rename and a same-slug rename treated as a no-op. ### Fixed (review) - Demo `doctor()` no longer reports `not a file: demo` for adb; config save errors during rename roll back the PNG and the in-memory repin; no-op renames skip the config write; doctor runs one sweep at a time and returns the last result when busy; dashboard rename keeps a dirty draft and a live ROI draw intact, and toasts rewritten profiles.
+- 190 → 235 merged. Per file: adb 20, changelog 11, config 53, doctor 26, engine 46, matcher 19, presets 4, probe 9, profiles 21, server 15, templates 11 = 235. New coverage: store rename preserving PNG bytes and the listing, same-name rename returning info, same-name rename of a missing template, missing source, collision keeping both files, sanitization of both names, noise crop staying readable; `state.rename_template` repointing actions and `stop_template` and persisting to disk, an unreferenced rename leaving the config file byte-identical with `repinned` false, missing template surfacing as `StateError`; HTTP rename 200 with repinned config plus 400 for missing and colliding targets, `GET /api/doctor` in demo mode returning rows, integer `failures`, boolean `ok` and no `emulator` row; `run_checks(probe_device=False)` never constructing a `Device` while the adb row still passes, and `probe_device=True` probing the emulator; saved profiles rewritten on rename and a same-slug rename treated as a no-op. ### Fixed (review) - Demo `doctor()` no longer reports `not a file: demo` for adb; config save errors during rename roll back the PNG and the in-memory repin; no-op renames skip the config write; doctor runs one sweep at a time and returns the last result when busy; dashboard rename keeps a dirty draft and a live ROI draw intact, and toasts rewritten profiles.
+- **RGB panel theme** — the `rgb` button in the top bar switches the accent set to a hue that animates on the page root (`@property --crk-hue`, `@keyframes crk-hue`, 12 s loop). Brand mark, primary button, pills, probe fills, slider knobs and the 1 px shell border follow it; the choice is saved in `localStorage` (`crk-theme`) and restored on reload. Dark stays the default. With `prefers-reduced-motion: reduce` the hue stays fixed at 280 and no animation or transition runs.
+- **Update button with short changelog** — `update v1.8.0` in the top bar opens a panel with the newest four versions from `CHANGELOG.md` (max three bullets each, markdown stripped; bundled fallback when the file is missing) and a `check github` button that asks `GET /api/update?check=true`. The server compares `releases/latest` with the running version and returns `{version, changelog, latest, update_available, url, checked, error}`; network failures come back as an error string, never a 500. New module `crkwraith/changelog.py`.
+- **Per-action fire counters** — `engine.action_counts` (`{name: fires}`) in `EngineStats`, `GET /api/state` and the dashboard Engine card (`fires — play ×3 · claim ×1`). Dry-run fires count too; each fire counts once even when `tap_all` lands a batch.
+- **`last_error` on the device** — the Device card shows the last adb error under `last error` when one exists; `demo.py` initialises it empty.
+- **Headless browser check and renders in the repo** — `tools/ui_check.py` (53 end-to-end checks in headless Chromium against a throwaway `--demo` server), `tools/render_dashboard.py` (`docs/renders/{control,actions}-{1920x1080,1366x768}.png` plus `rgb-1920x1080.png`), shared `tools/demo_server.py`.
+
+### Fixed
+
+- **ADB connect errors explain the fix** — refused or unparsable `adb connect` output now raises `emulator not listening on 127.0.0.1:<port> — start the emulator, turn on ADB debugging, and check the port (16384 + 32 x instance)` instead of a bare exit code; `get-state` failures name the serial and say to unlock the emulator; every `adb` subprocess gets `stdin=DEVNULL` so it cannot wait on console input.
+- **Capture heals a dropped transport** — `Device.capture` retries once after a failed `screencap`: it reconnects (`connect()`), retries, and only marks the device offline (`connected = False`, `last_error`) when the reconnect or the retry fails. Error text keeps both the first failure and the reconnect reason. Empty or undecodable captures have their own messages.
+- **Taps clamp to the screen** — `Device.tap` clamps x/y into `[0, width-1] x [0, height-1]` once the screen size is known and names the point in a tap error.
+- **No style leftovers** — gradients, text glows, box-shadow accents and sub-120 ms colour transitions are gone from the dashboard; labels lowercase, tabular numbers everywhere, transitions only `transform`/`opacity` at 160–200 ms, pop-in/view-in 180 ms, toasts 200 ms. The actions table keeps a 1260 px minimum width and scrolls inside its card at 1366 instead of squeezing columns; the save bar no longer overlays table rows.
+- **Frame errors surface the server reason** — template capture and ROI drawing show the `/api/frame` detail (for example `no device connected`) instead of a generic message.
+- **README screenshots point at the current renders** — the stale `assets/screenshot-*.png` files are gone; the README embeds `docs/renders/`.
+- **CI** — workflow name `check`: `ruff check .` + pytest on Python 3.11 and 3.12, plus a `ui` job that installs Chromium and runs `tools/ui_check.py`.
+
+### Tests
+
+- adb 6 → 20, changelog 11 new, engine 45 → 46, server 10 → 15 (merged total 235): ADB messages and capture/tap recovery, changelog parsing and limits, bundled fallback, version comparison, GitHub payload and network-error paths, `/api/update` with and without `check`, per-action fire counters.
+- `tools/ui_check.py` (not pytest, 53 checks) covers the merged dashboard: RGB toggle and reduce-motion, update panel with mocked newer-release and error replies, grayscale toggle, profile save/load/delete, probe, start/stop, Ctrl+Enter, view keys, add action, duplicate-name 400 toast, save, export, import, reset, template delete, connect-error toast, MJPEG paint, log export, no stray console errors.
 
 ## 1.7.0 — 2026-12-15
 

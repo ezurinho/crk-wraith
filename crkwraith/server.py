@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from . import __version__
 from .adb import AdbError, detect_adb
+from .changelog import update_info
 from .state import AppState, StateError
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -81,6 +82,10 @@ def create_app(state: AppState) -> FastAPI:
     def api_adb() -> dict:
         found = detect_adb()
         return {"adb_path": found, "found": bool(found)}
+
+    @app.get("/api/update")
+    def api_update(check: bool = Query(default=False)) -> dict:
+        return update_info(check=bool(check))
 
     # -- device --------------------------------------------------------
     @app.post("/api/device/connect")

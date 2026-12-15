@@ -69,6 +69,7 @@ class DemoDevice:
         self.adb_path = "demo"
         self.port = 0
         self.serial = "demo"
+        self.last_error = ""
         self.package = package
         self.focused = True
         self.scene = "home"

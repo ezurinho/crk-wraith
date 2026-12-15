@@ -87,6 +87,7 @@ class EngineStats:
     started_at: float = 0.0
     stop_reason: str = ""
     missing: list[str] = field(default_factory=list)
+    action_counts: dict[str, int] = field(default_factory=dict)
     failures: int = 0            # failed ticks (adb or engine errors), cleared only on restart
     reconnects: int = 0          # device.connect() calls that succeeded mid-run
     last_error: str = ""         # text of the most recent failed tick; cleared on the next good tick
@@ -110,6 +111,7 @@ class EngineStats:
             "uptime": round(self.uptime, 1),
             "stop_reason": self.stop_reason,
             "missing": list(self.missing),
+            "action_counts": dict(self.action_counts),
             "failures": self.failures,
             "reconnects": self.reconnects,
             "last_error": self.last_error,
@@ -338,6 +340,7 @@ class Engine:
                     if action.require_gone:
                         gone_waiting.add(action.name)
                     self.stats.last_action = action.name
+                    self.stats.action_counts[action.name] = self.stats.action_counts.get(action.name, 0) + 1
                     fired = True
                     break
 
