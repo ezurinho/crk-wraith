@@ -29,6 +29,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--port", type=int, default=DEFAULT_UI_PORT, help="dashboard port")
     parser.add_argument("--home", default=None, help="folder holding config/ and templates/ (default: repo root)")
     parser.add_argument("--demo", action="store_true", help="drive a synthetic screen, no emulator required")
+    parser.add_argument("--routine", action="store_true",
+                        help="demo device with the full farm routine, templates and config ready")
     parser.add_argument("--autoconnect", action="store_true", help="connect the emulator on startup")
     parser.add_argument("--no-browser", action="store_true", help="do not open the dashboard in a browser")
     parser.add_argument("--doctor", action="store_true",
@@ -51,9 +53,9 @@ def main(argv: list[str] | None = None) -> int:
         checks = run_checks(home, port=adb_port, adb_path=args.adb)
         print(format_report(checks, adb_port))
         return 1 if has_failures(checks) else 0
-    state = AppState(home, demo=args.demo)
+    state = AppState(home, demo=args.demo or args.routine, routine=args.routine)
 
-    if args.autoconnect and not args.demo:
+    if args.autoconnect and not state.demo:
         try:
             state.connect()
         except Exception as exc:

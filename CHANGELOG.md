@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.10.0 — 2026-12-15
+
+### Added
+
+- **Full farm routine proof** — `crkwraith/routine.py`: `RoutineDevice` (a `DemoDevice` subclass) renders a complete six-scene Cookie Run Kingdom farm loop on the 1280x720 demo canvas — `home` (three identical reward tiles cleared in one tick by `tap_all`, then play) -> `battle` (no buttons for two captures) -> `ready` (behind `confirm_ticks: 2`) -> `result` (claim) -> `reward` (confirm; one lagged capture still shows the reward screen so `require_gone`, with cooldown 0, is what stops a second tap) -> `home` again, and after `max_loops` rounds the `empty` out-of-tickets dialog where `stop_template` ends the run with no tap. The device records `capture_log`, `tap_log` and `transitions` with monotonic timestamps. `routine_config()`, `template_data_urls()`, `seed_routine()`, `run_routine()` (drives the real engine through `AppState`), `validate_routine()` (checks tap order, tile coverage, fire counters, transition order, the ready confirmation gate, the lagged reward capture with exactly one confirm tap per round, the `post_tap_ms` floor on every capture after a tap, the untapped stop frame and the event log). `python tools/routine_check.py [--loops N] [--json]` prints the timestamped tap timeline and exits 1 on any failed proof point.
+- **`--routine` CLI flag / routine demo mode** — `AppState(home, demo=True, routine=True)` builds a `RoutineDevice` and, on a fresh home, seeds the routine templates and config automatically (`seed_routine`), so `python -m crkwraith --routine` opens the dashboard ready to press Start and watch the whole routine run and stop on the out-of-tickets dialog.
+
+### Tests
+
+- 235 -> 244 (`tests/test_routine.py`, 9): routine config validation and `post_tap_ms > tick_ms`, distinct template crops, the RoutineDevice scene machine and reset, first-start auto-seed, the two-round run end to end (tap order, `tap_all` batch within one tick, two ready captures before each ready tap, a lagged reward capture after each confirm tap with exactly one confirm tap per round, every post-tap gap above `post_tap_ms` and the tick period, zero failures and the stop-template reason), `require_gone` off on confirm double-tapping the lagged frame (2 confirm taps, validation rejects it), `validate_routine` rejecting a wrong stop reason and a wrong final scene, parser accepts `--routine`, and the routine driven over the HTTP API (`POST /api/engine/start` -> poll `/api/state` -> stop-template reason, 14 taps, ` · x3` tap line and the stop line in `/api/events`). CI `test` job runs `python tools/routine_check.py` after pytest.
+
 ## 1.9.0 — 2026-12-15
 
 Merge of the two 1.8.0 development lines: dashboard theme/update/fire-counters line and the template-rename/doctor line. 235 tests.

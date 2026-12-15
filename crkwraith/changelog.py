@@ -20,6 +20,14 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.10.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "full farm routine proof: tap_all tiles, confirm gate, lag + require_gone, stop template",
+            "--routine demo seeds its templates and config on first start",
+        ],
+    },
+    {
         "version": "1.9.0",
         "date": "2026-12-15",
         "bullets": [
@@ -45,14 +53,6 @@ BUNDLED: list[dict] = [
         "bullets": [
             "self-healing engine: failure backoff and automatic reconnect",
             "--doctor diagnostics pass",
-        ],
-    },
-    {
-        "version": "1.6.0",
-        "date": "2026-12-15",
-        "bullets": [
-            "match_grayscale option compares luminance only",
-            "grayscale toggle in the settings card",
         ],
     },
 ]

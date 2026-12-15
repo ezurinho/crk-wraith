@@ -23,10 +23,11 @@ class StateError(RuntimeError):
 
 
 class AppState:
-    def __init__(self, home: Path, demo: bool = False) -> None:
+    def __init__(self, home: Path, demo: bool = False, routine: bool = False) -> None:
         self.home = Path(home)
         self.config_path = self.home / "config" / "crk_config.json"
-        self.demo = demo
+        self.demo = demo or routine
+        self.routine = routine
         self.log = EventLog()
         self.store = TemplateStore(self.home / "templates")
         self._lock = threading.RLock()
@@ -36,7 +37,16 @@ class AppState:
         self.device: Device | None = None
         self.hub: FrameHub | None = None
         self.engine: Engine | None = None
-        if demo:
+        if routine:
+            from .routine import RoutineDevice, seed_routine
+
+            self.device = RoutineDevice()  # type: ignore[assignment]
+            self.hub = self._make_hub(self.device)
+            self.engine = Engine(self.hub, self.store, self.log, lambda: self.config)
+            if not self.store.list():
+                seed_routine(self)      # first run: templates and routine config are ready to go
+            self.log.info("routine demo ready — reward tiles, battle, ready, claim, confirm, out-of-tickets")
+        elif demo:
             from .demo import DemoDevice
 
             self.device = DemoDevice()  # type: ignore[assignment]

@@ -25,6 +25,8 @@ jobs:
         run: ruff check .
       - name: Run tests
         run: python -m pytest -q
+      - name: Routine proof
+        run: python tools/routine_check.py
 
   ui:
     runs-on: ubuntu-latest
