@@ -780,6 +780,7 @@
     $('#cfgMaxRuntime').value = cfg.max_runtime_s ?? 0;
     $('#cfgIdleLimit').value = cfg.idle_limit_ticks ?? 0;
     $('#cfgFastCapture').checked = cfg.fast_capture ?? true;
+    $('#cfgGray').checked = cfg.match_grayscale ?? false;
     $('#cfgPostTap').value = cfg.post_tap_ms ?? 0;
     $('#cfgStopTemplate').innerHTML = stopTemplateOptions(cfg.stop_template ?? '');
     $('#cfgStopTemplate').value = cfg.stop_template ?? '';
@@ -801,6 +802,7 @@
   $('#cfgMaxRuntime').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.max_runtime_s = Number(ev.target.value || 0); markDirty(); });
   $('#cfgIdleLimit').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.idle_limit_ticks = Number(ev.target.value || 0); markDirty(); });
   $('#cfgFastCapture').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.fast_capture = ev.target.checked; markDirty(); });
+  $('#cfgGray').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.match_grayscale = ev.target.checked; markDirty(); });
   $('#cfgPostTap').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.post_tap_ms = Number(ev.target.value || 0); markDirty(); });
   $('#cfgStopTemplate').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.stop_template = ev.target.value; markDirty(); });
 

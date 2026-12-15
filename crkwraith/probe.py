@@ -1,6 +1,7 @@
 """Score every action against one frame without tapping — the dashboard's Probe button."""
 from __future__ import annotations
 
+import cv2
 import numpy as np
 
 from .config import Config
@@ -15,6 +16,11 @@ def probe_actions(frame: np.ndarray, cfg: Config, store: TemplateStore) -> list[
     _height, width = frame.shape[:2]
     scale = width / cfg.template_width if cfg.template_width else 1.0
     templates = store.scaled(scale)
+    if cfg.match_grayscale:
+        if frame.ndim == 3:
+            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        templates = {name: (tpl if tpl.ndim == 2 else cv2.cvtColor(tpl, cv2.COLOR_BGR2GRAY))
+                     for name, tpl in templates.items()}
 
     results: list[dict] = []
     for action in cfg.actions:

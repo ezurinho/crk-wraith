@@ -6,11 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-145%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.5.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-153%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.6.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](assets/screenshot-control.png)
+
+*Screenshots are from the current dashboard (1.6.0).*
 
 ---
 
@@ -40,6 +42,7 @@ cropped PNGs need refreshing, never the engine.
 - **One-click launcher** — `start.ps1` / `start.bat` create `.venv`, install `requirements.txt` and start the dashboard, passing arguments through.
 - **Log export** — **download log** in the Log card pulls `/api/events?since=0` and saves `crk-wraith-log.txt`, one line per event: `[YYYY-MM-DD HH:MM:SS] LEVEL  text` (date is the export day, time comes from the event).
 - **Fast capture** — raw `screencap` (RGBA, no PNG encode on the device) by default, transparent fallback to PNG when the header is unexpected.
+- **Grayscale matching** — `match_grayscale: true` converts the frame and templates to luminance before matching: about 1.7× faster per template, at the cost of hue — two buttons that differ only in colour score 1.0 against each other.
 - **Dry run** — logs every match and score without tapping, so you can tune thresholds safely.
 - **Resilient** — adb hiccups are logged and retried; a missing template is reported, not fatal.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
@@ -207,6 +210,7 @@ helper.
 | `tap_jitter_px` | 0 – 64 | 0 | Random ±px added to every tap coordinate. 0 taps the exact target. |
 | `tick_jitter_pct` | 0 – 75 | 0 | Random ±% applied to the tick period each iteration. 0 is a perfectly regular tick. |
 | `fast_capture` | bool | `true` | Raw `screencap` RGBA decode instead of `screencap -p` PNG. Falls back to PNG automatically on any unexpected header. |
+| `match_grayscale` | bool | `false` | Convert frame and templates to grayscale before matching: about 1.7× faster per template, but two buttons that differ only in hue look identical. Solid-colour crops collapse to flat luminance and match anything within ~15% of that brightness. |
 | `require_package` | `""` or `^[a-z0-9][a-z0-9._]*$` | `""` | Focus gate: pause unless this Android package is in front. Lowercased, validated. Empty disables the gate. |
 | `max_runtime_s` | 0 – 86400 | 0 | Stop the engine after this many seconds of uptime. 0 = run until stopped. |
 | `idle_limit_ticks` | 0 – 1000000 | 0 | Stop the engine after this many consecutive ticks with no match. 0 = never stop on misses. |
@@ -317,6 +321,22 @@ truncated buffer all return `None` and the capture falls straight back to
 `screencap -p` PNG in the same call. Nothing to configure per device; turn it
 off only if you want to pin the PNG path.
 
+### Grayscale matching
+
+`match_grayscale: true` (default `false`; checkbox **grayscale match** next to
+**raw screencap** in the **Engine settings** card) converts the frame and every
+scaled template with `cv2.COLOR_BGR2GRAY` right after `store.scaled(scale)`,
+before the stop-template check and the action loop — the stop template,
+`best_match` and `all_matches` all run on single-channel data, and the probe
+does the same conversion. Measured at 1280×720: 1.7–1.8× faster per
+`matchTemplate` (6-template tick ≈ 226 ms → 111 ms on the dev box).
+
+Use it to keep CPU low on big frames. Don't use it when two buttons differ only
+by colour (an enabled red **OK** and a disabled grey one): both collapse to the
+same luminance and score 1.0 against each other. The same goes for a flat
+solid-colour crop — in grayscale it matches any region within roughly ±15% of
+its brightness.
+
 ### Hotkeys (dashboard)
 
 | Key | Action |
@@ -420,7 +440,7 @@ crk-wraith/
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
 ├─ profiles/         saved config profiles (<name>.json, gitignored)
-└─ tests/            145 tests, pytest
+└─ tests/            153 tests, pytest
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
@@ -433,16 +453,16 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 python -m pytest -q
 ```
 
-145 tests across nine files:
+153 tests across nine files:
 
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 6 | raw `screencap` decoder: 12/16-byte headers, RGBA → BGR, size guards, truncated payloads |
-| `tests/test_config.py` | 42 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip |
-| `tests/test_engine.py` | 36 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle |
+| `tests/test_config.py` | 45 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip |
+| `tests/test_engine.py` | 40 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm, `tap_all` batch/cooldown/`require_gone`/offset and best-only when off, `confirm_ticks` first-tap delay, streak reset on miss and on fire, `require_gone` after confirmation, matched-but-confirming not idle, grayscale match on a colour template, grayscale colour-blindness on a hue-swapped screen, single grayscale match at the expected centre |
 | `tests/test_matcher.py` | 19 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize, `all_matches` ordering, NMS suppression, limit cap, threshold cut, ROI window, degenerate inputs |
 | `tests/test_presets.py` | 4 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), `start.ps1` and `start.bat` present |
-| `tests/test_probe.py` | 8 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point) |
+| `tests/test_probe.py` | 9 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only |
 | `tests/test_profiles.py` | 16 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles` |
 | `tests/test_server.py` | 10 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end |
 | `tests/test_templates.py` | 4 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits |

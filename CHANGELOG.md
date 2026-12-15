@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.0 — 2026-12-15
+
+### Added
+
+- **`match_grayscale`** — `Config.match_grayscale: bool = False` (`crkwraith/config.py`), read with `_as_bool` in `from_json`, carried through `normalised()` and `to_json()` (old configs load with `false`). When on, the engine (`Engine._run`) converts the frame with `cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)` and every scaled template the same way right after `store.scaled(scale)` — before the stop-template check and the action loop, so stop template, `best_match` and `all_matches` all run on single-channel data. `probe_actions` applies the same conversion. Measured ~1.7× faster per `matchTemplate` at 1280×720, and blind to hue — two buttons that differ only in colour score 1.0 against each other, and a solid-colour crop collapses to flat luminance (matches any region within ~15% of that brightness).
+- **Grayscale toggle (dashboard)** — `#cfgGray` checkbox “grayscale match” next to `#cfgFastCapture` in the Actions settings card, wired to `state.draft.match_grayscale` (`renderDraft` + change listener).
+- **Screenshots refreshed** — `assets/screenshot-{control,actions,templates}.png` regenerated with the current dashboard (probe panel populated in dry run, 11-column table, profile card).
+
+### Fixed
+
+- Grayscale conversion is guarded for already single-channel frames and templates.
+- Dashboard hint for the grayscale toggle shortened; screenshots regenerated for the current layout.
+
+### Tests
+
+- 145 → 153 (`tests/test_config.py` 42 → 45, `tests/test_engine.py` 36 → 39, `tests/test_probe.py` 8 → 9; plus a grayscale `stop_template` stop test): grayscale config legacy default, string booleans, `normalised()` + disk round-trip; grayscale match with a colour template, colour-blindness on a hue-swapped screen, exact single match at the expected centre; grayscale probe on luminance only. Per file: adb 6, config 45, engine 39, matcher 19, presets 4, probe 9, profiles 16, server 10, templates 4 = 152.
+
 ## 1.5.0 — 2026-12-15
 
 ### Added

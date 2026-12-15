@@ -854,3 +854,119 @@ def test_reset_state_forgets_holds_and_cooldowns(tmp_path):
     finally:
         engine.stop()
     assert len(device.taps) == 2, device.taps
+
+
+# -- v1.6: match_grayscale -------------------------------------------------
+
+
+def gray_copy(bgr: np.ndarray) -> np.ndarray:
+    """Same luminance, colour gone: every pixel broadcast to its BGR2GRAY value."""
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    return np.dstack([gray, gray, gray])
+
+
+def test_grayscale_mode_matches_a_normal_colour_template(tmp_path):
+    # seeded noise BGR crop, non-flat: colour and grayscale modes both tap the centre
+    crop = noise_crop(51)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], crop))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    for grayscale in (False, True):
+        cfg = Config(
+            tick_ms=150,
+            confidence=0.9,
+            match_grayscale=grayscale,
+            actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=10_000)],
+        ).normalised()
+        device = SmallDevice(frame)
+        engine = Engine(FrameHub(device), store, EventLog(), lambda c=cfg: c)
+        try:
+            engine.start()
+            assert wait_until(lambda d=device: bool(d.taps), timeout=2.0), (
+                f"match_grayscale={grayscale} never tapped"
+            )
+        finally:
+            engine.stop()
+        assert device.taps == [(PLAY_BOX[0] + 20, PLAY_BOX[1] + 15)], (grayscale, device.taps)
+        assert engine.stats.last_action == "play"
+
+
+def test_grayscale_is_colour_blind_to_a_hue_swapped_screen(tmp_path):
+    # the screen holds the luminance copy of the template: identical grayscale, wrong colour
+    crop = noise_crop(52)
+    screen_crop = gray_copy(crop)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], screen_crop))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)          # template is the colour crop
+    ok, buf = cv2.imencode(".png", crop)
+    assert ok
+    store.save_png("play", buf.tobytes())
+
+    scores = {}
+    for grayscale in (False, True):
+        cfg = Config(
+            tick_ms=150,
+            confidence=0.9,
+            match_grayscale=grayscale,
+            actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=10_000)],
+        ).normalised()
+        device = SmallDevice(frame)
+        engine = Engine(FrameHub(device), store, EventLog(), lambda c=cfg: c)
+        try:
+            engine.start()
+            assert wait_until(lambda d=device, e=engine: bool(d.taps) or e.stats.ticks >= 3, timeout=2.0)
+            time.sleep(0.1)
+        finally:
+            engine.stop()
+        scores[grayscale] = len(device.taps)
+
+    assert scores[True] == 1, f"grayscale mode missed its luminance twin: taps={scores}"
+    assert scores[False] == 0, f"colour mode matched the wrong hue: taps={scores}"
+
+
+def test_grayscale_matches_exactly_once_at_the_expected_centre(tmp_path):
+    crop = noise_crop(53)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], gray_copy(crop)))
+    store = TemplateStore(tmp_path / "templates")
+    ok, buf = cv2.imencode(".png", crop)
+    assert ok
+    store.save_png("play", buf.tobytes())
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        match_grayscale=True,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=10_000)],
+    ).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: bool(device.taps) and engine.stats.ticks >= 2, timeout=2.0)
+        ticks = engine.stats.ticks
+    finally:
+        engine.stop()
+    assert ticks >= 2, f"expected several ticks, saw {ticks}"
+    assert device.taps == [(PLAY_BOX[0] + 20, PLAY_BOX[1] + 15)], device.taps
+    assert engine.stats.taps == 1
+    assert engine.stats.last_action == "play"
+
+
+def test_grayscale_stop_template_stops_on_a_luminance_twin(tmp_path):
+    crop = noise_crop(54)
+    stop_box = (10, 10, 40, 30)
+    frame = np.full((SMALL_H, SMALL_W, 3), 24, dtype=np.uint8)
+    frame[stop_box[1]:stop_box[1] + stop_box[3], stop_box[0]:stop_box[0] + stop_box[2]] = gray_copy(crop)
+    store = TemplateStore(tmp_path / "templates")
+    ok, buf = cv2.imencode(".png", crop)
+    assert ok
+    store.save_png("done", buf.tobytes())
+    cfg = Config(tick_ms=150, confidence=0.9, match_grayscale=True, stop_template="done").normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: not engine.running, timeout=2.0), "grayscale stop template never fired"
+    finally:
+        engine.stop()
+    assert "stop template matched" in engine.stats.stop_reason
+    assert device.taps == []

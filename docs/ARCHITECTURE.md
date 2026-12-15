@@ -10,7 +10,7 @@ build step. Everything travels through `adb` — no root, no device-side agent.
 |---|---|---|
 | `crkwraith/adb.py` | Find adb, attach to a MuMu instance (`127.0.0.1:16384 + 32·n`), read `wm size`, capture (`screencap` raw or `-p` PNG), read the focused package from `dumpsys window`, `input tap`. `decode_raw_screencap` parses the raw RGBA buffer. | `Device.size`, `Device.connected`. Raises `AdbError` on any adb or emulator failure. |
 | `crkwraith/matcher.py` | Pure OpenCV matching. `_score_map` (the similarity map: CCOEFF_NORMED, SQDIFF_NORMED fallback for flat templates), `_correlate` (best score + centre off that map), `best_score` (score + centre, optional ROI), `best_match` (threshold + geometry), `all_matches` (every distinct hit above threshold, greedy non-max suppression with a blanking radius of `max(4, min(tw, th) // 2)` around each accepted hit, `limit` cap, optional ROI), `resize_template`. | Nothing. |
-| `crkwraith/config.py` | `ActionSpec` and `Config` dataclasses, validation and clamping in `normalised()`, JSON round-trip, atomic save (tmp + `replace`), `sanitize_name`, `default_config` / `default_home`. `Config` top-level fields: `confidence`, `tick_ms`, `tap_jitter_px`, `tick_jitter_pct`, `template_width`, `fast_capture`, `require_package`, `max_runtime_s`, `idle_limit_ticks`, `post_tap_ms`, `stop_template`, `actions`; `ActionSpec` fields: `name`, `template`, `threshold`, `cooldown_ms`, `tap`, `offset`, `roi`, `require_gone`, `tap_all`, `confirm_ticks` (clamped 1–10 in `normalised()`; `from_json` reads `int(raw.get("confirm_ticks") or 1)` so pre-1.4 configs default to 1), `enabled`. | The config file on disk. |
+| `crkwraith/config.py` | `ActionSpec` and `Config` dataclasses, validation and clamping in `normalised()`, JSON round-trip, atomic save (tmp + `replace`), `sanitize_name`, `default_config` / `default_home`. `Config` top-level fields: `confidence`, `tick_ms`, `tap_jitter_px`, `tick_jitter_pct`, `template_width`, `fast_capture`, `match_grayscale`, `require_package`, `max_runtime_s`, `idle_limit_ticks`, `post_tap_ms`, `stop_template`, `actions`; `ActionSpec` fields: `name`, `template`, `threshold`, `cooldown_ms`, `tap`, `offset`, `roi`, `require_gone`, `tap_all`, `confirm_ticks` (clamped 1–10 in `normalised()`; `from_json` reads `int(raw.get("confirm_ticks") or 1)` so pre-1.4 configs default to 1), `enabled`. | The config file on disk. |
 | `crkwraith/templates.py` | `TemplateStore`: owns `templates/*.png`, decodes and caches images in memory, re-scans mtimes for hot reload, caches resized copies per scale, atomic PNG writes, 4 MB data-URL guard. | In-memory images + scale cache, protected by an `RLock`. |
 | `crkwraith/engine.py` | `FrameHub`: single-flight frame cache with a lock, fast-capture toggle callback, tap passthrough, foreground package passthrough. `Engine`: the autoplay thread, stats, stop conditions, stop template, focus gate, jitter, cooldown bookkeeping, `require_gone` arming, `confirm_ticks` confirmation streaks, post-tap settle, `TAP_ALL_LIMIT` (12) capping a `tap_all` batch. | `EngineStats`, `_fired` timestamps, `gone_waiting`, `streaks` (consecutive matching ticks per action), `_stop` event. |
 | `crkwraith/probe.py` | `probe_actions`: score every configured action against one frame, compute the predicted tap point. Pure function over frame/config/store. | Nothing. |
@@ -88,6 +88,10 @@ the only wait, and it is on the engine thread itself.
    - when it matches again: clear `paused`, log `resuming`.
 3. `frame = hub.frame(max_age=0.0)`, compute `scale = width / template_width` when `template_width` is set.
 4. `templates = store.scaled(scale)`; compute `missing` for enabled actions and log each once per run.
+   When `cfg.match_grayscale` is on, the frame is converted with
+   `cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)` and every scaled template the same way right
+   after `store.scaled(scale)` — before the stop-template check and the action loop, so
+   the stop template, `best_match` and `all_matches` all see single-channel data.
 4a. **Stop template**, only when `stop_template` is non-empty: look the template up in the
    scaled store and score it full-screen with `best_score(frame, template, None)` — no ROI,
    because the stop screen must be recognised wherever it lands. `score >= cfg.confidence`
@@ -193,7 +197,10 @@ shared across every profile.
 ## Probe
 
 `probe_actions(frame, cfg, store)` iterates **all** actions (including
-disabled ones, flagged `enabled: false`), in config order. For each: `missing`
+disabled ones, flagged `enabled: false`), in config order. When
+`cfg.match_grayscale` is on it converts the frame and every scaled template with
+`cv2.cvtColor(..., cv2.COLOR_BGR2GRAY)` right after `store.scaled(scale)`, so the
+probe sees the same single-channel data the engine does. For each: `missing`
 if the template is absent, else `best_score(frame, template, scale_roi(action.roi, scale))` →
 `score`, `hit` (score ≥ action threshold), `hits` (predicted taps in one fire:
 `len(all_matches(...))` for a `tap_all` action, 1 on a normal hit, 0 otherwise),

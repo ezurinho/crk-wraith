@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass, field
 from collections.abc import Callable
 
+import cv2
 import numpy as np
 
 from .adb import AdbError
@@ -229,6 +230,12 @@ class Engine:
                 width = frame.shape[1]
                 scale = width / cfg.template_width if cfg.template_width else 1.0
                 templates = self._store.scaled(scale)
+                if cfg.match_grayscale:
+                    # luminance only: ~1.7x faster per template, blind to hue differences
+                    if frame.ndim == 3:
+                        frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                    templates = {name: (tpl if tpl.ndim == 2 else cv2.cvtColor(tpl, cv2.COLOR_BGR2GRAY))
+                                 for name, tpl in templates.items()}
 
                 enabled = [action for action in cfg.actions if action.enabled]
                 enabled_names = {action.name for action in enabled}
