@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.2.0 — 2026-12-15
+
+### Added
+
+- **Post-tap settle** — `post_tap_ms` (0–10000, default 0): after a real tap the engine waits at least this long before the next capture (floor measured from the tap: `wait = max(period - elapsed, post_tap_ms/1000 - (now - tapped_at))`), so the game can react to the tap before the loop looks again. Dry-run ticks keep the plain period. Dashboard: settings card input `cfgPostTap` (`post-tap settle (ms)`).
+- **Stop template** — `stop_template` (slug or `""`): scored full-screen at `confidence` every tick; on a hit the engine logs, sets `stop_reason = "stop template matched (<name>, score 0.XX)"` and stops. A missing stop-template file warns once and the run continues. Dashboard: settings card select `cfgStopTemplate`.
+- **`require_gone`** — per-action bool (default `false`): after firing, the action is held in the engine's `gone_waiting` set and does not fire again while its template still matches; the first tick that misses drops the hold and re-arms it. Dashboard: Actions table `wait gone` checkbox column.
+
+### Changed
+
+- Engine loop order: the stop-template check runs after the missing-template scan and **before** action matching, so a stop screen is never tapped whatever the action order is.
+- Idle accounting: a matched action held by `require_gone` still counts as matched (not idle), same as one cooling down.
+
+### Fixed
+
+- `stop_template: null` in a saved config came back as the slug `"none"` (armed a stop gate on a template called none.png); null/empty now means disabled, and a punctuation-only value (`"!!!"`) falls back to `""` instead of failing the save with 400.
+- `post_tap_ms: null` no longer raises; action booleans sent as `"false"` / `"true"` strings parse as real booleans.
+- `require_gone` can no longer wedge: the hold is dropped when the action is disabled mid-run (pruned against the enabled set) or when its template file is missing for a tick, so re-enabling it fires on the next match instead of waiting forever.
+- A missing stop template now warns under its own key (an action sharing the name still warns separately) and is included in `stats.missing`.
+
+### Tests
+
+- 83 → 97 (`tests/test_config.py` 28 → 36, `tests/test_engine.py` 19 → 25): stop-template hit, miss and missing-file warning, post-tap wait, `require_gone` hold, re-arm on miss and on disable/re-enable, null/punctuation `stop_template`, string booleans, clamping and JSON round-trip of the new fields.
+
 ## 1.1.0 — 2026-12-15
 
 ### Added

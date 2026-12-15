@@ -192,6 +192,15 @@
               <span>Idle limit (ticks · 0 = off)</span>
               <input class="input sm" id="cfgIdleLimit" type="number" min="0" step="1">
             </label>
+            <label class="field">
+              <span>Post-tap settle (ms · 0-10000)</span>
+              <input class="input sm" id="cfgPostTap" type="number" min="0" max="10000" step="50">
+              <span class="muted">wait after a tap before the next capture</span>
+            </label>
+            <label class="field">
+              <span>Stop template</span>
+              <select class="input sm" id="cfgStopTemplate"></select>
+            </label>
             <div class="field">
               <span>Capture</span>
               <label class="toggle field-toggle">
@@ -217,6 +226,7 @@
                   <th>template</th>
                   <th class="c-thresh">match ≥</th>
                   <th class="c-cd">cooldown ms</th>
+                  <th class="c-gone">wait gone</th>
                   <th class="c-tap">tap override (x,y)</th>
                   <th class="c-roi">roi (x,y,w,h)</th>
                   <th class="c-order"></th>

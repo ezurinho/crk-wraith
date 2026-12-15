@@ -12,7 +12,7 @@ import numpy as np
 from .adb import AdbError
 from .config import Config
 from .events import EventLog
-from .matcher import best_match, scale_roi
+from .matcher import best_match, best_score, scale_roi
 from .templates import TemplateStore
 
 FOCUS_CHECK_S = 1.0          # how often the focus gate re-reads the foreground package
@@ -167,6 +167,7 @@ class Engine:
         dry = self.stats.dry
         log.add("info", "engine started" + (" (dry run — matches only)" if dry else ""))
         missing_logged: set[str] = set()
+        gone_waiting: set[str] = set()      # actions fired with require_gone, still waiting for the button to leave
         idle_streak = 0
         paused_for: str | None = None
         focus_checked = 0.0
@@ -175,6 +176,8 @@ class Engine:
 
         while not self._stop.is_set():
             tick_start = time.monotonic()
+            post_tap = 0.0
+            tapped_at = 0.0
             try:
                 cfg = self._config()
                 period = self._period(cfg)
@@ -213,12 +216,35 @@ class Engine:
                 templates = self._store.scaled(scale)
 
                 enabled = [action for action in cfg.actions if action.enabled]
-                missing = sorted({a.template for a in enabled if a.template not in templates})
+                enabled_names = {action.name for action in enabled}
+                gone_waiting.intersection_update(enabled_names)   # disabled action's wait is void
+                missing_names = {a.template for a in enabled if a.template not in templates}
+                if cfg.stop_template and cfg.stop_template not in templates:
+                    missing_names.add(cfg.stop_template)
+                missing = sorted(missing_names)
                 self.stats.missing = missing
                 for name in missing:
                     if name not in missing_logged:
                         missing_logged.add(name)
                         log.warn(f"template missing: {name}.png")
+
+                # stop template: reaching it ends the run (e.g. the "tickets out" dialog)
+                if cfg.stop_template:
+                    stop_template = templates.get(cfg.stop_template)
+                    if stop_template is None:
+                        stop_key = f"stop:{cfg.stop_template}"
+                        if stop_key not in missing_logged:
+                            missing_logged.add(stop_key)
+                            log.warn(f"stop template missing: {cfg.stop_template}.png")
+                    else:
+                        stop_hit = best_score(frame, stop_template, None)
+                        if stop_hit is not None and stop_hit[0] >= cfg.confidence:
+                            self.stats.stop_reason = (
+                                f"stop template matched ({cfg.stop_template}, score {stop_hit[0]:.2f})"
+                            )
+                            log.info(f"stopping — {self.stats.stop_reason}")
+                            self._stop.set()
+                            break
 
                 fired = False
                 matched = False
@@ -226,13 +252,17 @@ class Engine:
                 for action in enabled:
                     template = templates.get(action.template)
                     if template is None:
+                        gone_waiting.discard(action.name)    # cannot judge gone-ness without the template
                         continue
                     match = best_match(frame, template, action.threshold, action.name,
                                        scale_roi(action.roi, scale))
                     if match is None:
+                        gone_waiting.discard(action.name)   # button left the screen, re-arm
                         continue
-                    # matched but still cooling down: not idle, just not ready to fire yet
+                    # matched but still cooling down / waiting out a require_gone: not idle
                     matched = True
+                    if action.require_gone and action.name in gone_waiting:
+                        continue
                     cooldown = action.cooldown_ms / 1000.0
                     if now - self._fired.get(action.name, 0.0) < cooldown:
                         continue
@@ -249,6 +279,9 @@ class Engine:
                         self._hub.tap(x, y)
                         self.stats.taps += 1
                     self._fired[action.name] = time.monotonic()
+                    tapped_at = self._fired[action.name]
+                    if action.require_gone:
+                        gone_waiting.add(action.name)
                     self.stats.last_action = action.name
                     self.stats.last_score = match.score
                     self.stats.last_target = (int(x), int(y))
@@ -264,6 +297,7 @@ class Engine:
                 if not matched:
                     self.stats.idle += 1
                 self.stats.ticks += 1
+                post_tap = cfg.post_tap_ms / 1000.0 if (fired and not dry) else 0.0
                 dt = time.monotonic() - tick_start
                 if dt > 1e-6:
                     instant = 1.0 / dt
@@ -285,7 +319,10 @@ class Engine:
                 continue
 
             elapsed = time.monotonic() - tick_start
-            self._stop.wait(max(0.0, period - elapsed))
+            if tapped_at:
+                # real post-tap floor: wait the remaining settle time measured from the tap itself
+                post_tap = max(0.0, post_tap - (time.monotonic() - tapped_at))
+            self._stop.wait(max(0.0, period - elapsed, post_tap))
 
         self.stats.running = False
         self.stats.paused = False

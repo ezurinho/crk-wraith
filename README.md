@@ -6,8 +6,8 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="tests" src="https://img.shields.io/badge/tests-83%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.1.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-97%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.2.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](assets/screenshot-control.png)
@@ -30,6 +30,9 @@ cropped PNGs need refreshing, never the engine.
 - **Jitter** — random tap offset (±px) and tick period variation (±%) so the input pattern is not perfectly regular.
 - **Focus gate** — pause while another app owns the screen. The engine only taps while `require_package` (CRK: `com.devsisters.ck`) is in front.
 - **Stop conditions** — stop after `max_runtime_s` or after `idle_limit_ticks` consecutive ticks with no match; the reason is reported in the stats and shown on the dashboard.
+- **Stop template** — `stop_template` names a crop that means "the run is done" (the out-of-tickets dialog, a refill prompt). It is scored full-screen every tick before any action is matched; a hit stops the engine with its own `stop_reason` and taps nothing.
+- **Post-tap settle** — `post_tap_ms` holds the next capture for at least that long after a real tap, so the game has time to paint the new screen before the loop looks again.
+- **`require_gone`** — per-action: fire once, then wait until the template leaves the screen before firing again. Stops double taps on a button that lingers while the server lags.
 - **Fast capture** — raw `screencap` (RGBA, no PNG encode on the device) by default, transparent fallback to PNG when the header is unexpected.
 - **Dry run** — logs every match and score without tapping, so you can tune thresholds safely.
 - **Resilient** — adb hiccups are logged and retried; a missing template is reported, not fatal.
@@ -69,15 +72,19 @@ every tick (tick_ms, default 700 ms, ± tick_jitter_pct)
   │     another app in front → paused, no capture, wait one tick
   ├─ screencap (raw RGBA by default, PNG fallback)   one fresh frame, cached 120 ms for the preview
   ├─ scale templates                  device_width / template_width (0 = no scaling)
+  ├─ stop template (if stop_template set):
+  │     matchTemplate(screen, stop_template) >= confidence (full screen, before any action)
+  │     → hit: log, stop_reason "stop template matched (<name>, score 0.XX)", stop, no tap this tick
   ├─ for action in enabled, in order:
   │     cooldown elapsed?
   │     matchTemplate(screen[roi], template) >= threshold?
-  │     → matched but cooling down: still not idle, move to the next action
+  │     → no match: re-arm the action if it was held by require_gone
+  │     → matched but cooling down, or held by require_gone: still not idle, move to the next action
   │     → target: fixed tap override, or match centre + offset, + tap_jitter_px
   │     → tap (unless dry), log line, stats, stop scanning this tick
-  ├─ nothing matched → idle streak + 1; a matched-but-cooling action resets nothing
+  ├─ nothing matched → idle streak + 1; a matched-but-cooling or -waiting action resets nothing
   ├─ stop conditions: max_runtime_s reached / idle_limit_ticks consecutive misses
-  └─ sleep the rest of the tick
+  └─ sleep the rest of the tick, and at least post_tap_ms after any real tap
 ```
 
 Matching is `TM_CCOEFF_NORMED` (normalised cross-correlation). Constant-colour
@@ -143,7 +150,7 @@ Stored in `config/crk_config.json`, edited live from the dashboard, validated on
   "max_runtime_s": 0,
   "idle_limit_ticks": 0,
   "actions": [
-    { "name": "claim",   "template": "claim",   "threshold": 0.85, "cooldown_ms": 1500, "tap": null, "offset": [0, 0], "roi": null, "enabled": true },
+    { "name": "claim",   "template": "claim",   "threshold": 0.85, "cooldown_ms": 1500, "tap": null, "offset": [0, 0], "roi": null, "require_gone": false, "enabled": true },
     { "name": "confirm", "template": "confirm", "threshold": 0.85, "cooldown_ms": 1200, "tap": null, "offset": [0, 0], "roi": [400, 380, 480, 180], "enabled": true },
     { "name": "replay",  "template": "replay",  "threshold": 0.86, "cooldown_ms": 1500, "tap": [420, 598], "offset": [0, 0], "roi": null, "enabled": true }
   ]
@@ -163,6 +170,8 @@ Stored in `config/crk_config.json`, edited live from the dashboard, validated on
 | `require_package` | `""` or `^[a-z0-9][a-z0-9._]*$` | `""` | Focus gate: pause unless this Android package is in front. Lowercased, validated. Empty disables the gate. |
 | `max_runtime_s` | 0 – 86400 | 0 | Stop the engine after this many seconds of uptime. 0 = run until stopped. |
 | `idle_limit_ticks` | 0 – 1000000 | 0 | Stop the engine after this many consecutive ticks with no match. 0 = never stop on misses. |
+| `post_tap_ms` | 0 – 10000 | 0 | Minimum wait after any real tap before the next capture, so the game has time to react instead of the loop matching the old screen again. |
+| `stop_template` | slug or `""` | `""` | Stop template: when this template matches at `confidence`, the engine stops and sets `stop_reason` (`stop template matched (<name>, score 0.93)`). Empty = disabled. |
 | `actions` | list | default outline | Ordered action list. First match wins. |
 
 ### Action fields
@@ -177,6 +186,7 @@ Stored in `config/crk_config.json`, edited live from the dashboard, validated on
 | `offset` | `[dx, dy]` | `[0, 0]` | Added to the match centre when `tap` is null. |
 | `roi` | `[x, y, w, h]` or `null`, min 4×4 | `null` | Restrict the search to this rectangle, in template (capture) pixels; scaled with `template_width`. Blank = whole screen. |
 | `enabled` | bool | `true` | Disabled actions are never matched and never reported as missing. |
+| `require_gone` | bool | `false` | After firing, do not fire again until the template leaves the screen. Stops double-taps on buttons that stay visible while the server lags. |
 
 `tap` also accepts the dashboard's `"640,360"` string form. `roi` values are
 clamped: `x`/`y` at 0, `w`/`h` to 4 – 8192.
@@ -237,11 +247,17 @@ Cookie Run Kingdom's package is `com.devsisters.ck` — put it in
 |---|---|---|
 | `max_runtime_s` > 0 | uptime ≥ setting (wall clock since start) | `max runtime reached (<n>s)` |
 | `idle_limit_ticks` > 0 | consecutive ticks with no match ≥ setting | `idle limit reached (<n> ticks with no match)` |
+| `stop_template` set | that template scores ≥ `confidence` full-screen | `stop template matched (<name>, score 0.XX)` |
 
 The idle streak only counts ticks where **nothing matched**. A matched action
-that is still cooling down counts as activity, not idle. A fired action resets
-the streak to 0. The reason is in `GET /api/state` → `engine.stop_reason` and
-shown in the Engine card as `stopped — <reason>`.
+that is still cooling down or waiting out a `require_gone` hold counts as
+activity, not idle. A fired action resets the streak to 0. The reason is in
+`GET /api/state` → `engine.stop_reason` and shown in the Engine card as
+`stopped — <reason>`.
+
+The stop template is checked before the action list every tick, so the screen
+that ends the run is never tapped on the way out. A missing stop-template PNG
+logs one `stop template missing: <name>.png` warning and the run continues.
 
 ### Fast capture
 
@@ -348,7 +364,7 @@ crk-wraith/
 ├─ tools/            crk_speed.lua
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
-└─ tests/            83 tests, pytest
+└─ tests/            97 tests, pytest
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
@@ -366,8 +382,8 @@ python -m pytest -q
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 6 | raw `screencap` decoder: 12/16-byte headers, RGBA → BGR, size guards, truncated payloads |
-| `tests/test_config.py` | 28 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs |
-| `tests/test_engine.py` | 19 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON |
+| `tests/test_config.py` | 36 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip |
+| `tests/test_engine.py` | 25 | every tap path plus dry run, cooldown, fixed tap, missing template, ROI, tap/tick jitter, focus gate, max runtime, idle limit, cooldown-vs-idle, stats JSON, stop template hit/miss/missing, post-tap wait, `require_gone` hold and re-arm |
 | `tests/test_matcher.py` | 11 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize |
 | `tests/test_probe.py` | 5 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device |
 | `tests/test_server.py` | 10 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end |

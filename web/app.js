@@ -575,6 +575,18 @@
     return options.join('');
   }
 
+  function stopTemplateOptions(current) {
+    const names = (state.snapshot?.templates || []).map((t) => t.name);
+    const options = ['<option value="">— none —</option>'];
+    if (current && !names.includes(current)) {
+      options.push(`<option value="${esc(current)}" selected>${esc(current)} (missing)</option>`);
+    }
+    for (const n of names) {
+      options.push(`<option value="${esc(n)}"${n === current ? ' selected' : ''}>${esc(n)}</option>`);
+    }
+    return options.join('');
+  }
+
   function actionRow(action, index, total) {
     const tr = document.createElement('tr');
     if (!action.enabled) tr.classList.add('disabled');
@@ -589,6 +601,7 @@
         </div>
       </td>
       <td class="c-cd"><input class="input sm a-cd" type="number" min="0" max="600000" step="50" value="${Number(action.cooldown_ms)}"></td>
+      <td class="c-gone"><input type="checkbox" class="chk a-gone" title="wait until the template leaves the screen before firing again" ${action.require_gone ? 'checked' : ''}></td>
       <td class="c-tap"><input class="input sm cell-tap a-tap" placeholder="auto" value="${action.tap ? `${action.tap[0]},${action.tap[1]}` : ''}" spellcheck="false"></td>
       <td class="c-roi"><input class="input sm cell-roi a-roi" placeholder="full screen" value="${action.roi ? action.roi.join(',') : ''}" spellcheck="false"></td>
       <td class="c-order">
@@ -613,6 +626,7 @@
       markDirty();
     });
     tr.querySelector('.a-cd').addEventListener('input', (ev) => { action.cooldown_ms = Number(ev.target.value || 0); markDirty(); });
+    tr.querySelector('.a-gone').addEventListener('change', (ev) => { action.require_gone = ev.target.checked; markDirty(); });
     tr.querySelector('.a-tap').addEventListener('input', (ev) => {
       const text = ev.target.value.trim();
       if (!text) { action.tap = null; markDirty(); return; }
@@ -660,6 +674,9 @@
     $('#cfgMaxRuntime').value = cfg.max_runtime_s ?? 0;
     $('#cfgIdleLimit').value = cfg.idle_limit_ticks ?? 0;
     $('#cfgFastCapture').checked = cfg.fast_capture ?? true;
+    $('#cfgPostTap').value = cfg.post_tap_ms ?? 0;
+    $('#cfgStopTemplate').innerHTML = stopTemplateOptions(cfg.stop_template ?? '');
+    $('#cfgStopTemplate').value = cfg.stop_template ?? '';
 
     const body = $('#actionsBody');
     body.innerHTML = '';
@@ -678,6 +695,8 @@
   $('#cfgMaxRuntime').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.max_runtime_s = Number(ev.target.value || 0); markDirty(); });
   $('#cfgIdleLimit').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.idle_limit_ticks = Number(ev.target.value || 0); markDirty(); });
   $('#cfgFastCapture').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.fast_capture = ev.target.checked; markDirty(); });
+  $('#cfgPostTap').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.post_tap_ms = Number(ev.target.value || 0); markDirty(); });
+  $('#cfgStopTemplate').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.stop_template = ev.target.value; markDirty(); });
 
   $('#btnAddAction').addEventListener('click', () => {
     if (!state.draft) return;
@@ -691,6 +710,7 @@
       template: firstTpl,
       threshold: state.draft.confidence,
       cooldown_ms: 900,
+      require_gone: false,
       tap: null,
       offset: [0, 0],
       roi: null,

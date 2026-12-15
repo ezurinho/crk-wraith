@@ -330,3 +330,227 @@ def test_stats_json_exposes_paused_and_stop_reason():
     payload = EngineStats(paused=True, stop_reason="max runtime reached (5s)").to_json()
     assert payload["paused"] is True
     assert payload["stop_reason"] == "max runtime reached (5s)"
+
+
+# -- v1.2: post_tap_ms, stop_template, require_gone -----------------------
+
+SMALL_W, SMALL_H = 320, 180
+STOP_BOX = (60, 40, 40, 30)     # x, y, w, h of the "tickets out" dialog
+PLAY_BOX = (200, 110, 40, 30)   # x, y, w, h of the PLAY button on the small screen
+
+
+def noise_crop(seed: int, w: int = 40, h: int = 30) -> np.ndarray:
+    """Distinct non-constant crop — a blank region never correlates with it."""
+    return np.random.default_rng(seed).integers(0, 255, size=(h, w, 3), dtype=np.uint8)
+
+
+def small_frame(*boxes: tuple[int, int, np.ndarray]) -> np.ndarray:
+    frame = np.full((SMALL_H, SMALL_W, 3), 24, dtype=np.uint8)
+    for x, y, crop in boxes:
+        h, w = crop.shape[:2]
+        frame[y:y + h, x:x + w] = crop
+    return frame
+
+
+def write_template(store: TemplateStore, name: str, frame: np.ndarray, box: tuple[int, int, int, int]) -> None:
+    x, y, w, h = box
+    ok, buf = cv2.imencode(".png", frame[y:y + h, x:x + w])
+    assert ok
+    store.save_png(name, buf.tobytes())
+
+
+class SmallDevice:
+    """320x180 fake screen holding one prepared frame."""
+
+    def __init__(self, frame: np.ndarray) -> None:
+        self.frame = frame
+        self.size = (frame.shape[1], frame.shape[0])
+        self.connected = True
+        self.adb_path = "fake"
+        self.port = 0
+        self.serial = "fake"
+        self.taps: list[tuple[int, int]] = []
+        self.tap_times: list[float] = []
+        self.captures = 0
+
+    def capture(self, fast: bool = False) -> np.ndarray:
+        self.captures += 1
+        return self.frame
+
+    def tap(self, x: int, y: int) -> None:
+        self.taps.append((x, y))
+        self.tap_times.append(time.monotonic())
+
+
+class BlankAfterTapDevice(SmallDevice):
+    """The screen goes blank for one capture after every tap, then the button returns."""
+
+    def __init__(self, frame: np.ndarray, blank: np.ndarray) -> None:
+        super().__init__(frame)
+        self._blank = blank
+        self._blank_next = False
+
+    def capture(self, fast: bool = False) -> np.ndarray:
+        self.captures += 1
+        if self._blank_next:
+            self._blank_next = False
+            return self._blank
+        return self.frame
+
+    def tap(self, x: int, y: int) -> None:
+        super().tap(x, y)
+        self._blank_next = True
+
+
+def test_stop_template_match_stops_the_engine_without_tapping(tmp_path):
+    play, stop = noise_crop(1), noise_crop(2)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play), (STOP_BOX[0], STOP_BOX[1], stop))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    write_template(store, "tickets-out", frame, STOP_BOX)
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        stop_template="tickets-out",
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0)],
+    ).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: not engine.running, timeout=3.0), "engine ignored stop_template"
+    finally:
+        engine.stop()
+    assert "stop template matched" in engine.stats.stop_reason
+    assert "tickets-out" in engine.stats.stop_reason
+    assert device.taps == []
+    assert engine.stats.taps == 0
+    assert engine.stats.ticks == 0
+
+
+def test_missing_stop_template_warns_once_and_keeps_running(tmp_path):
+    play = noise_crop(3)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        stop_template="ghost-stop",
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0)],
+    ).normalised()
+    device = SmallDevice(frame)
+    log = EventLog()
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        found = wait_until(
+            lambda: any("stop template missing" in ev["text"] for ev in log.since(0)[1]),
+            timeout=2.0,
+        )
+        time.sleep(0.6)             # several more ticks: the warning must not repeat
+        still_running = engine.running
+    finally:
+        engine.stop()
+    assert found, "missing stop template was never logged"
+    assert still_running is True, f"missing stop template killed the run: {engine.stats.stop_reason}"
+    assert engine.stats.stop_reason == ""
+    warnings = [ev for ev in log.since(0)[1] if "stop template missing" in ev["text"]]
+    assert len(warnings) == 1, [ev["text"] for ev in warnings]
+    assert warnings[0]["level"] == "warn"
+    assert len(device.taps) >= 1
+
+
+def test_require_gone_fires_once_on_a_static_screen(tmp_path):
+    play = noise_crop(4)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        idle_limit_ticks=2,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0, require_gone=True)],
+    ).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(0.6)
+        still_running = engine.running
+    finally:
+        engine.stop()
+    assert len(device.taps) == 1
+    assert engine.stats.taps == 1
+    assert still_running is True, f"matched-but-waiting counted as idle: {engine.stats.stop_reason}"
+    assert engine.stats.idle == 0
+    assert engine.stats.ticks >= 2
+
+
+def test_require_gone_rearms_after_the_template_leaves(tmp_path):
+    play = noise_crop(5)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    blank = np.full((SMALL_H, SMALL_W, 3), 24, dtype=np.uint8)
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    cfg = Config(
+        tick_ms=150,
+        confidence=0.9,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0, require_gone=True)],
+    ).normalised()
+    device = BlankAfterTapDevice(frame, blank)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(1.2)
+    finally:
+        engine.stop()
+    assert len(device.taps) >= 2, f"require_gone never re-armed: {device.taps}"
+    assert engine.stats.taps == len(device.taps)
+
+
+def test_post_tap_ms_slows_the_fire_rate(tmp_path):
+    play = noise_crop(6)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    cfg = Config(
+        tick_ms=50,                 # Config floors tick_ms at 150
+        post_tap_ms=400,
+        confidence=0.9,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0)],
+    ).normalised()
+    assert cfg.tick_ms == 150
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(1.0)
+    finally:
+        engine.stop()
+    assert 1 <= len(device.taps) <= 4, device.tap_times
+    gaps = [b - a for a, b in zip(device.tap_times, device.tap_times[1:], strict=False)]
+    assert all(gap >= 0.3 for gap in gaps), gaps
+
+
+def test_require_gone_rearms_after_action_is_toggled_off_and_on(tmp_path):
+    # disabling the action voids its wait; re-enabling must let it fire again on the same screen
+    play = noise_crop(6)
+    frame = small_frame((PLAY_BOX[0], PLAY_BOX[1], play))
+    store = TemplateStore(tmp_path / "templates")
+    write_template(store, "play", frame, PLAY_BOX)
+    action = ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0, require_gone=True)
+    cfg = Config(tick_ms=150, confidence=0.9, actions=[action]).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(0.45)
+        assert len(device.taps) == 1
+        cfg.actions[0].enabled = False
+        time.sleep(0.4)
+        cfg.actions[0].enabled = True
+        time.sleep(0.5)
+    finally:
+        engine.stop()
+    assert len(device.taps) == 2, f"require_gone stayed wedged after re-enable: {device.taps}"

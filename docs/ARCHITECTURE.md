@@ -10,9 +10,9 @@ build step. Everything travels through `adb` — no root, no device-side agent.
 |---|---|---|
 | `crkwraith/adb.py` | Find adb, attach to a MuMu instance (`127.0.0.1:16384 + 32·n`), read `wm size`, capture (`screencap` raw or `-p` PNG), read the focused package from `dumpsys window`, `input tap`. `decode_raw_screencap` parses the raw RGBA buffer. | `Device.size`, `Device.connected`. Raises `AdbError` on any adb or emulator failure. |
 | `crkwraith/matcher.py` | Pure OpenCV matching. `_correlate` (CCOEFF_NORMED, SQDIFF_NORMED fallback for flat templates), `best_score` (score + centre, optional ROI), `best_match` (threshold + geometry), `resize_template`. | Nothing. |
-| `crkwraith/config.py` | `ActionSpec` and `Config` dataclasses, validation and clamping in `normalised()`, JSON round-trip, atomic save (tmp + `replace`), `sanitize_name`, `default_config` / `default_home`. | The config file on disk. |
+| `crkwraith/config.py` | `ActionSpec` and `Config` dataclasses, validation and clamping in `normalised()`, JSON round-trip, atomic save (tmp + `replace`), `sanitize_name`, `default_config` / `default_home`. `Config` top-level fields: `confidence`, `tick_ms`, `tap_jitter_px`, `tick_jitter_pct`, `template_width`, `fast_capture`, `require_package`, `max_runtime_s`, `idle_limit_ticks`, `post_tap_ms`, `stop_template`, `actions`; `ActionSpec` fields: `name`, `template`, `threshold`, `cooldown_ms`, `tap`, `offset`, `roi`, `require_gone`, `enabled`. | The config file on disk. |
 | `crkwraith/templates.py` | `TemplateStore`: owns `templates/*.png`, decodes and caches images in memory, re-scans mtimes for hot reload, caches resized copies per scale, atomic PNG writes, 4 MB data-URL guard. | In-memory images + scale cache, protected by an `RLock`. |
-| `crkwraith/engine.py` | `FrameHub`: single-flight frame cache with a lock, fast-capture toggle callback, tap passthrough, foreground package passthrough. `Engine`: the autoplay thread, stats, stop conditions, focus gate, jitter, cooldown bookkeeping. | `EngineStats`, `_fired` timestamps, `_stop` event. |
+| `crkwraith/engine.py` | `FrameHub`: single-flight frame cache with a lock, fast-capture toggle callback, tap passthrough, foreground package passthrough. `Engine`: the autoplay thread, stats, stop conditions, stop template, focus gate, jitter, cooldown bookkeeping, `require_gone` arming, post-tap settle. | `EngineStats`, `_fired` timestamps, `gone_waiting`, `_stop` event. |
 | `crkwraith/probe.py` | `probe_actions`: score every configured action against one frame, compute the predicted tap point. Pure function over frame/config/store. | Nothing. |
 | `crkwraith/state.py` | `AppState`: the composition root. Holds device, hub, engine, config, template store, event log; exposes the operations the HTTP layer calls (`connect`, `set_config`, `frame`, `probe`, `engine_start/stop`, `save_template`, `delete_template`, `snapshot`, `shutdown`). Raises `StateError` for anything the dashboard can fix. | Runtime wiring behind an `RLock`. |
 | `crkwraith/server.py` | FastAPI app: static dashboard, JSON API, JPEG frame, MJPEG stream, OpenAPI docs, lifespan hook that stops the engine on shutdown. | Nothing beyond the app object. |
@@ -41,13 +41,16 @@ PUT /api/config ─┤ AppState.set_config → Config.from_json().normalised() �
           focus gate (require_package)          dumpsys at most 1/s → paused when other app
           hub.frame(max_age=0)                  always a fresh frame each engine tick
           scale = width / template_width        store.scaled(scale) — cached per scale
+          stop template (cfg.stop_template)     best_score(frame, template, None) >= confidence → log, stop_reason, stop
           for action in enabled, in order:
               best_match(frame, template, action.threshold, action.name, scale_roi(action.roi, scale))
               └─ TM_CCOEFF_NORMED (or TM_SQDIFF_NORMED for flat crops) on the ROI crop
+              no match → drop it from gone_waiting (re-arm); match → matched, held while in gone_waiting
               cooldown elapsed? → target = tap override | match centre + offset
               target += tap_jitter_px (uniform ±n) if set
               hub.tap(x, y) unless dry → log tap event → stats → break
           idle / tick counters → stop conditions → tick_jitter sleep
+          sleep max(0, period - elapsed, post_tap_ms/1000 when a real tap landed)
 ```
 
 The dashboard never taps on its own; it reads snapshots and posts commands.
@@ -81,20 +84,44 @@ the only wait, and it is on the engine thread itself.
    - when it matches again: clear `paused`, log `resuming`.
 3. `frame = hub.frame(max_age=0.0)`, compute `scale = width / template_width` when `template_width` is set.
 4. `templates = store.scaled(scale)`; compute `missing` for enabled actions and log each once per run.
-5. Iterate enabled actions in config order:
-   - `best_match(frame, template, action.threshold, action.name, scale_roi(action.roi, scale))`; skip on `None`;
-   - `matched = True` as soon as any action scores above threshold (even if cooling down);
+4a. **Stop template**, only when `stop_template` is non-empty: look the template up in the
+   scaled store and score it full-screen with `best_score(frame, template, None)` — no ROI,
+   because the stop screen must be recognised wherever it lands. `score >= cfg.confidence`
+   sets `stats.stop_reason = "stop template matched (<name>, score 0.XX)"`, logs, sets `_stop`
+   and breaks out of the tick: nothing is tapped on a tick that hits the stop template. A
+   missing file logs one `stop template missing: <name>.png` warning (tracked in a
+   separate `stop:<name>` key of `missing_logged`) and the run continues normally.
+   A missing stop template is also appended to `stats.missing`, so it shows in the
+   dashboard's missing list next to action templates.
+5. Iterate enabled actions in config order (first `gone_waiting.intersection_update(enabled_names)` —
+   an action disabled mid-run loses its hold, so re-enabling it starts fresh):
+   - `best_match(frame, template, action.threshold, action.name, scale_roi(action.roi, scale))`;
+     on `None`, `gone_waiting.discard(action.name)` — the button left the screen, so the action
+     re-arms — then `continue`; when the template itself is missing, the name is also dropped
+     from `gone_waiting` (gone-ness cannot be judged without the template);
+   - `matched = True` as soon as any action scores above threshold (even if cooling down or
+     held by `require_gone`);
+   - `action.require_gone` and the name is in `gone_waiting`: `continue` (matched, not idle, not fired);
    - if `now - _fired[name] < cooldown_ms / 1000`: skip to the next action;
    - target = `action.tap` when set, else `match.cx + offset[0], match.cy + offset[1]`;
    - add uniform `±tap_jitter_px` to x and y when set;
-   - tap unless dry, count the tap, record `_fired[name]`, `last_action`, `last_score`, `last_target`, log the tap line, `break`.
-6. Counters: `fired` resets `idle_streak`; `not matched` increments it; `not matched` also increments `stats.idle`. `stats.ticks` always increments. FPS is an exponential moving average over tick duration.
+   - tap unless dry, count the tap, record `_fired[name]`, add the name to `gone_waiting` when
+     `require_gone` is set, `last_action`, `last_score`, `last_target`, log the tap line, `break`.
+6. Counters: `fired` resets `idle_streak`; `not matched` increments it; `not matched` also increments `stats.idle`. `stats.ticks` always increments. FPS is an exponential moving average over tick duration. `post_tap = cfg.post_tap_ms / 1000` only when a real (non-dry) tap landed this tick, else `0.0`; the wait subtracts the time already spent since the tap (`tapped_at`), so the settle floor is measured from the tap itself.
 7. Stop conditions: `max_runtime_s` (uptime ≥ setting) and `idle_limit_ticks` (idle streak ≥ setting) set `stats.stop_reason`, log, and stop the loop.
-8. Sleep `max(0, period - elapsed)` on the stop event so a stop request interrupts the wait immediately.
+8. Sleep `max(0, period - elapsed, post_tap - (now - tapped_at))` on the stop event so a stop request interrupts the wait immediately, and a tap always gets at least `post_tap_ms` of settle time before the next capture even when the tick period is shorter.
 
 Cooldown bookkeeping lives in `_fired`, a dict keyed by action name, cleared on
 every `start()`. A matched-but-cooling-down action is not idle: the idle streak
 only advances when nothing matched at all.
+
+`gone_waiting` is a per-run `set[str]` of action names, created empty on every
+`start()` alongside `_fired`. It implements `require_gone`: an action that
+fired is added after the tap and stays there while its template keeps
+matching, so a button that lingers on screen while the server lags is tapped
+once and not again. The hold is released on the first tick where `best_match`
+for that action returns `None`, when the action is disabled (pruned by
+`intersection_update(enabled_names)`), or when its template file is missing.
 
 ## Probe
 

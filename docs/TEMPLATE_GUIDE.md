@@ -116,6 +116,50 @@ recapture.
 Once a dry run reaches the end of a scene loop with the actions you expect and
 no `missing` templates, switch dry run off and start a real run.
 
+## Stop template — a crop that ends the run
+
+Some screens mean "stop": the out-of-tickets dialog, the "energy refill"
+popup, a purchase prompt. Crop that dialog once and point `stop_template` at
+it; the engine checks it every tick and stops instead of tapping through it.
+
+- Capture it like any other template (Control → name → Capture template), e.g.
+  `tickets_out` from the dialog's title text or its OK label.
+- Set **Control → settings → Stop template** to that name. Empty means off.
+- The check runs **before** action matching, full-screen, at the global
+  `confidence` (not an action threshold). A hit sets
+  `stop_reason = "stop template matched (<name>, score 0.XX)"` and the tick
+  taps nothing — so an OK button that is also an action cannot fire on the
+  same frame.
+- Check the crop's score before trusting it: the Probe does not score the stop template on its own, so add a disabled action pointing at the same template and Probe it. Read the score against `confidence` with the band table above, not against an action threshold — the stop check uses `confidence`.
+- Tune it against the Probe band rules above: if the dialog scores 0.95, the
+  `confidence` of 0.82 will not misfire on ordinary screens; if you see false
+  stops, raise the score you trust by picking a more distinctive crop (the
+  dialog's own text) rather than lowering anything.
+- A stop template whose PNG does not exist logs one
+  `stop template missing: <name>.png` warning and the run carries on — it
+  does not stall the engine.
+
+## `require_gone` — one tap per appearance
+
+Some buttons stay on screen while the server is still answering: the tap went
+through, the dialog is fading, the screen has not changed yet. With a plain
+cooldown short enough to keep the loop responsive, the engine taps it twice.
+
+- Tick **wait gone** for that action in the Actions table (`require_gone` in
+  config). The action fires once, then stays armed-but-held while its template
+  keeps matching; the first tick where it misses re-arms it.
+- Use it instead of a huge `cooldown_ms` when the delay is unpredictable: a
+  cooldown is a guess at how long the screen takes, `require_gone` waits for
+  the screen itself to change.
+- A held action still counts as **matched**, so it does not advance the idle
+  streak — `idle_limit_ticks` will not stop a run that is waiting out a slow
+  dialog.
+- Pair it with `post_tap_ms` when the whole screen is slow: `post_tap_ms`
+  holds the next *capture* for N ms after any tap, `require_gone` holds one
+  *action* until its own button is gone. Set `post_tap_ms` first (200–400 ms
+  covers most CRK transitions); reach for `require_gone` when a specific
+  button still double-fires.
+
 ## Common failure map
 
 | Symptom on probe / in the log | Likely cause | Fix |
@@ -125,6 +169,8 @@ no `missing` templates, switch dry run off and start a real run.
 | Score 0.7–0.78, miss | UI slightly changed, or crop stale after an update | Probe a hit state, recapture, or lower threshold only if verified at this band |
 | Score 0.95+ but wrong tap | Crop centre is not the button, or offset/tap override stale | Adjust offset or set `tap`; confirm the point on a hit |
 | Action never fires but probes hit | Disabled action, or another earlier action already matches and wins the tick | Enable it; reorder the Actions table |
+| Action fires once then never again | `require_gone` on and the button never leaves the screen | Untick **wait gone**, or the crop is matching a permanent element — recapture the button itself |
+| Engine stops on a screen you wanted it to play | `stop_template` crop matches a normal screen too | Recapture the stop template from the dialog's own text; check the score against `confidence` in the Probe |
 | Paused pill, log `paused — foreground is …` | `require_package` set, another app in front | Bring CRK to front; check the package string is `com.devsisters.ck` |
 | `stopped — idle limit reached` | `idle_limit_ticks` hit while nothing matched | Probe, fix the miss, or set the limit to 0 |
 | Tap consistently lands a few px off | Resolution changed since capture, or jitter too high | Fix `template_width`, lower `tap_jitter_px` |

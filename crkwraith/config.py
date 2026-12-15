@@ -33,6 +33,13 @@ def clamp(value: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, value))
 
 
+def _as_bool(value: object) -> bool:
+    # JSON clients sometimes send "false"/"0" strings; bool("false") would flip them on
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
+
+
 PACKAGE_RE = re.compile(r"^[a-z0-9][a-z0-9._]*$")
 
 
@@ -45,6 +52,7 @@ class ActionSpec:
     tap: list[int] | None = None          # fixed device point; wins over the match centre
     offset: list[int] = field(default_factory=lambda: [0, 0])
     roi: list[int] | None = None          # [x, y, w, h] search window; None = whole screen
+    require_gone: bool = False            # after firing, wait until the template leaves the screen
     enabled: bool = True
 
     def normalised(self) -> ActionSpec:
@@ -73,6 +81,7 @@ class ActionSpec:
             tap=tap,
             offset=[int(offset[0]), int(offset[1])],
             roi=roi,
+            require_gone=bool(self.require_gone),
             enabled=bool(self.enabled),
         )
 
@@ -85,6 +94,7 @@ class ActionSpec:
             "tap": list(self.tap) if self.tap else None,
             "offset": list(self.offset),
             "roi": list(self.roi) if self.roi else None,
+            "require_gone": self.require_gone,
             "enabled": self.enabled,
         }
 
@@ -112,7 +122,8 @@ class ActionSpec:
                 tap=tap,
                 offset=list(raw.get("offset", [0, 0])),
                 roi=list(roi) if roi is not None else None,
-                enabled=bool(raw.get("enabled", True)),
+                require_gone=_as_bool(raw.get("require_gone", False)),
+                enabled=_as_bool(raw.get("enabled", True)),
             )
         except KeyError as exc:
             raise ValueError(f"action is missing '{exc.args[0]}'") from exc
@@ -129,6 +140,8 @@ class Config:
     require_package: str = ""             # pause unless this android package is in front
     max_runtime_s: int = 0                # 0 = run until stopped
     idle_limit_ticks: int = 0             # 0 = never stop on misses
+    post_tap_ms: int = 0                  # minimum settle time after any tap
+    stop_template: str = ""               # stop when this template matches at `confidence`
     actions: list[ActionSpec] = field(default_factory=list)
 
     def normalised(self) -> Config:
@@ -141,6 +154,12 @@ class Config:
         package = str(self.require_package or "").strip().lower()
         if package and not PACKAGE_RE.match(package):
             raise ValueError(f"require_package is not an android package: {package!r}")
+        stop_template = str(self.stop_template or "").strip()
+        if stop_template:
+            try:
+                stop_template = sanitize_name(stop_template)
+            except ValueError:
+                stop_template = ""      # punctuation only / empty slug: treat as no stop gate
         return Config(
             confidence=round(clamp(float(self.confidence), 0.05, 0.999), 3),
             tick_ms=int(clamp(int(self.tick_ms), 150, 10_000)),
@@ -151,6 +170,8 @@ class Config:
             require_package=package,
             max_runtime_s=int(clamp(int(self.max_runtime_s), 0, 86_400)),
             idle_limit_ticks=int(clamp(int(self.idle_limit_ticks), 0, 1_000_000)),
+            post_tap_ms=int(clamp(int(self.post_tap_ms), 0, 10_000)),
+            stop_template=stop_template,
             actions=actions,
         )
 
@@ -165,6 +186,8 @@ class Config:
             "require_package": self.require_package,
             "max_runtime_s": self.max_runtime_s,
             "idle_limit_ticks": self.idle_limit_ticks,
+            "post_tap_ms": self.post_tap_ms,
+            "stop_template": self.stop_template,
             "actions": [action.to_json() for action in self.actions],
         }
 
@@ -185,6 +208,8 @@ class Config:
             require_package=str(raw.get("require_package", "")),
             max_runtime_s=int(raw.get("max_runtime_s", 0)),
             idle_limit_ticks=int(raw.get("idle_limit_ticks", 0)),
+            post_tap_ms=int(raw.get("post_tap_ms") or 0),
+            stop_template=str(raw.get("stop_template") or ""),
             actions=[ActionSpec.from_json(item) for item in actions_raw],
         ).normalised()
 

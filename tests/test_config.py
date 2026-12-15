@@ -210,3 +210,101 @@ def test_old_config_without_v11_keys_loads_with_defaults():
 def test_bad_require_package_from_json_raises():
     with pytest.raises(ValueError, match="require_package"):
         Config.from_json({"require_package": "com.dev sisters", "actions": []})
+
+
+# -- v1.2 fields ---------------------------------------------------------
+
+
+def test_post_tap_ms_is_clamped():
+    assert Config(post_tap_ms=-250).normalised().post_tap_ms == 0
+    assert Config(post_tap_ms=99_999).normalised().post_tap_ms == 10_000
+    assert Config(post_tap_ms=0).normalised().post_tap_ms == 0
+    assert Config(post_tap_ms=400).normalised().post_tap_ms == 400
+    assert Config().normalised().post_tap_ms == 0
+
+
+def test_stop_template_is_slugified_and_blank_disables():
+    assert Config(stop_template="Ready Button!").normalised().stop_template == "ready-button"
+    assert Config(stop_template="  Tickets  Out ").normalised().stop_template == "tickets-out"
+    assert Config(stop_template="").normalised().stop_template == ""
+    assert Config(stop_template="  ").normalised().stop_template == ""
+    assert Config().normalised().stop_template == ""
+
+
+def test_require_gone_roundtrips_through_json(tmp_path):
+    action = ActionSpec.from_json({"name": "play", "template": "play", "require_gone": True})
+    assert action.require_gone is True
+    assert action.to_json()["require_gone"] is True
+
+    cfg = Config(actions=[action]).normalised()
+    assert cfg.actions[0].require_gone is True
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    again = Config.load(path)
+    assert again.actions[0].require_gone is True
+    assert again.to_json() == cfg.to_json()
+
+    assert ActionSpec(name="ok", template="ok").normalised().require_gone is False
+    assert ActionSpec.from_json({"name": "ok", "template": "ok"}).require_gone is False
+
+
+def test_config_json_roundtrip_with_v12_fields(tmp_path):
+    raw = {
+        "confidence": 0.9,
+        "tick_ms": 500,
+        "post_tap_ms": 350,
+        "stop_template": "Tickets Out!",
+        "actions": [
+            {"name": "play", "template": "play", "require_gone": True},
+            {"name": "ok", "template": "ok", "require_gone": False},
+        ],
+    }
+    cfg = Config.from_json(raw)
+    assert cfg.post_tap_ms == 350
+    assert cfg.stop_template == "tickets-out"
+    assert cfg.actions[0].require_gone is True
+    assert cfg.actions[1].require_gone is False
+
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    again = Config.load(path)
+    assert again.to_json() == cfg.to_json()
+    assert again.to_json()["post_tap_ms"] == 350
+    assert again.to_json()["stop_template"] == "tickets-out"
+    assert again.to_json()["actions"][0]["require_gone"] is True
+
+
+def test_old_config_without_v12_keys_loads_with_defaults():
+    legacy = {
+        "confidence": 0.85,
+        "tick_ms": 600,
+        "template_width": 1280,
+        "actions": [{"name": "play", "template": "play", "threshold": 0.9, "cooldown_ms": 1000}],
+    }
+    cfg = Config.from_json(legacy)
+    assert cfg.post_tap_ms == 0
+    assert cfg.stop_template == ""
+    assert cfg.actions[0].require_gone is False
+    payload = cfg.to_json()
+    assert payload["post_tap_ms"] == 0
+    assert payload["stop_template"] == ""
+    assert payload["actions"][0]["require_gone"] is False
+
+
+def test_stop_template_null_and_punctuation_mean_disabled():
+    assert Config.from_json({"stop_template": None, "actions": []}).stop_template == ""
+    assert Config.from_json({"stop_template": "!!!", "actions": []}).stop_template == ""
+    assert Config.from_json({"stop_template": 0, "actions": []}).stop_template == ""
+
+
+def test_post_tap_ms_null_is_zero():
+    assert Config.from_json({"post_tap_ms": None, "actions": []}).post_tap_ms == 0
+
+
+def test_string_booleans_in_action_json():
+    off = ActionSpec.from_json({"name": "play", "template": "play", "require_gone": "false", "enabled": "false"})
+    assert off.require_gone is False
+    assert off.enabled is False
+    on = ActionSpec.from_json({"name": "play", "template": "play", "require_gone": "true", "enabled": 1})
+    assert on.require_gone is True
+    assert on.enabled is True
