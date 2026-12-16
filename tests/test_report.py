@@ -493,3 +493,31 @@ def test_cli_report_html_prints_the_standalone_page(tmp_path, capsys):
     assert code == 0
     assert out.startswith("<!doctype html>") and out.rstrip().endswith("</html>")
     assert 'data-theme="dark"' in out and "CRK Wraith report" in out
+
+
+def test_recoveries_section_lists_taps_in_markdown_and_html():
+    from crkwraith.report import build_report, render_markdown
+    from crkwraith.report_html import render_html
+
+    snap = {
+        "version": "1.51.0",
+        "config": {"actions": []},
+        "engine": {"running": False, "history": [], "recovery_log": [
+            {"at": 1700000000.0, "x": 10, "y": 20, "attempt": 1, "backoff_ms": 500, "stuck_ticks": 3,
+             "resolved": True},
+            {"at": 1700000060.0, "x": 640, "y": 360, "attempt": 2, "backoff_ms": 1500, "stuck_ticks": 9,
+             "resolved": False},
+        ]},
+        "device": {}, "schedule": {}, "today": {}, "templates": [], "stop_frames": [],
+    }
+    report = build_report(snap, "2026-12-16T10:00:00")
+    md = render_markdown(report)
+    assert "## Recoveries" in md
+    assert "| time | tap | attempt | backoff ms | stuck ticks | resolved |" in md
+    assert "(640, 360) | 2 | 1500 | 9 | no" in md
+    assert "(10, 20) | 1 | 500 | 3 | yes" in md
+    html = render_html(report)
+    assert "<h2>Recoveries</h2>" in html and "(640, 360)" in html
+
+    empty = render_markdown(build_report({**snap, "engine": {"running": False, "history": []}}, "2026-12-16T10:00:00"))
+    assert "## Recoveries" in empty and "No recovery taps this run." in empty

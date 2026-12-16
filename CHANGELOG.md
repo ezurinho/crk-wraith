@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.51.0 — 2026-12-16
+
+### Added
+
+- **Recoveries section in the report** — the run report now lists the engine's `recovery_log` (at most `RECOVERY_ROWS = 8` rows): local time, tap coordinates, attempt number, backoff in ms, stuck ticks and whether the recovery worked, in both the markdown (`## Recoveries`) and the HTML report; with no recovery taps it says `No recovery taps this run.`
+
+### Tests
+
+- 439 → 440 unit tests (+1 in `tests/test_report.py`: markdown rows carry the values, HTML table present, empty state text); `tools/ui_check.py` 205 → 206 (the downloaded markdown carries `## Recoveries`).
+
 ## 1.50.0 — 2026-12-16
 
 ### Added

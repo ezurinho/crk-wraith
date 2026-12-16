@@ -439,6 +439,8 @@ def main() -> int:
                 check("# CRK Wraith run report" in report_text and "## Engine" in report_text
                       and "## Actions" in report_text and "## Config" in report_text,
                       "report markdown carries the header, engine, actions and config sections")
+                check("## Recoveries" in report_text,
+                      "report markdown carries the recoveries section")
                 report_json = get_json(base, "/api/report")
                 check("engine" in report_json and isinstance(report_json["actions"], list),
                       "report json exposes the engine and the action list")

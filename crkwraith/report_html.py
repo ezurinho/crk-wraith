@@ -146,6 +146,13 @@ def render_html(report: dict) -> str:
         f" · window {schedule.get('window_start') or 'any'}-{schedule.get('window_end') or 'any'}"
         f" · runs {schedule.get('runs_done', 0)}/{schedule.get('max_runs', 0)}")
 
+    recoveries = engine.get("recovery_log") or []
+    recovery_rows = [
+        [_cell(entry.get("at")), _cell(f"({entry.get('x')}, {entry.get('y')})"), _cell(entry.get("attempt")),
+         _cell(entry.get("backoff_ms")), _cell(entry.get("stuck_ticks")),
+         "yes" if entry.get("resolved") else "no"]
+        for entry in recoveries[-8:]
+    ]
     parts = [
         "<!doctype html>",
         '<html lang="en" data-theme="dark" data-accent="amber">',
@@ -175,6 +182,9 @@ def render_html(report: dict) -> str:
         f"<p>{schedule_line}</p>",
         "<h2>Config</h2>",
         _table(["key", "value"], config_rows) if config_rows else "<p>No config values.</p>",
+        "<h2>Recoveries</h2>",
+        _table(["at", "tap", "attempt", "backoff ms", "stuck ticks", "resolved"], recovery_rows)
+        if recovery_rows else "<p>No recovery taps this run.</p>",
         "<h2>History</h2>",
         _table(["started", "duration s", "taps", "failures", "stop reason"], history_rows)
         if history_rows else "<p>No finished runs yet.</p>",

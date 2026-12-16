@@ -24,6 +24,7 @@ CONFIG_KEYS = (
 
 
 HISTORY_ROWS = 10            # finished runs listed in the report's history table
+RECOVERY_ROWS = 8            # recovery taps listed in the report (engine keeps at most this many)
 
 
 def _history_row(run: dict) -> dict:
@@ -90,6 +91,14 @@ def _cell(value: object) -> str:
     if value is None or value == "":
         return "-"
     return str(value).replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ")
+
+
+def _clock(epoch: object) -> str:
+    """Epoch seconds as local HH:MM:SS; anything unreadable becomes a dash."""
+    try:
+        return datetime.fromtimestamp(float(epoch)).strftime("%H:%M:%S")
+    except (TypeError, ValueError, OSError, OverflowError):
+        return "-"
 
 
 def _window_cell(sched: dict) -> str:
@@ -211,6 +220,18 @@ def render_markdown(report: dict) -> str:
         f"| failures | {_cell(today.get('failures'))} |",
         "",
     ]
+    recoveries = (report.get("engine") or {}).get("recovery_log") or []
+    lines += ["## Recoveries", ""]
+    if recoveries:
+        lines += ["| time | tap | attempt | backoff ms | stuck ticks | resolved |", "|---|---|---|---|---|---|"]
+        for entry in recoveries[-RECOVERY_ROWS:]:
+            lines.append(
+                f"| {_cell(_clock(entry.get('at')))} | ({entry.get('x')}, {entry.get('y')}) | "
+                f"{_cell(entry.get('attempt'))} | {_cell(entry.get('backoff_ms'))} | "
+                f"{_cell(entry.get('stuck_ticks'))} | {'yes' if entry.get('resolved') else 'no'} |")
+    else:
+        lines.append("No recovery taps this run.")
+    lines.append("")
     lines += ["## Stop frames", ""]
     if frames:
         lines += [f"- {_cell(frame.get('name'))} ({frame.get('bytes', 0)} bytes)" for frame in frames[:10]]
