@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.57.0 — 2026-12-16
+
+### Added
+
+- **Daily tap goal** — `daily_tap_goal` config field (0 = off, clamped 0‑1 000 000, input `#cfgDailyGoal` under Max restarts). `_today_summary()` now reports `tap_goal` and `goal_pct` (capped at 100), and the header today strip gains `#todayGoalCell` showing `NN%` + `taps / goal taps`, highlighted when the goal is reached; hidden while the goal is 0.
+
+### Tests
+
+- 450 → 453 unit tests (+2 in `tests/test_config.py`: clamp + json round trip, snapshot config/today goal; +1 in `tests/test_frames.py`: `goal_pct` at 75 % and capped at 100); `tools/ui_check.py` 232 → 237 (goal cell hidden at 0, appears with `/ 400 taps` and a percentage, hides again at 0).
+
 ## 1.56.0 — 2026-12-16
 
 ### Added

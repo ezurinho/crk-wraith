@@ -984,3 +984,22 @@ def test_auto_restart_max_clamps_and_survives_json(tmp_path):
     assert Config.from_json({**cfg.to_json(), "auto_restart_max": -3}).normalised().auto_restart_max == 0
     assert Config.from_json({**cfg.to_json(), "auto_restart_max": 5000}).normalised().auto_restart_max == 1000
     assert Config.from_json({k: v for k, v in cfg.to_json().items() if k != "auto_restart_max"}).auto_restart_max == 0
+
+
+def test_daily_tap_goal_clamps_and_survives_json():
+    cfg = Config(daily_tap_goal=250).normalised()
+    assert cfg.daily_tap_goal == 250 and cfg.to_json()["daily_tap_goal"] == 250
+    assert Config.from_json({**cfg.to_json(), "daily_tap_goal": -5}).normalised().daily_tap_goal == 0
+    assert Config.from_json({**cfg.to_json(), "daily_tap_goal": 9_999_999}).normalised().daily_tap_goal == 1_000_000
+    assert Config.from_json({k: v for k, v in cfg.to_json().items() if k != "daily_tap_goal"}).daily_tap_goal == 0
+
+
+def test_daily_tap_goal_shows_in_the_snapshot_config(tmp_path):
+    from crkwraith.state import AppState
+
+    state = AppState(tmp_path, demo=True)
+    state.scheduler_stop()
+    state.config = state.config.normalised()
+    state.config.daily_tap_goal = 40
+    assert state.snapshot()["config"]["daily_tap_goal"] == 40
+    assert state.snapshot()["today"]["tap_goal"] == 40

@@ -787,7 +787,10 @@ class AppState:
                 runs += 1
                 taps += live_taps
                 failures += live_failures
-        return {"date": today.isoformat(), "runs": runs, "taps": taps, "failures": failures}
+        goal = int(self.config.daily_tap_goal or 0)
+        pct = min(100, round(taps * 100 / goal)) if goal > 0 else 0
+        return {"date": today.isoformat(), "runs": runs, "taps": taps, "failures": failures,
+                "tap_goal": goal, "goal_pct": pct}
 
     def report(self) -> dict:
         """Run summary for the dashboard / tools: device, engine numbers, per-action fires and config."""

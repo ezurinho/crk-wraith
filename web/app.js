@@ -448,6 +448,15 @@
     const failures = Number(t.failures) || 0;
     $('#todayFailures').textContent = String(failures);
     $('#todayFailuresCell').classList.toggle('bad', failures > 0);
+    const goal = Number(t.tap_goal) || 0;
+    $('#todayGoalCell').hidden = goal <= 0;
+    if (goal > 0) {
+      const tapsNow = Number(t.taps) || 0;
+      const pct = Number(t.goal_pct) || 0;
+      $('#todayGoalPct').textContent = `${pct}%`;
+      $('#todayGoalText').textContent = `${tapsNow} / ${goal} taps`;
+      $('#todayGoalCell').classList.toggle('ok', tapsNow >= goal);
+    }
   }
 
   /* ── routine scheduler row + auto toggle ─────────────────────── */
@@ -1545,6 +1554,7 @@
     $('#cfgAutoRestart').checked = cfg.auto_restart ?? false;
     $('#cfgAutoRestartWait').value = cfg.auto_restart_wait_s ?? 0;
     $('#cfgAutoRestartMax').value = cfg.auto_restart_max ?? 0;
+    $('#cfgDailyGoal').value = cfg.daily_tap_goal ?? 0;
     $('#cfgScheduleEnabled').checked = cfg.schedule_enabled ?? false;
     $('#cfgScheduleEvery').value = cfg.schedule_every_min ?? 60;
     $('#cfgScheduleMax').value = cfg.schedule_max_runs ?? 0;
@@ -1646,6 +1656,12 @@
     if (!state.draft) return;
     const n = Math.round(Number(ev.target.value || 0));
     state.draft.auto_restart_max = Math.max(0, Math.min(1000, n));
+    markDirty();
+  });
+  $('#cfgDailyGoal').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.daily_tap_goal = Math.max(0, Math.min(1000000, n));
     markDirty();
   });
   $('#cfgScheduleEnabled').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.schedule_enabled = ev.target.checked; markDirty(); });

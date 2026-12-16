@@ -212,17 +212,20 @@ def test_today_summary_counts_history_plus_a_live_run_only(tmp_path):
     ]
     state.engine = TodayEngine(history, running=False, stats=EngineStats(taps=7, failures=2))
     dead = state._today_summary(now=now)
-    assert dead == {"date": "2026-12-15", "runs": 2, "taps": 26, "failures": 2}
+    assert dead == {"date": "2026-12-15", "runs": 2, "taps": 26, "failures": 2,
+                    "tap_goal": 0, "goal_pct": 0}
 
     live_stats = EngineStats(running=True, started_at=datetime(2026, 12, 15, 15, 0, 0).timestamp(), taps=4, failures=1)
     state.engine = TodayEngine(history, running=True, stats=live_stats)
     live = state._today_summary(now=now)
-    assert live == {"date": "2026-12-15", "runs": 3, "taps": 30, "failures": 3}
+    assert live == {"date": "2026-12-15", "runs": 3, "taps": 30, "failures": 3,
+                    "tap_goal": 0, "goal_pct": 0}
 
     # a run that started yesterday does not count into today while it crosses midnight
     old = TodayEngine([], running=True, stats=EngineStats(running=True, started_at=yesterday_ts, taps=8, failures=0))
     state.engine = old
-    assert state._today_summary(now=now) == {"date": "2026-12-15", "runs": 0, "taps": 0, "failures": 0}
+    assert state._today_summary(now=now) == {"date": "2026-12-15", "runs": 0, "taps": 0,
+                                             "failures": 0, "tap_goal": 0, "goal_pct": 0}
 
 
 def test_state_snapshot_exposes_today_and_schedule_defaults(tmp_path):
@@ -303,3 +306,21 @@ def test_delete_one_stop_frame_endpoint_removes_png_and_sidecar(tmp_path):
         assert names == [second]
         assert client.delete(f"/api/report/frames/{first}").status_code == 404
         assert client.delete("/api/report/frames/../config.json").status_code == 404
+
+
+def test_today_summary_reports_the_daily_tap_goal_progress(tmp_path):
+    state = AppState(tmp_path, demo=True)
+    state.scheduler_stop()
+    state.config = state.config.normalised()
+    state.config.daily_tap_goal = 40
+    now = datetime(2026, 12, 15, 15, 30, 0)
+    state.engine = TodayEngine(
+        [{"ended_at": datetime(2026, 12, 15, 9, 0, 0).timestamp(), "taps": 30, "failures": 0}],
+        running=False, stats=EngineStats(taps=0, failures=0))
+    summary = state._today_summary(now=now)
+    assert summary["taps"] == 30 and summary["tap_goal"] == 40 and summary["goal_pct"] == 75
+
+    state.engine = TodayEngine(
+        [{"ended_at": datetime(2026, 12, 15, 9, 0, 0).timestamp(), "taps": 90, "failures": 0}],
+        running=False, stats=EngineStats(taps=0, failures=0))
+    assert state._today_summary(now=now)["goal_pct"] == 100

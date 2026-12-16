@@ -240,7 +240,8 @@ def main() -> int:
                 page.click("#btnUpdateCheck")
                 wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('v9.9.9 is out')")
                 check(page.get_attribute("#updStatus", "class") == "update-status new", "newer release is reported")
-                check(page.locator("#todayStrip .today-cell").count() == 3, "today strip has three header cells")
+                check(page.locator("#todayStrip .today-cell:visible").count() == 3,
+                      "today strip shows three header cells while the goal is off")
                 check(page.inner_text("#todayStrip").count("today") == 3, "today cells are labelled runs, taps and failures")
                 page.click("#btnUpdateCheck")
                 wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('could not reach github')")
@@ -764,6 +765,31 @@ def main() -> int:
                 wait_json(base, "/api/config",
                           lambda c: c.get("auto_restart") is False and c.get("auto_restart_wait_s") == 0)
                 check(True, "auto restart off and wait 0 save back to the config")
+                check(page.evaluate("() => document.querySelector('#todayGoalCell').hidden"),
+                      "the today strip hides the goal cell while the goal is off")
+                page.wait_for_timeout(900)
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.fill("#cfgDailyGoal", "400")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_until(page, "() => !document.querySelector('#todayGoalCell').hidden")
+                check(page.inner_text("#todayGoalText").endswith("/ 400 taps"),
+                      f"a saved daily tap goal shows today progress ({page.inner_text('#todayGoalText')})")
+                check(page.inner_text("#todayGoalPct").endswith("%"),
+                      "the goal cell shows the percentage reached today")
+                page.wait_for_timeout(900)
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.fill("#cfgDailyGoal", "0")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_until(page, "() => document.querySelector('#todayGoalCell').hidden")
+                check(True, "goal 0 hides the today goal cell again")
 
                 # ── stuck recovery settings: quiet template + blind point save through the config ──
                 page.wait_for_timeout(900)   # let the previous save's pollState settle before editing again
