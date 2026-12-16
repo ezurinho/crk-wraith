@@ -2190,3 +2190,46 @@ def test_delete_history_endpoint_clears_memory_and_file(tmp_path):
         assert cleared.json() == {"removed": 1, "count": 0}
         assert not runs_file.exists()
         assert client.get("/api/state").json()["engine"]["history"] == []
+
+
+def test_hub_tap_uses_press_when_hold_is_set_and_device_can_press():
+    class PressDevice(FakeDevice):
+        def __init__(self) -> None:
+            super().__init__()
+            self.presses: list[tuple[int, int, int]] = []
+
+        def press(self, x: int, y: int, ms: int = 0) -> None:
+            self.presses.append((x, y, ms))
+
+    device = PressDevice()
+    device.tap_calls = []
+    original_tap = device.tap
+    device.tap = lambda x, y: (device.tap_calls.append((x, y)), original_tap(x, y))
+    hub = FrameHub(device)
+    hub.tap(10, 20, hold_ms=600)
+    hub.tap(30, 40)
+    assert device.presses == [(10, 20, 600)] and device.tap_calls == [(30, 40)]
+    plain = FakeDevice()
+    hub2 = FrameHub(plain)
+    hub2.tap(5, 6, hold_ms=600)           # no press on this device: falls back to a tap
+    assert plain.taps == [(5, 6)]
+
+
+def test_engine_fires_a_long_press_when_tap_hold_ms_is_set(tmp_path):
+    class HoldDevice(FakeDevice):
+        def __init__(self) -> None:
+            super().__init__()
+            self.presses: list[tuple[int, int, int]] = []
+
+        def press(self, x: int, y: int, ms: int = 0) -> None:
+            self.presses.append((x, y, ms))
+
+    device = HoldDevice()
+    cfg = play_config(tap_hold_ms=250)
+    store = make_store(tmp_path)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg, rng=random.Random(1))
+    engine.start()
+    wait_until(lambda: len(device.presses) >= 1, timeout=6.0)
+    engine.stop()
+    assert device.presses and all(ms == 250 for _, _, ms in device.presses)
+    assert device.taps == [], "input tap is not sent when the hold path is active"

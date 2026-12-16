@@ -178,6 +178,19 @@ class Device:
         except AdbError as exc:
             raise AdbError(f"tap ({tx}, {ty}) failed: {exc}") from exc
 
+    def press(self, x: int, y: int, ms: int = 0) -> None:
+        """Long press in place for `ms` milliseconds (a zero-distance swipe; `input tap` has no hold)."""
+        tx, ty = int(x), int(y)
+        if self.size:
+            width, height = self.size
+            tx = max(0, min(width - 1, tx))
+            ty = max(0, min(height - 1, ty))
+        hold = max(1, min(10_000, int(ms)))
+        try:
+            self.shell("input", "swipe", str(tx), str(ty), str(tx), str(ty), str(hold), timeout=10.0 + hold / 1000.0)
+        except AdbError as exc:
+            raise AdbError(f"hold ({tx}, {ty}, {hold} ms) failed: {exc}") from exc
+
 
 def decode_raw_screencap(raw: bytes) -> np.ndarray | None:
     """Decode `screencap` without -p: 12- or 16-byte header then RGBA_8888 rows."""

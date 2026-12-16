@@ -274,3 +274,20 @@ def test_tap_error_names_the_point():
     with pytest.raises(AdbError) as err:
         device.tap(10, 20)
     assert "tap (10, 20) failed: device offline" in str(err.value)
+
+
+def test_press_sends_a_zero_distance_swipe_with_the_hold_time():
+    device = TapRecorder()
+    device.press(100, 200, 650)
+    device.press(-10, 9999, 0)
+    assert device.calls == [
+        ("input", "swipe", "100", "200", "100", "200", "650"),
+        ("input", "swipe", "0", "719", "0", "719", "1"),
+    ]
+
+
+def test_press_error_names_point_and_hold():
+    device = TapRecorder(fail=True)
+    with pytest.raises(AdbError) as err:
+        device.press(10, 20, 800)
+    assert "hold (10, 20, 800 ms) failed: device offline" in str(err.value)

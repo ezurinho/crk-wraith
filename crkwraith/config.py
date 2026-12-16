@@ -240,6 +240,7 @@ class Config:
     max_runtime_s: int = 0                # 0 = run until stopped
     idle_limit_ticks: int = 0             # 0 = never stop on misses
     post_tap_ms: int = 0                  # minimum settle time after any tap
+    tap_hold_ms: int = 0                  # 0 = input tap; 1..3000 = long press for that many ms
     retry_base_ms: int = 1000             # first wait after a failed tick; doubles each failure
     retry_max_ms: int = 15000             # cap on the failure backoff
     reconnect_after: int = 3              # try device.connect() every N consecutive failures; 0 = never
@@ -336,6 +337,7 @@ class Config:
             max_runtime_s=int(clamp(int(self.max_runtime_s), 0, 86_400)),
             idle_limit_ticks=int(clamp(int(self.idle_limit_ticks), 0, 1_000_000)),
             post_tap_ms=int(clamp(int(self.post_tap_ms), 0, 10_000)),
+            tap_hold_ms=int(clamp(int(self.tap_hold_ms), 0, 3000)),
             retry_base_ms=retry_base,
             retry_max_ms=retry_max,
             reconnect_after=int(clamp(int(self.reconnect_after), 0, 100)),
@@ -375,6 +377,7 @@ class Config:
             "max_runtime_s": self.max_runtime_s,
             "idle_limit_ticks": self.idle_limit_ticks,
             "post_tap_ms": self.post_tap_ms,
+            "tap_hold_ms": self.tap_hold_ms,
             "retry_base_ms": self.retry_base_ms,
             "retry_max_ms": self.retry_max_ms,
             "reconnect_after": self.reconnect_after,
@@ -420,6 +423,7 @@ class Config:
             max_runtime_s=int(raw.get("max_runtime_s", 0)),
             idle_limit_ticks=int(raw.get("idle_limit_ticks", 0)),
             post_tap_ms=int(raw.get("post_tap_ms") or 0),
+            tap_hold_ms=int(raw.get("tap_hold_ms") or 0),
             retry_base_ms=int(raw.get("retry_base_ms") or 1000),
             retry_max_ms=int(raw.get("retry_max_ms") or 15000),
             reconnect_after=_as_int_default(raw.get("reconnect_after"), 3),

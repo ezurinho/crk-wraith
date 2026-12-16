@@ -1170,6 +1170,7 @@
     $('#cfgFastCapture').checked = cfg.fast_capture ?? true;
     $('#cfgGray').checked = cfg.match_grayscale ?? false;
     $('#cfgPostTap').value = cfg.post_tap_ms ?? 0;
+    $('#cfgTapHold').value = cfg.tap_hold_ms ?? 0;
     $('#cfgRetryBase').value = cfg.retry_base_ms ?? 1000;
     $('#cfgRetryMax').value = cfg.retry_max_ms ?? 15000;
     $('#cfgReconnect').value = cfg.reconnect_after ?? 3;
@@ -1220,6 +1221,11 @@
   $('#cfgFastCapture').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.fast_capture = ev.target.checked; markDirty(); });
   $('#cfgGray').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.match_grayscale = ev.target.checked; markDirty(); });
   $('#cfgPostTap').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.post_tap_ms = Number(ev.target.value || 0); markDirty(); });
+  $('#cfgTapHold').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    state.draft.tap_hold_ms = Math.max(0, Math.min(3000, Math.round(Number(ev.target.value || 0))));
+    markDirty();
+  });
   $('#cfgRetryBase').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.retry_base_ms = Number(ev.target.value || 1000); markDirty(); });
   $('#cfgRetryMax').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.retry_max_ms = Number(ev.target.value || 15000); markDirty(); });
   $('#cfgReconnect').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.reconnect_after = Number(ev.target.value || 3); markDirty(); });

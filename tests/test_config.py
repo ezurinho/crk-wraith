@@ -952,3 +952,10 @@ def test_stop_frame_keep_is_clamped_one_to_fifty():
     assert Config(stop_frame_keep=-5).normalised().stop_frame_keep == 1
     assert Config(stop_frame_keep=999).normalised().stop_frame_keep == 50
     assert Config(stop_frame_keep=25).normalised().stop_frame_keep == 25
+
+
+def test_tap_hold_ms_is_clamped_zero_to_3000():
+    assert Config().normalised().tap_hold_ms == 0
+    assert Config(tap_hold_ms=-100).normalised().tap_hold_ms == 0
+    assert Config(tap_hold_ms=9999).normalised().tap_hold_ms == 3000
+    assert Config(tap_hold_ms=450).normalised().tap_hold_ms == 450

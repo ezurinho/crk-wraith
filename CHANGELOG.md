@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.33.0 — 2026-12-16
+
+### Added
+
+- **Tap hold (`tap_hold_ms`)** — 0..3000 ms, default 0. Above 0 the engine taps through `AdbDevice.press(x, y, ms)`, which runs `input swipe x y x y ms` in place (a zero-distance swipe; `input tap` cannot hold), so buttons that want a press-and-hold work. Devices without `press` (demo, routine, test fakes) fall back to a plain tap. Coordinates clamp to the screen like `tap`; a failed hold raises `hold (x, y, N ms) failed: …`. Settings → **Tap hold (ms · 0 = tap, up to 3000)**.
+
+### Tests
+
+- 409 unit tests (+5: `press` builds the zero-distance swipe and clamps its coordinates, `press` error names the point and hold, the hub routes to `press` only with a hold and falls back otherwise, the engine fires holds at 250 ms with no plain taps, and `tap_hold_ms` clamps 0..3000); `tools/ui_check.py` 154 → 155 (the field saves 250 and comes back).
+
 ## 1.32.0 — 2026-12-15
 
 ### Added

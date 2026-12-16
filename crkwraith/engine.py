@@ -88,8 +88,13 @@ class FrameHub:
             self._cond.notify_all()
             return image
 
-    def tap(self, x: int, y: int) -> None:
-        self.device.tap(x, y)
+    def tap(self, x: int, y: int, hold_ms: int = 0) -> None:
+        """Tap through the device; `hold_ms > 0` long-presses when the device can (`AdbDevice.press`)."""
+        press = getattr(self.device, "press", None)
+        if hold_ms > 0 and callable(press):
+            press(x, y, hold_ms)
+        else:
+            self.device.tap(x, y)
 
     def foreground_package(self) -> str | None:
         probe = getattr(self.device, "foreground_package", None)
@@ -587,7 +592,7 @@ class Engine:
                             x += self._rng.randint(-jitter, jitter)
                             y += self._rng.randint(-jitter, jitter)
                         if not dry:
-                            self._hub.tap(x, y)
+                            self._hub.tap(x, y, hold_ms=cfg.tap_hold_ms)
                             stats.taps += 1
                         stats.last_score = hit.score
                         stats.last_target = (int(x), int(y))
@@ -675,7 +680,7 @@ class Engine:
                     recover_backoff_step += 1
                     rx, ry = int(point[0]), int(point[1])
                     if not dry:
-                        self._hub.tap(rx, ry)
+                        self._hub.tap(rx, ry, hold_ms=cfg.tap_hold_ms)
                         self.stats.taps += 1
                     self.stats.recoveries += 1
                     recovery_pending += 1

@@ -605,6 +605,7 @@ def main() -> int:
                 page.fill("#cfgScheduleEvery", "15")
                 page.fill("#cfgScheduleMax", "3")
                 page.fill("#cfgStopFrameKeep", "3")
+                page.fill("#cfgTapHold", "250")
                 page.fill("#cfgScheduleStart", "08:00")
                 page.fill("#cfgScheduleEnd", "23:00")
                 page.fill("#cfgWebhookUrl", "http://127.0.0.1:9/hook")
@@ -619,16 +620,20 @@ def main() -> int:
                 wait_json(base, "/api/config",
                           lambda c: c.get("schedule_enabled") is True and c.get("schedule_every_min") == 15
                           and c.get("schedule_max_runs") == 3 and c.get("stop_frame_keep") == 3
+                          and c.get("tap_hold_ms") == 250
                           and c.get("schedule_window_start") == "08:00" and c.get("schedule_window_end") == "23:00"
                           and c.get("webhook_url") == "http://127.0.0.1:9/hook"
                           and c.get("webhook_events") == ["stopped", "failure_limit"])
                 check(True, "schedule, window, webhook url and events save to the config")
+                check(get_json(base, "/api/config").get("tap_hold_ms") == 250,
+                      "tap hold ms saves to the config")
                 check(page.evaluate(
                     "() => document.querySelector('#cfgScheduleEvery').value === '15'"
                     " && document.querySelector('#cfgScheduleStart').value === '08:00'"
                     " && document.querySelector('#cfgScheduleEnd').value === '23:00'"
                     " && document.querySelector('#cfgScheduleMax').value === '3'"
                     " && document.querySelector('#cfgStopFrameKeep').value === '3'"
+                    " && document.querySelector('#cfgTapHold').value === '250'"
                     " && document.querySelector('#cfgWebhookUrl').value === 'http://127.0.0.1:9/hook'"
                     " && document.querySelector('#cfgScheduleEnabled').checked === true"),
                     "saved schedule and webhook values come back into the inputs")

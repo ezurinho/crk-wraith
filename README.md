@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.32.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-404%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.33.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-409%20passing-47d98a">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.32.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.33.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -37,6 +37,7 @@ cropped PNGs need refreshing, never the engine.
 - **Routine card** — the Control column shows a live step timeline (last 12 fires with the gap in ms), the stop reason and the finished-run history (last 20 runs: time, duration, taps, failures, stop reason). **run routine once** (`POST /api/routine/run`) resets the scene when the device supports it and starts the engine; it fails closed with a clear 400 when the config has no stop template, no enabled actions or a missing template.
 - **Manual pause / resume** — **Pause** in the engine row (`#btnPause`, between **Stop** and **Start engine**, disabled unless the engine is running) posts `POST /api/engine/pause` with `{"paused": true|false}`: ticks keep counting uptime but nothing is captured or tapped, and a second click resumes the loop. The label flips `Pause` / `Resume` from `engine.paused`, the log gets `engine paused (manual)` / `engine resumed`, and stopping while paused clears the flag.
 - **Stop template** — `stop_template` names a crop that means "the run is done" (the out-of-tickets dialog, a refill prompt). It is scored full-screen every tick before any action is matched; a hit stops the engine with its own `stop_reason` and taps nothing.
+- **Tap hold** — `tap_hold_ms` (0..3000, default 0): above 0 every tap goes through `AdbDevice.press(x, y, ms)` (`input swipe x y x y ms` in place), so buttons that need a press-and-hold work; devices without `press` fall back to a plain tap. Settings → **Tap hold**.
 - **Post-tap settle** — `post_tap_ms` holds the next capture for at least that long after a real tap, so the game has time to paint the new screen before the loop looks again.
 - **`require_gone`** — per-action: fire once, then wait until the template leaves the screen before firing again. Stops double taps on a button that lingers while the server lags.
 - **`tap_all`** — per-action: tap every match in one tick, best score first, instead of just the best. Built for screens with repeated identical buttons — a row of chests, a grid of claim/reward tiles — where one action should clear all of them. `offset` applies to every hit, the `tap` override is ignored, and the log line gains ` · xN`.
@@ -614,7 +615,7 @@ python -m pytest -q   # 402 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 154 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 155 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 

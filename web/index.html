@@ -283,6 +283,11 @@
               <span class="muted">wait after a tap before the next capture</span>
             </label>
             <label class="field">
+              <span>Tap hold (ms · 0 = tap, up to 3000)</span>
+              <input class="input sm" id="cfgTapHold" type="number" min="0" max="3000" step="50">
+              <span class="muted">long press in place via input swipe when above 0</span>
+            </label>
+            <label class="field">
               <span>Retry base (ms · 200-60000)</span>
               <input class="input sm" id="cfgRetryBase" type="number" min="200" max="60000" step="100">
               <span class="muted">first wait after a failed tick; doubles each failure</span>
