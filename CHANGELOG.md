@@ -9,7 +9,7 @@
 
 ### Tests
 
-- 430 → 436 unit tests (+2 compare in `tests/test_report.py`, +3 in `tests/test_health.py`, +1 endpoint in `tests/test_server.py`); `tools/ui_check.py` 198 → 200 (compare endpoint/panel and template health line).
+- 430 → 436 unit tests (+2 compare in `tests/test_report.py`, +3 in `tests/test_health.py`, +1 endpoint in `tests/test_server.py`); `tools/ui_check.py` 201 → 203 (compare endpoint/panel and template health line).
 
 ## 1.48.0 — 2026-12-16
 
