@@ -712,14 +712,36 @@ class AppState:
         finally:
             self._doctor_lock.release()
 
-    def delete_template(self, name: str) -> None:
+    def template_references(self, name: str) -> dict:
+        """Who points at this template: action templates, action gates and the stop template."""
+        slug = sanitize_name(name)
+        return {
+            "actions": [a.name for a in self.config.actions if a.template == slug],
+            "gates": [a.name for a in self.config.actions if a.gate_template == slug],
+            "stop": self.config.stop_template == slug,
+        }
+
+    def delete_template(self, name: str) -> dict:
+        slug = sanitize_name(name)
+        refs = self.template_references(slug)
         try:
             removed = self.store.delete(name)
         except ValueError as exc:
             raise StateError(str(exc)) from exc
         if not removed:
             raise StateError(f"no template named {name}")
-        self.log.info(f"template removed: {sanitize_name(name)}.png")
+        if refs["actions"] or refs["gates"] or refs["stop"]:
+            who = []
+            if refs["actions"]:
+                who.append("action(s) " + ", ".join(refs["actions"]))
+            if refs["gates"]:
+                who.append("gate of " + ", ".join(refs["gates"]))
+            if refs["stop"]:
+                who.append("stop template")
+            self.log.warn(f"template removed: {slug}.png — still referenced by {'; '.join(who)}")
+        else:
+            self.log.info(f"template removed: {slug}.png")
+        return {"deleted": name, "references": refs}
 
     # -- snapshot ------------------------------------------------------
     def snapshot(self) -> dict:

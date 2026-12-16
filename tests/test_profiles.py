@@ -420,3 +420,45 @@ def test_state_engine_reset_logs_session_reset_line(state):
     assert engine["action_counts"] == {}
     texts = [ev["text"] for ev in state.log.since(cursor)[1]]
     assert "session reset (counters zeroed)" in texts, texts
+
+
+def _png_url() -> str:
+    import base64
+
+    import cv2
+    import numpy as np
+
+    img = np.full((40, 60, 3), 90, dtype=np.uint8)
+    img[10:20, 10:30] = 255
+    ok, buf = cv2.imencode(".png", img)
+    assert ok
+    return "data:image/png;base64," + base64.b64encode(buf.tobytes()).decode()
+
+
+def test_delete_template_reports_its_references_and_warns(state):
+    cfg = state.config.to_json()
+    cfg["actions"] = [
+        {"name": "play", "template": "play", "threshold": 0.9, "cooldown_ms": 500},
+        {"name": "gated", "template": "other", "threshold": 0.9, "cooldown_ms": 500, "gate_template": "play"},
+    ]
+    cfg["stop_template"] = "play"
+    state.set_config(cfg)
+    state.save_template("play", _png_url())
+    result = state.delete_template("play")
+    assert result["deleted"] == "play"
+    assert result["references"] == {"actions": ["play"], "gates": ["gated"], "stop": True}
+    texts = [ev["text"] for ev in state.log.since(0)[1] if "template removed" in ev["text"]]
+    assert texts and "still referenced by" in texts[-1]
+    assert "play" in texts[-1] and "gated" in texts[-1] and "stop template" in texts[-1]
+
+
+def test_delete_template_without_references_logs_a_plain_removed_line(state):
+    cfg = state.config.to_json()
+    cfg["actions"] = [{"name": "play", "template": "other", "threshold": 0.9, "cooldown_ms": 500}]
+    cfg["stop_template"] = ""
+    state.set_config(cfg)
+    state.save_template("solo", _png_url())
+    result = state.delete_template("solo")
+    assert result["references"] == {"actions": [], "gates": [], "stop": False}
+    texts = [ev["text"] for ev in state.log.since(0)[1] if "template removed" in ev["text"]]
+    assert texts[-1] == "template removed: solo.png"

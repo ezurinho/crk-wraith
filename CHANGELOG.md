@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.21.0 — 2026-12-15
+
+### Added
+
+- **Template references on delete** — `AppState.template_references(name)` lists the actions whose `template`, the actions whose `gate_template` and the `stop_template` that point at a slug; `delete_template(name)` returns `{"deleted": name, "references": {actions, gates, stop}}` (the server's `DELETE /api/templates/{name}` now passes it through) and logs `template removed: <slug>.png — still referenced by ...` at warn level when anything dangles, or the plain info line when nothing does.
+
+### Tests
+
+- 382 → 384 (+2). Per file: adb 20, changelog 11, config 81, doctor 28, engine 85, frames 9, matcher 19, presets 6, probe 12, profiles 30 (+2), recovery_scenes 8, report 11, routine 14, schedule 11, server 19, templates 11, webhook 9 = 384. New coverage: delete reports actions/gates/stop references and logs the warn line naming them, and a delete with no references keeps the plain `template removed: <name>.png` line.
+
 ## 1.20.0 — 2026-12-15
 
 ### Added

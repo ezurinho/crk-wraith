@@ -265,10 +265,9 @@ def create_app(state: AppState) -> FastAPI:
     @app.delete("/api/templates/{name}")
     def api_template_delete(name: str) -> dict:
         try:
-            state.delete_template(name)
+            return state.delete_template(name)
         except StateError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        return {"deleted": name}
 
     @app.post("/api/templates/rename")
     def api_template_rename(body: TemplateRenameBody) -> dict:
