@@ -17,8 +17,19 @@ jobs:
           python-version: "3.12"
       - name: Read the version and cut the source zip
         run: |
-          version=$(python -c "import crkwraith, sys; sys.stdout.write(crkwraith.__version__)")
+          version=$(python - <<'PY'
+          import re
+          from pathlib import Path
+          text = Path("crkwraith/__init__.py").read_text(encoding="utf-8")
+          match = re.search(r'^__version__\s*=\s*["\']([^"\']+)["\']', text, re.M)
+          print(match.group(1) if match else "")
+          PY
+          )
           tag="${GITHUB_REF_NAME#v}"
+          if [ -z "$version" ]; then
+            echo "crkwraith/__init__.py has no __version__" >&2
+            exit 1
+          fi
           if [ "$version" != "$tag" ]; then
             echo "tag $tag does not match crkwraith/__init__.py $version" >&2
             exit 1
@@ -36,8 +47,12 @@ jobs:
                   path = root / member
                   if path.is_dir():
                       for item in sorted(path.rglob("*")):
-                          if item.is_file():
-                              zf.write(item, item.as_posix())
+                          if not item.is_file():
+                              continue
+                          rel = item.relative_to(root)
+                          if "__pycache__" in rel.parts or item.suffix == ".pyc":
+                              continue
+                          zf.write(item, rel.as_posix())
                   elif path.is_file():
                       zf.write(path, path.as_posix())
           print(f"{out} {out.stat().st_size} bytes, {len(zipfile.ZipFile(out).namelist())} entries")
@@ -58,6 +73,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" "crk-wraith-${version}.zip" \
-            --title "CRK Wraith ${version}" --notes-file notes.md
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::error::Release $GITHUB_REF_NAME is missing. Create it as ezurinho with the tag, then rerun this workflow."
+            exit 1
+          fi
+          author=$(gh release view "$GITHUB_REF_NAME" --json author --jq .author.login)
+          if [ "$author" != "ezurinho" ]; then
+            echo "::error::Release $GITHUB_REF_NAME was created by $author; only ezurinho may create it."
+            exit 1
+          fi
+          gh release upload "$GITHUB_REF_NAME" "crk-wraith-${version}.zip" --clobber
           gh release view "$GITHUB_REF_NAME" --json tagName,isDraft,assets --jq '{tag: .tagName, draft: .isDraft, assets: [.assets[].name]}'
