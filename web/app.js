@@ -430,6 +430,7 @@
     if (key === stopFrameKey) return;
     stopFrameKey = key;
     $('#stopFrameName').textContent = latest.name;
+    $('#stopFrameReason').textContent = latest.reason ? `stop reason: ${latest.reason}` : '';
     const src = `/api/report/frames/latest?t=${encodeURIComponent(latest.saved_at || '')}`;
     $('#stopFrameLink').href = src;
     $('#stopFrameThumb').src = src;

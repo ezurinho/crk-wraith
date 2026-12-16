@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.38.0 — 2026-12-16
+
+### Added
+
+- **Stop frame reason** — `save_stop_frame` writes a `<name>.json` sidecar next to the PNG with the stop reason (`{"reason": …}`, best effort); `GET /api/report/frames`, the report `stop_frames` array and the dashboard thumbnail now carry and show it (`stop reason: stop template matched (…)`). Pruning and clearing remove the sidecar with the PNG; frames saved without a reason simply have no sidecar.
+
+### Tests
+
+- 413 unit tests (+1 in `tests/test_frames.py`: sidecar writes, list carries the reason, pruning and clearing remove it); `tools/ui_check.py` 175 → 176 (the routine thumbnail shows the stop reason under the file name).
+
 ## 1.37.0 — 2026-12-16
 
 ### Added

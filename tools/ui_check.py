@@ -859,6 +859,8 @@ def main() -> int:
                 check("/api/report/frames/latest" in frame_src, "routine card shows the last stop frame thumb")
                 check(page.inner_text("#stopFrameName").endswith(".png"),
                       "stop frame thumb names the saved snapshot")
+                check("stop reason: stop template matched" in page.inner_text("#stopFrameReason"),
+                      f"stop frame thumb says why the run stopped ({page.inner_text('#stopFrameReason')})")
                 frame_state = get_json(base, "/api/state")
                 frame_list = get_json(base, "/api/report/frames")
                 check(frame_list["count"] >= 1 and frame_list["latest"] == frame_state["stop_frames"][0]["name"],

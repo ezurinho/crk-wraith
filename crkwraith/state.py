@@ -558,9 +558,20 @@ class AppState:
             tmp = self.reports_dir / f".{name}.tmp"
             tmp.write_bytes(data)
             tmp.replace(target)
+            self._write_frame_meta(target, reason)
             self._prune_stop_frames()
         self.log.info(f"stop frame saved: {name}" + (f" — {reason}" if reason else ""))
         return name
+
+    def _write_frame_meta(self, png: Path, reason: str) -> None:
+        """Keep the stop reason next to the PNG (`<name>.json`); a failed write never loses the frame."""
+        if not reason:
+            return
+        sidecar = png.with_suffix(".json")
+        try:
+            sidecar.write_text(json.dumps({"reason": str(reason)[:200]}), encoding="utf-8")
+        except OSError:
+            pass
 
     def _stop_frame_keep(self) -> int:
         """How many stop frames to keep: the `stop_frame_keep` setting, capped at STOP_FRAMES_MAX."""
@@ -572,10 +583,11 @@ class AppState:
         if len(frames) <= keep:
             return
         for old in frames[: len(frames) - keep]:
-            try:
-                old.unlink()
-            except OSError:
-                pass
+            for sidecar in (old, old.with_suffix(".json")):
+                try:
+                    sidecar.unlink()
+                except OSError:
+                    pass
 
     def clear_stop_frames(self) -> int:
         """Delete every saved stop frame; returns how many PNGs were removed."""
@@ -583,11 +595,12 @@ class AppState:
         with self._frame_lock:
             if self.reports_dir.is_dir():
                 for path in self.reports_dir.glob("stop-*.png"):
-                    try:
-                        path.unlink()
-                        removed += 1
-                    except OSError:
-                        pass
+                    for file in (path, path.with_suffix(".json")):
+                        try:
+                            file.unlink()
+                        except OSError:
+                            pass
+                    removed += 1
         if removed:
             self.log.info(f"stop frames cleared ({removed})")
         return removed
@@ -606,12 +619,19 @@ class AppState:
                     info = path.stat()
                 except OSError:
                     continue
-                frames.append({
+                entry = {
                     "name": path.name,
                     "url": f"/api/report/frames/{path.name}",
                     "bytes": int(info.st_size),
                     "saved_at": round(info.st_mtime, 3),
-                })
+                }
+                try:
+                    meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+                    if isinstance(meta, dict) and meta.get("reason"):
+                        entry["reason"] = str(meta["reason"])
+                except (OSError, ValueError):
+                    pass
+                frames.append(entry)
             return frames
 
     def stop_frame_path(self, name: str) -> Path | None:

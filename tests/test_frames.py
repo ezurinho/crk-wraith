@@ -264,3 +264,21 @@ def test_stop_frame_keep_setting_changes_pruning_and_listing(tmp_path):
     files = sorted(path.name for path in (tmp_path / "reports").glob("stop-*.png"))
     assert files == sorted(names[-3:]), files
     assert [frame["name"] for frame in state.list_stop_frames()] == sorted(names[-3:], reverse=True)
+
+
+def test_stop_frame_reason_sidecar_is_listed_pruned_and_cleared(tmp_path):
+    state = AppState(tmp_path, demo=True)
+    base = datetime(2026, 12, 15, 12, 0, 0).timestamp()
+    first = state.save_stop_frame(sample_frame(), "idle limit reached", now=base)
+    second = state.save_stop_frame(sample_frame(), "stop template matched", now=base + 1)
+    third = state.save_stop_frame(sample_frame(), reason="", now=base + 2)
+    frames = state.list_stop_frames()
+    assert frames[0]["name"] == third and "reason" not in frames[0]
+    reasons = {frame["name"]: frame.get("reason") for frame in frames}
+    assert reasons[first] == "idle limit reached" and reasons[second] == "stop template matched"
+    assert (tmp_path / "reports" / first).with_suffix(".json").is_file()
+    state.set_config({**state.config_json(), "stop_frame_keep": 2})
+    state.save_stop_frame(sample_frame(), "failure limit", now=base + 3)
+    assert not (tmp_path / "reports" / first).with_suffix(".json").exists(), "pruned frame takes its sidecar"
+    assert state.clear_stop_frames() >= 1
+    assert list((tmp_path / "reports").glob("stop-*.json")) == []
