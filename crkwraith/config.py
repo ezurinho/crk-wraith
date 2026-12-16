@@ -249,6 +249,7 @@ class Config:
     auto_restart: bool = False            # a stop condition starts a fresh run instead of ending the loop
     auto_restart_wait_s: int = 0          # pause before that fresh run
     save_stop_frame: bool = True          # keep the last frame as reports/stop-<stamp>.png on a natural stop
+    stop_frame_keep: int = 10             # 1..50 stop frames kept under reports/
     schedule_enabled: bool = False        # run routine automatically every schedule_every_min minutes
     schedule_every_min: int = 60          # 5..1440 minutes between automatic routine runs
     schedule_max_runs: int = 0            # 0 = unlimited; disarm the schedule after N automatic runs
@@ -344,6 +345,7 @@ class Config:
             auto_restart=bool(self.auto_restart),
             auto_restart_wait_s=int(clamp(_as_int_default(self.auto_restart_wait_s, 0), 0, 3600)),
             save_stop_frame=_as_bool(self.save_stop_frame),
+            stop_frame_keep=int(clamp(_as_int_default(self.stop_frame_keep, 10), 1, 50)),
             schedule_enabled=_as_bool(self.schedule_enabled),
             schedule_every_min=int(clamp(_as_int_default(self.schedule_every_min, 60), 5, 1440)),
             schedule_max_runs=int(clamp(_as_int_default(self.schedule_max_runs, 0), 0, 10000)),
@@ -382,6 +384,7 @@ class Config:
             "auto_restart": self.auto_restart,
             "auto_restart_wait_s": self.auto_restart_wait_s,
             "save_stop_frame": self.save_stop_frame,
+            "stop_frame_keep": self.stop_frame_keep,
             "schedule_enabled": self.schedule_enabled,
             "schedule_every_min": self.schedule_every_min,
             "schedule_max_runs": self.schedule_max_runs,
@@ -426,6 +429,7 @@ class Config:
             auto_restart=_as_bool(raw.get("auto_restart", False)),
             auto_restart_wait_s=_as_int_default(raw.get("auto_restart_wait_s"), 0),
             save_stop_frame=_as_bool(raw.get("save_stop_frame", True)),
+            stop_frame_keep=_as_int_default(raw.get("stop_frame_keep", 10), 10),
             schedule_enabled=_as_bool(raw.get("schedule_enabled", False)),
             schedule_every_min=_as_int_default(raw.get("schedule_every_min"), 60),
             schedule_max_runs=_as_int_default(raw.get("schedule_max_runs", 0), 0),

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.32.0 — 2026-12-15
+
+### Added
+
+- **Stop frame retention setting** — `stop_frame_keep` (1..50, default 10) decides how many `reports/stop-*.png` files are kept: saving a frame prunes to that count, `GET /api/report/frames` lists only that many, and `STOP_FRAMES_MAX` becomes the 50-frame ceiling. Settings → **Stop frames kept (1-50)** edits it; the field saves, reloads and clamps out-of-range values.
+
+### Tests
+
+- 404 unit tests (+2: `stop_frame_keep` clamps 1..50, and setting it to 3 prunes and lists three frames); `tools/ui_check.py` 153 → 154 (the field defaults to 10, saves 3 and comes back with 3).
+
 ## 1.31.0 — 2026-12-15
 
 ### Added

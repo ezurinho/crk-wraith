@@ -1194,6 +1194,7 @@
     $('#cfgScheduleStart').value = cfg.schedule_window_start ?? '';
     $('#cfgScheduleEnd').value = cfg.schedule_window_end ?? '';
     $('#cfgSaveStopFrame').checked = cfg.save_stop_frame ?? true;
+    $('#cfgStopFrameKeep').value = cfg.stop_frame_keep ?? 10;
     $('#cfgWebhookUrl').value = cfg.webhook_url ?? '';
     const hookEvents = Array.isArray(cfg.webhook_events) ? cfg.webhook_events : ['stopped', 'failure_limit', 'auto_restart'];
     $('#cfgWebhookStopped').checked = hookEvents.includes('stopped');
@@ -1288,6 +1289,11 @@
   $('#cfgScheduleStart').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.schedule_window_start = ev.target.value.trim(); markDirty(); });
   $('#cfgScheduleEnd').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.schedule_window_end = ev.target.value.trim(); markDirty(); });
   $('#cfgSaveStopFrame').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.save_stop_frame = ev.target.checked; markDirty(); });
+  $('#cfgStopFrameKeep').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    state.draft.stop_frame_keep = Math.max(1, Math.min(50, Math.round(Number(ev.target.value || 10))));
+    markDirty();
+  });
   $('#cfgWebhookUrl').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.webhook_url = ev.target.value.trim(); markDirty(); });
 
   function syncWebhookEvents() {

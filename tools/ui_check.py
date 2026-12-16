@@ -596,6 +596,7 @@ def main() -> int:
                 # ── scheduler, stop frame and webhook settings: save, come back, send test ──
                 page.wait_for_timeout(600)
                 check(page.is_checked("#cfgSaveStopFrame"), "save stop frame toggle defaults on")
+                check(page.input_value("#cfgStopFrameKeep") == "10", "stop frames kept defaults to 10")
                 check(not page.is_checked("#cfgScheduleEnabled") and page.input_value("#cfgScheduleEvery") == "60",
                       "schedule settings start off with 60 min")
                 check(all(page.is_checked(sel) for sel in
@@ -603,6 +604,7 @@ def main() -> int:
                       "all three webhook events start checked")
                 page.fill("#cfgScheduleEvery", "15")
                 page.fill("#cfgScheduleMax", "3")
+                page.fill("#cfgStopFrameKeep", "3")
                 page.fill("#cfgScheduleStart", "08:00")
                 page.fill("#cfgScheduleEnd", "23:00")
                 page.fill("#cfgWebhookUrl", "http://127.0.0.1:9/hook")
@@ -616,7 +618,7 @@ def main() -> int:
                                  f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
                 wait_json(base, "/api/config",
                           lambda c: c.get("schedule_enabled") is True and c.get("schedule_every_min") == 15
-                          and c.get("schedule_max_runs") == 3
+                          and c.get("schedule_max_runs") == 3 and c.get("stop_frame_keep") == 3
                           and c.get("schedule_window_start") == "08:00" and c.get("schedule_window_end") == "23:00"
                           and c.get("webhook_url") == "http://127.0.0.1:9/hook"
                           and c.get("webhook_events") == ["stopped", "failure_limit"])
@@ -626,6 +628,7 @@ def main() -> int:
                     " && document.querySelector('#cfgScheduleStart').value === '08:00'"
                     " && document.querySelector('#cfgScheduleEnd').value === '23:00'"
                     " && document.querySelector('#cfgScheduleMax').value === '3'"
+                    " && document.querySelector('#cfgStopFrameKeep').value === '3'"
                     " && document.querySelector('#cfgWebhookUrl').value === 'http://127.0.0.1:9/hook'"
                     " && document.querySelector('#cfgScheduleEnabled').checked === true"),
                     "saved schedule and webhook values come back into the inputs")

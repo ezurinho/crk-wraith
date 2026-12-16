@@ -390,8 +390,13 @@
                 <span class="track"></span>
                 <span class="label">save on stop</span>
               </label>
-              <span class="muted">keeps the newest 10 under reports/</span>
+              <span class="muted">keeps the newest N under reports/</span>
             </div>
+            <label class="field">
+              <span>Stop frames kept (1-50)</span>
+              <input class="input sm" id="cfgStopFrameKeep" type="number" min="1" max="50" step="1">
+              <span class="muted">newest N stop frames kept under reports/</span>
+            </label>
             <label class="field">
               <span>Webhook url (blank = off)</span>
               <input class="input sm" id="cfgWebhookUrl" type="text" placeholder="https://discord.com/api/webhooks/…" spellcheck="false" autocomplete="off">

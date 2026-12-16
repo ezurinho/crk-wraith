@@ -1,3 +1,3 @@
 """CRK Wraith — Cookie Run Kingdom autoplay for MuMu Player over ADB."""
 
-__version__ = "1.31.0"
+__version__ = "1.32.0"

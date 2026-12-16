@@ -12,7 +12,7 @@ from crkwraith.engine import EngineStats
 from crkwraith.report import build_report, render_markdown
 from crkwraith.routine import seed_routine
 from crkwraith.server import create_app
-from crkwraith.state import STOP_FRAMES_MAX, AppState
+from crkwraith.state import AppState
 
 
 def sample_frame(w: int = 160, h: int = 90, colour=(40, 180, 250)) -> np.ndarray:
@@ -33,24 +33,25 @@ def decode_png(blob: bytes) -> np.ndarray:
 def test_save_stop_frame_writes_png_and_prunes_to_last_ten(tmp_path):
     state = AppState(tmp_path, demo=True)
     base = datetime(2026, 12, 15, 10, 0, 0).timestamp()
+    keep = state.config.stop_frame_keep
     names = []
-    for i in range(STOP_FRAMES_MAX + 2):
+    for i in range(keep + 2):
         names.append(state.save_stop_frame(sample_frame(colour=(i * 10 % 255, 80, 200)),
                                            "stop template matched", now=base + i))
     assert all(name and name.startswith("stop-") and name.endswith(".png") for name in names)
     assert len(set(names)) == len(names)
     files = sorted(path.name for path in (tmp_path / "reports").glob("stop-*.png"))
-    assert len(files) == STOP_FRAMES_MAX
-    assert files == sorted(names[-STOP_FRAMES_MAX:])           # oldest two were pruned
+    assert len(files) == keep
+    assert files == sorted(names[-keep:])                      # oldest two were pruned
     frames = state.list_stop_frames()
-    assert len(frames) == STOP_FRAMES_MAX
-    assert [frame["name"] for frame in frames] == sorted(names[-STOP_FRAMES_MAX:], reverse=True)
+    assert len(frames) == keep
+    assert [frame["name"] for frame in frames] == sorted(names[-keep:], reverse=True)
     assert all(frame["url"].startswith("/api/report/frames/") for frame in frames)
     saved = (tmp_path / "reports" / names[-1])
     image = decode_png(saved.read_bytes())
     assert image.shape[:2] == (90, 160)
     events = [ev["text"] for ev in state.log.since(0)[1]]
-    assert sum(1 for text in events if text.startswith("stop frame saved: ")) == STOP_FRAMES_MAX + 2
+    assert sum(1 for text in events if text.startswith("stop frame saved: ")) == keep + 2
     assert any("stop template matched" in text for text in events if text.startswith("stop frame saved: "))
 
 
@@ -252,3 +253,14 @@ def test_clear_stop_frames_endpoint_removes_every_png(tmp_path):
         assert client.get("/api/report/frames/latest").status_code == 404
         events = [ev["text"] for ev in state.log.since(0)[1]]
         assert any("stop frames cleared (2)" in text for text in events), events
+
+
+def test_stop_frame_keep_setting_changes_pruning_and_listing(tmp_path):
+    state = AppState(tmp_path, demo=True)
+    state.set_config({**state.config_json(), "stop_frame_keep": 3})
+    base = datetime(2026, 12, 15, 11, 0, 0).timestamp()
+    names = [state.save_stop_frame(sample_frame(colour=(i * 20 % 255, 60, 180)), "manual",
+                                   now=base + i) for i in range(5)]
+    files = sorted(path.name for path in (tmp_path / "reports").glob("stop-*.png"))
+    assert files == sorted(names[-3:]), files
+    assert [frame["name"] for frame in state.list_stop_frames()] == sorted(names[-3:], reverse=True)

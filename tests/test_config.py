@@ -944,3 +944,11 @@ def test_old_config_without_new_keys_loads_with_defaults():
     assert cfg.schedule_window_start == "" and cfg.schedule_window_end == ""
     assert cfg.save_stop_frame is True
     assert cfg.webhook_url == "" and cfg.webhook_events == ["stopped", "failure_limit", "auto_restart"]
+
+
+def test_stop_frame_keep_is_clamped_one_to_fifty():
+    assert Config().normalised().stop_frame_keep == 10
+    assert Config(stop_frame_keep=0).normalised().stop_frame_keep == 1
+    assert Config(stop_frame_keep=-5).normalised().stop_frame_keep == 1
+    assert Config(stop_frame_keep=999).normalised().stop_frame_keep == 50
+    assert Config(stop_frame_keep=25).normalised().stop_frame_keep == 25

@@ -24,7 +24,7 @@ from .templates import TemplateStore
 from .webhook import WebhookNotifier
 
 MAX_PIXEL_DIM = 8192
-STOP_FRAMES_MAX = 10
+STOP_FRAMES_MAX = 50              # ceiling for stop_frame_keep (the default keeps 10)
 STOP_FRAME_RE = re.compile(r"^stop-\d{8}-\d{6}-\d{3}(?:-\d+)?\.png$")
 SCHEDULE_TICK_S = 0.25             # how often the scheduler thread checks the clock
 SCHEDULE_RETRY_S = 30.0            # wait before retrying a routine that could not start
@@ -562,7 +562,12 @@ class AppState:
         self.log.info(f"stop frame saved: {name}" + (f" — {reason}" if reason else ""))
         return name
 
-    def _prune_stop_frames(self, keep: int = STOP_FRAMES_MAX) -> None:
+    def _stop_frame_keep(self) -> int:
+        """How many stop frames to keep: the `stop_frame_keep` setting, capped at STOP_FRAMES_MAX."""
+        return max(1, min(STOP_FRAMES_MAX, int(self.config.stop_frame_keep)))
+
+    def _prune_stop_frames(self, keep: int | None = None) -> None:
+        keep = self._stop_frame_keep() if keep is None else keep
         frames = sorted(self.reports_dir.glob("stop-*.png"), key=lambda path: path.name)
         if len(frames) <= keep:
             return
@@ -588,7 +593,7 @@ class AppState:
         return removed
 
     def list_stop_frames(self) -> list[dict]:
-        """Saved stop frames, newest first (bounded to the last 10)."""
+        """Saved stop frames, newest first (bounded to the `stop_frame_keep` setting)."""
         with self._frame_lock:
             if not self.reports_dir.is_dir():
                 return []
@@ -596,7 +601,7 @@ class AppState:
                      if path.is_file() and STOP_FRAME_RE.match(path.name)]
             paths.sort(key=lambda path: path.name, reverse=True)
             frames: list[dict] = []
-            for path in paths[:STOP_FRAMES_MAX]:
+            for path in paths[: self._stop_frame_keep()]:
                 try:
                     info = path.stat()
                 except OSError:
