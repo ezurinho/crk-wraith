@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from . import __version__
 from .adb import AdbError, detect_adb
 from .changelog import update_info
-from .report import build_report, render_markdown
+from .report import build_report, render_history_csv, render_markdown, summarize_history
 from .state import AppState, StateError
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -313,6 +313,23 @@ def create_app(state: AppState) -> FastAPI:
         if path is None:
             raise HTTPException(status_code=404, detail="no such stop frame")
         return Response(content=path.read_bytes(), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/history/summary")
+    def api_history_summary() -> Response:
+        runs = (state.snapshot().get("engine") or {}).get("history") or []
+        return JSONResponse(content=summarize_history(runs), headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/history/export")
+    def api_history_export(fmt: str = Query(default="csv", alias="format")) -> Response:
+        runs = (state.snapshot().get("engine") or {}).get("history") or []
+        if fmt.lower() == "json":
+            return JSONResponse(content={"runs": runs, "summary": summarize_history(runs)},
+                                headers={"Cache-Control": "no-store"})
+        now = datetime.now()
+        stamp = now.strftime("%Y%m%d-%H%M%S")
+        return Response(content=render_history_csv(runs), media_type="text/csv; charset=utf-8",
+                        headers={"Cache-Control": "no-store",
+                                 "Content-Disposition": f'attachment; filename="crk-history-{stamp}.csv"'})
 
     @app.get("/api/report")
     def api_report(fmt: str = Query(default="json", alias="format")) -> Response:

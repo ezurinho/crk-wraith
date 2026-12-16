@@ -389,3 +389,28 @@ def test_report_history_empty_says_no_runs_and_one_dry_run_reads_yes():
         {"duration_s": 5.0, "taps": 0, "ticks": 3, "failures": 2, "stop_reason": "failure limit", "dry": True}]})
     md = render_markdown(build_report(snap))
     assert "| failure limit | 5.0 | 0 | 3 | 2 | yes |" in md
+
+
+def test_history_summary_and_csv_aggregate_and_quote():
+    from crkwraith.report import render_history_csv, summarize_history
+
+    runs = [
+        {"started_at": 100, "ended_at": 112, "duration_s": 12.0, "ticks": 20, "taps": 4,
+         "failures": 1, "reconnects": 0, "recoveries": 2, "stop_reason": ""},
+        {"started_at": 200, "ended_at": 218, "duration_s": 18.0, "ticks": 30, "taps": 8,
+         "failures": 2, "reconnects": 1, "recoveries": 0, "stop_reason": "out, of tickets"},
+    ]
+    summary = summarize_history(runs)
+    assert summary["runs"] == 2
+    assert summary["clean_runs"] == 1 and summary["clean_pct"] == 50.0
+    assert summary["duration_s_avg"] == 15.0
+    assert summary["taps_avg"] == 6.0
+    assert summary["failures_total"] == 3 and summary["recoveries_total"] == 2
+    assert summary["top_stop_reason"] == "stopped by hand" or summary["top_stop_reason"] == "out, of tickets"
+    assert summarize_history([])["runs"] == 0 and summarize_history([])["clean_pct"] == 0.0
+    csv_text = render_history_csv(runs)
+    lines = csv_text.strip().splitlines()
+    assert lines[0] == "started_at,ended_at,duration_s,ticks,taps,failures,reconnects,recoveries,stop_reason"
+    assert len(lines) == 3
+    assert '"out, of tickets"' in lines[2]
+    assert "T" in lines[2] and lines[2].endswith(',18.0,30,8,2,1,0,"out, of tickets"')

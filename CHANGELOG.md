@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.40.0 — 2026-12-16
+
+### Added
+
+- **History summary** — the Routine card draws a flat summary grid above the finished-run rows: runs, clean percent, average time, average taps, total failures, total recoveries and the top stop reason. `GET /api/history/summary` returns the same aggregate.
+- **History CSV/JSON export** — **export csv** and **export json** buttons on the finished-runs header download every finished run (newest first) with the stamped `crk-history-<stamp>.csv` / `.json` names; CSV quotes fields per RFC style, JSON carries `{runs, summary}`. Backed by `GET /api/history/export?format=csv|json`.
+
+### Tests
+
+- 415 unit tests (+2: summary/CSV aggregation and quoting; `/api/history/summary` and `/api/history/export` shape, headers and default format); `tools/ui_check.py` 186 checks include the grid and CSV/JSON downloads.
+
 ## 1.39.0 — 2026-12-16
 
 ### Added

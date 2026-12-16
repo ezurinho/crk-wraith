@@ -697,9 +697,24 @@ select.input { appearance: none; padding-right: 26px; }
 .step-chip.recovery b { color: var(--teal); }
 .routine-empty { color: var(--dim); font-size: 12px; }
 .routine-history-title {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
   font-size: 10.5px; letter-spacing: 0.04em; color: var(--dim);
   text-transform: lowercase; margin: 2px 0 5px;
 }
+.routine-history-tools { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.history-summary {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px;
+  margin: 0 0 8px;
+}
+.history-summary[hidden] { display: none; }
+.history-stat {
+  border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px;
+  background: var(--panel-2, transparent); min-width: 0;
+  animation: step-in 160ms ease-out;
+}
+.history-stat b { display: block; font-family: var(--mono); font-size: 13px; color: var(--text);
+  font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-stat span { display: block; font-size: 10.5px; color: var(--dim); margin-top: 2px; }
 .routine-history { display: flex; flex-direction: column; gap: 2px; }
 .run-row {
   display: flex; align-items: baseline; gap: 8px; min-width: 0;

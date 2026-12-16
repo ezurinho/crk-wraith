@@ -218,3 +218,80 @@ def render_markdown(report: dict) -> str:
         lines.append("No stop frames saved.")
     lines.append("")
     return "\n".join(lines)
+
+
+def summarize_history(runs: list[dict], limit: int = HISTORY_ROWS) -> dict:
+    """Aggregate the newest finished runs: totals, averages and stop reasons. Pure."""
+    recent = [run for run in list(runs or [])[:limit] if isinstance(run, dict)]
+    count = len(recent)
+
+    def total(key: str) -> float:
+        value = 0.0
+        for run in recent:
+            try:
+                value += float(run.get(key) or 0)
+            except (TypeError, ValueError):
+                continue
+        return value
+
+    reasons: dict[str, int] = {}
+    for run in recent:
+        reason = str(run.get("stop_reason") or "").strip() or "stopped by hand"
+        reasons[reason] = reasons.get(reason, 0) + 1
+    clean = reasons.get("stopped by hand", 0)
+    top_reason = ""
+    if reasons:
+        top_reason = sorted(reasons.items(), key=lambda item: (-item[1], item[0]))[0][0]
+    duration = total("duration_s")
+    taps = total("taps")
+    return {
+        "runs": count,
+        "window": limit,
+        "clean_runs": clean,
+        "clean_pct": round(clean / count * 100, 1) if count else 0.0,
+        "duration_s_total": round(duration, 1),
+        "duration_s_avg": round(duration / count, 1) if count else 0.0,
+        "taps_total": int(taps),
+        "taps_avg": round(taps / count, 1) if count else 0.0,
+        "failures_total": int(total("failures")),
+        "recoveries_total": int(total("recoveries")),
+        "top_stop_reason": top_reason,
+        "stop_reasons": dict(sorted(reasons.items())),
+    }
+
+
+def _csv_cell(value: object) -> str:
+    text = "" if value is None else str(value)
+    if any(ch in text for ch in (",", chr(34), chr(13), chr(10))):
+        return chr(34) + text.replace(chr(34), chr(34) * 2) + chr(34)
+    return text
+
+
+def _stamp(epoch: object) -> str:
+    try:
+        return datetime.fromtimestamp(float(epoch)).isoformat(timespec="seconds")
+    except (TypeError, ValueError, OSError):
+        return ""
+
+
+def render_history_csv(runs: list[dict]) -> str:
+    """CSV with one row per finished run, newest first, stable columns. Pure."""
+    header = ("started_at", "ended_at", "duration_s", "ticks", "taps", "failures",
+              "reconnects", "recoveries", "stop_reason")
+    lines = [",".join(header)]
+    for run in list(runs or []):
+        if not isinstance(run, dict):
+            continue
+        cells = [
+            _stamp(run.get("started_at")),
+            _stamp(run.get("ended_at")),
+            str(run.get("duration_s") if run.get("duration_s") is not None else ""),
+            str(run.get("ticks") if run.get("ticks") is not None else ""),
+            str(run.get("taps") if run.get("taps") is not None else ""),
+            str(run.get("failures") if run.get("failures") is not None else ""),
+            str(run.get("reconnects") if run.get("reconnects") is not None else ""),
+            str(run.get("recoveries") if run.get("recoveries") is not None else ""),
+            str(run.get("stop_reason") or "").replace("\r", " ").replace("\n", " "),
+        ]
+        lines.append(",".join(_csv_cell(cell) for cell in cells))
+    return "\n".join(lines) + "\n"

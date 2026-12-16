@@ -357,6 +357,37 @@ def main() -> int:
                 state_hist = get_json(base, "/api/state")["engine"]
                 check(len(state_hist["history"]) >= 1 and len(state_hist["recent"]) >= 1,
                       "engine state exposes recent steps and finished-run history")
+
+                # ── run history summary + CSV/JSON export ──
+                check(page.locator("#historySummary").count() == 1
+                      and not page.locator("#historySummary").is_hidden(),
+                      "history summary grid appears once a run is recorded")
+                summary_text = page.inner_text("#historySummary")
+                check("runs" in summary_text and "avg time" in summary_text and "clean" in summary_text,
+                      "history summary shows runs, clean percent and average time")
+                with page.expect_download() as history_download:
+                    page.click("#btnHistoryCsv")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('history exported (csv)'))")
+                check(True, "history CSV export confirms with a toast")
+                history_csv = Path(history_download.value.path()).read_text(encoding="utf-8")
+                check(history_download.value.suggested_filename.startswith("crk-history-")
+                      and history_download.value.suggested_filename.endswith(".csv"),
+                      "history CSV downloads with the stamped name")
+                check(history_csv.splitlines()[0].startswith("started_at,ended_at,duration_s"),
+                      "history CSV header is stable")
+                check(len(history_csv.strip().splitlines()) >= 2,
+                      "history CSV carries at least one finished run")
+                history_summary = get_json(base, "/api/history/summary")
+                check(history_summary.get("runs", 0) >= 1 and "stop_reasons" in history_summary,
+                      "history summary endpoint aggregates runs and stop reasons")
+                with page.expect_download() as history_json_download:
+                    page.click("#btnHistoryJson")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('history exported (json)'))")
+                history_json = json.loads(Path(history_json_download.value.path()).read_text(encoding="utf-8"))
+                check(history_json_download.value.suggested_filename.endswith(".json")
+                      and history_json.get("runs"), "history JSON export downloads runs and summary")
                 wait_until(page, "() => Number(document.querySelector('#todayRuns').textContent) >= 1")
                 check(int(page.inner_text("#todayTaps")) >= 1,
                       "header today strip counts runs and taps from finished runs")

@@ -342,6 +342,37 @@
     runsEl.innerHTML = history.length
       ? history.slice(0, 6).map(runRowHtml).join('')
       : '<div class="routine-empty">no finished runs yet</div>';
+    const summaryEl = $('#historySummary');
+    if (summaryEl) {
+      if (history.length) {
+        const totalDur = history.reduce((sum, run) => sum + (Number(run.duration_s) || 0), 0);
+        const totalTaps = history.reduce((sum, run) => sum + (Number(run.taps) || 0), 0);
+        const totalFail = history.reduce((sum, run) => sum + (Number(run.failures) || 0), 0);
+        const totalRec = history.reduce((sum, run) => sum + (Number(run.recoveries) || 0), 0);
+        const clean = history.filter((run) => !String(run.stop_reason || '').trim()).length;
+        const reasons = new Map();
+        for (const run of history) {
+          const reason = String(run.stop_reason || '').trim() || 'stopped by hand';
+          reasons.set(reason, (reasons.get(reason) || 0) + 1);
+        }
+        const top = [...reasons.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+        const cells = [
+          ['runs', String(history.length)],
+          ['clean', `${Math.round((clean / history.length) * 100)}%`],
+          ['avg time', `${(totalDur / history.length).toFixed(1)}s`],
+          ['avg taps', `${(totalTaps / history.length).toFixed(1)}`],
+          ['failures', String(totalFail)],
+          ['recoveries', String(totalRec)],
+          ['top stop', top ? `${top[0]} ×${top[1]}` : '—'],
+        ];
+        summaryEl.hidden = false;
+        summaryEl.innerHTML = cells.map(([label, value]) =>
+          `<div class="history-stat" title="${esc(label)}: ${esc(value)}"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join('');
+      } else {
+        summaryEl.hidden = true;
+        summaryEl.innerHTML = '';
+      }
+    }
   }
 
   /* ── today summary strip ─────────────────────────────────────── */
@@ -435,6 +466,30 @@
     $('#stopFrameLink').href = src;
     $('#stopFrameThumb').src = src;
   }
+
+  async function exportHistory(format) {
+    const btn = format === 'csv' ? $('#btnHistoryCsv') : $('#btnHistoryJson');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    try {
+      const res = await fetch(`/api/history/export?format=${format}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      const header = res.headers.get('content-disposition') || '';
+      const match = /filename="?([^";]+)"?/i.exec(header);
+      const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-');
+      downloadText(match ? match[1] : `crk-history-${stamp}.${format}`, text,
+        format === 'csv' ? 'text/csv' : 'application/json');
+      toast(`history exported (${format})`, 'ok');
+    } catch (err) {
+      toast(`history export failed: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+    }
+  }
+
+  $('#btnHistoryCsv').addEventListener('click', () => exportHistory('csv'));
+  $('#btnHistoryJson').addEventListener('click', () => exportHistory('json'));
 
   $('#btnClearHistory').addEventListener('click', async () => {
     try {

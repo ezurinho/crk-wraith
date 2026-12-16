@@ -345,3 +345,32 @@ def test_config_roundtrip_new_engine_fields(client):
     bad = dict(raw, recover_taps=["nonsense"])
     res = client.put("/api/config", json=bad)
     assert res.status_code == 400 and "recover_taps" in res.json()["detail"]
+
+
+def test_history_summary_and_export_endpoints(client, monkeypatch):
+    runs = [
+        {"started_at": 100, "ended_at": 110, "duration_s": 10.0, "ticks": 5, "taps": 2,
+         "failures": 0, "reconnects": 0, "recoveries": 1, "stop_reason": "out of tickets"},
+        {"started_at": 200, "ended_at": 224, "duration_s": 24.0, "ticks": 9, "taps": 6,
+         "failures": 2, "reconnects": 1, "recoveries": 0, "stop_reason": ""},
+    ]
+    real_snapshot = client.state.snapshot
+
+    def snap_with_history():
+        snap = real_snapshot()
+        snap["engine"] = {**(snap.get("engine") or {}), "history": runs}
+        return snap
+
+    monkeypatch.setattr(client.state, "snapshot", snap_with_history)
+    summary = client.get("/api/history/summary")
+    assert summary.status_code == 200
+    body = summary.json()
+    assert body["runs"] == 2 and body["duration_s_avg"] == 17.0 and body["taps_total"] == 8
+    csv_res = client.get("/api/history/export?format=csv")
+    assert csv_res.status_code == 200
+    assert csv_res.headers["content-type"].startswith("text/csv")
+    assert 'filename="crk-history-' in csv_res.headers["content-disposition"]
+    assert csv_res.text.splitlines()[0].startswith("started_at,ended_at,duration_s")
+    json_res = client.get("/api/history/export?format=json")
+    assert json_res.status_code == 200 and json_res.json()["runs"] == runs
+    assert client.get("/api/history/export").text.splitlines()[0].startswith("started_at,")

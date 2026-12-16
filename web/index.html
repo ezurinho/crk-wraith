@@ -204,8 +204,13 @@
                 <button class="btn sm ghost" id="btnClearFrames" title="delete every saved stop frame">clear frames</button>
               </div>
               <div class="routine-history-title">finished runs
-                <button class="btn sm ghost" id="btnClearHistory" title="forget every finished run and delete reports/runs.jsonl">clear history</button>
+                <span class="routine-history-tools">
+                  <button class="btn sm ghost" id="btnHistoryCsv" title="download every finished run as CSV">export csv</button>
+                  <button class="btn sm ghost" id="btnHistoryJson" title="download every finished run and summary as JSON">export json</button>
+                  <button class="btn sm ghost" id="btnClearHistory" title="forget every finished run and delete reports/runs.jsonl">clear history</button>
+                </span>
               </div>
+              <div class="history-summary" id="historySummary" hidden></div>
               <div class="routine-history" id="runsBody"><div class="routine-empty">no finished runs yet</div></div>
             </div>
 
