@@ -441,6 +441,8 @@ select.input { appearance: none; padding-right: 26px; }
 .c-on { width: 42px; }
 .c-thresh { width: 150px; }
 .c-cd { width: 118px; }
+.c-jit { width: 64px; }
+.c-jit .a-jit { width: 100%; }
 .c-confirm { width: 68px; }
 .c-confirm .a-confirm { width: 100%; }
 .c-max { width: 78px; }

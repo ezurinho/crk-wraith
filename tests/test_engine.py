@@ -1870,3 +1870,34 @@ def test_auto_restart_starts_a_fresh_run_with_caps_rearmed(tmp_path):
     # one fire per run: the restarted run fired again instead of inheriting the parked cap
     assert engine.stats.restarts >= 2
     assert engine.stats.taps >= 2, f"cap was inherited across the restart: {engine.stats.taps} tap(s)"
+
+
+def test_cooldown_jitter_varies_the_wait_within_its_percent(tmp_path):
+    import random as _random
+    store, frame = play_store(tmp_path)
+    log = EventLog()
+    action = ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=1000, cooldown_jitter_pct=40)
+    cfg = Config(tick_ms=150, confidence=0.9, actions=[action]).normalised()
+    engine = Engine(FrameHub(SmallDevice(frame)), store, log, lambda: cfg, rng=_random.Random(7))
+    picks = [engine._next_cooldown(action) for _ in range(60)]
+    assert all(0.6 <= value <= 1.4 for value in picks), (min(picks), max(picks))
+    assert len({round(value, 4) for value in picks}) > 10, "jitter must actually vary the wait"
+    exact = ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=1000, cooldown_jitter_pct=0)
+    assert {engine._next_cooldown(exact) for _ in range(5)} == {1.0}
+
+
+def test_cooldown_jitter_drives_real_fire_gaps(tmp_path):
+    store, frame = play_store(tmp_path)
+    log = EventLog()
+    action = ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=400, cooldown_jitter_pct=50)
+    cfg = Config(tick_ms=100, confidence=0.9, actions=[action], idle_limit_ticks=0).normalised()
+    device = SmallDevice(frame)
+    engine = Engine(FrameHub(device), store, log, lambda: cfg, rng=__import__("random").Random(11))
+    try:
+        engine.start()
+        assert wait_until(lambda: len(device.tap_times) >= 3, timeout=6.0), device.tap_times
+        gaps = [b - a for a, b in zip(device.tap_times, device.tap_times[1:], strict=False)]
+    finally:
+        engine.stop()
+    assert all(gap >= 0.19 for gap in gaps), gaps      # 400 ms * 0.5 floor minus tick slack
+    assert all(gap <= 0.90 for gap in gaps), gaps      # 400 ms * 1.5 plus one 100 ms tick

@@ -11,7 +11,7 @@ import cv2
 import numpy as np
 
 from .adb import AdbError
-from .config import Config
+from .config import ActionSpec, Config
 from .events import EventLog
 from .matcher import all_matches, best_match, best_score, scale_roi
 from .templates import TemplateStore
@@ -142,6 +142,7 @@ class Engine:
         self._pause = threading.Event()     # manual pause from the dashboard: skips ticks, keeps the run alive
         self._epoch = 0                     # bumped by reset_state(): clears per-action memory on the next tick
         self._fired: dict[str, float] = {}
+        self._cooldown_for: dict[str, float] = {}   # effective cooldown chosen at the last fire (jittered)
         self._lock = threading.Lock()
 
     @property
@@ -162,6 +163,7 @@ class Engine:
             self._stop.clear()
             self._pause.clear()
             self._fired.clear()
+            self._cooldown_for.clear()
             self.stats = EngineStats(running=True, dry=dry, started_at=time.time())
             self._thread = threading.Thread(target=self._run, name="crk-engine", daemon=True)
             self._thread.start()
@@ -171,6 +173,7 @@ class Engine:
         """Forget cooldowns and confirmation/presence memory (used when the live config is swapped)."""
         with self._lock:
             self._fired.clear()
+            self._cooldown_for.clear()
             self._epoch += 1
 
     def pause(self) -> bool:
@@ -212,6 +215,7 @@ class Engine:
             self.stats = EngineStats(running=self.running, dry=dry, started_at=time.time(), stop_reason=reason,
                                      paused=self._pause.is_set())
             self._fired.clear()
+            self._cooldown_for.clear()
             self._epoch += 1
         self._log.info("engine counters reset")
 
@@ -401,7 +405,7 @@ class Engine:
                         continue
                     if streak < action.confirm_ticks:
                         continue    # needs N consecutive matching ticks before it may fire
-                    cooldown = action.cooldown_ms / 1000.0
+                    cooldown = self._cooldown_for.get(action.name, action.cooldown_ms / 1000.0)
                     if now - self._fired.get(action.name, 0.0) < cooldown:
                         continue
                     stats = self.stats              # one snapshot: a reset mid-tick must not split the counter write
@@ -426,6 +430,7 @@ class Engine:
                                        + extra + mode)
                     self._fired[action.name] = time.monotonic()
                     tapped_at = self._fired[action.name]
+                    self._cooldown_for[action.name] = self._next_cooldown(action)
                     streaks[action.name] = 0             # every repeat re-earns its confirmation
                     restart_streak = 0
                     if action.require_gone:
@@ -542,6 +547,7 @@ class Engine:
         self.stats.started_at = time.time()   # a fresh run: uptime and max_runtime restart
         self.stats.restarts += 1
         self._fired.clear()                   # cooldowns and max_fires caps belong to the finished run
+        self._cooldown_for.clear()
         self.stats.action_counts.clear()
         self._epoch += 1                      # the epoch block clears streaks, gone waits and parked announcements
         if announce:
@@ -550,6 +556,14 @@ class Engine:
         # the callers `continue`, which skips the end-of-tick wait: pay one tick period here
         self._stop.wait(max(0.0, self._period(cfg)))
         return True
+
+    def _next_cooldown(self, action: ActionSpec) -> float:
+        """Cooldown applied after this fire: the action's own value +- cooldown_jitter_pct."""
+        base = action.cooldown_ms / 1000.0
+        if action.cooldown_jitter_pct:
+            spread = action.cooldown_jitter_pct / 100.0
+            return max(0.0, base * (1.0 + self._rng.uniform(-spread, spread)))
+        return base
 
     def _period(self, cfg: Config) -> float:
         base = cfg.tick_ms / 1000.0

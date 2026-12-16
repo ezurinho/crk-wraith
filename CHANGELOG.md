@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.16.0 — 2026-12-15
+
+### Added
+
+- **Per-action cooldown jitter** — `ActionSpec.cooldown_jitter_pct` (`crkwraith/config.py`, int `0..100`, default `0`; `to_json`; `from_json` via `_as_int_default`). After each fire the engine picks the cooldown that fire will wait as `cooldown_ms * (1 ± pct/100)` with the engine's own RNG (`Engine._next_cooldown`, stored in `_cooldown_for` and cleared with `_fired` on reset, epoch change and auto-restart), so the gap between repeats is not a fixed metronome. `0` keeps the exact `cooldown_ms`.
+
+### Fixed
+
+- Cooldown jitter is chosen once per fire and remembered for the wait after it (not re-rolled per tick), and clears with `_fired` on reset, epoch change and auto-restart.
+
+### Tests
+
+- 309 → 312 (+3). Per file: adb 20, changelog 11, config 69 (+1), doctor 28, engine 76 (+2), matcher 19, presets 5, probe 9, profiles 28, report 11, routine 9, server 16, templates 11 = 312. New coverage: `cooldown_jitter_pct` default/null/numeric string/clamp 0..100/round-trip/disk (config); `_next_cooldown` stays inside `cooldown_ms * (1 ± pct)` and actually varies, `0` returns the exact base, and real fire gaps stay inside the jitter window (engine). `tools/ui_check.py` 87 → 90 (the `±%` header sits after `cooldown ms`, the new row starts at 0 in a 0–100 input, the input saves `cooldown_jitter_pct: 25`).
+
 ## 1.15.0 — 2026-12-15
 
 ### Added

@@ -325,9 +325,14 @@ def main() -> int:
                 # ── actions editor: add, validation error, save, export, import ──
                 page.click('.nav-btn[data-view="actions"]')
                 wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 4")
-                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 13
+                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 14
                       and page.locator("#actionsTable thead th.c-max").inner_text().strip() == "max",
-                      "action table header carries the max column (13 columns)")
+                      "action table header carries the max column (14 columns)")
+                check(page.locator("#actionsTable thead th.c-jit").inner_text().strip() == "±%"
+                      and page.evaluate(
+                          "() => { const h = [...document.querySelectorAll('#actionsTable thead th')]"
+                          ".map(t => t.textContent.trim()); return h.indexOf('±%') === h.indexOf('cooldown ms') + 1; }"),
+                      "cooldown jitter column sits right after the cooldown column")
                 check(page.locator("#actionsTable thead th.c-gate").inner_text().strip() == "gate",
                       "action table header carries the gate column")
                 check(page.evaluate(
@@ -340,6 +345,10 @@ def main() -> int:
                 check(last_name.input_value() == "action-5", "add action appends a new row")
                 check(page.locator("#actionsBody tr:last-child .a-max").input_value() == "0",
                       "new action row starts with max 0")
+                check(page.locator("#actionsBody tr:last-child .a-jit").input_value() == "0"
+                      and page.get_attribute("#actionsBody tr:last-child .a-jit", "min") == "0"
+                      and page.get_attribute("#actionsBody tr:last-child .a-jit", "max") == "100",
+                      "new action row starts with cooldown jitter 0 in a 0-100 input")
                 check(page.evaluate(
                     "() => { const s = document.querySelector('#actionsBody tr:last-child .a-gate');"
                     " return s.value === '' && s.selectedOptions[0].textContent.trim() === '(none)'; }"),
@@ -356,11 +365,14 @@ def main() -> int:
                 last_name.fill("bonus")
                 page.locator("#actionsBody tr:last-child .a-template").select_option("play")
                 page.locator("#actionsBody tr:last-child .a-max").fill("2")
+                page.locator("#actionsBody tr:last-child .a-jit").fill("25")
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')].some(t => t.textContent.includes('config saved'))")
                 check(len(get_json(base, "/api/config")["actions"]) == 5, "save config stores the new action")
                 check(get_json(base, "/api/config")["actions"][-1]["max_fires"] == 2,
                       "max fires input saves max_fires to the config")
+                check(get_json(base, "/api/config")["actions"][-1].get("cooldown_jitter_pct") == 25,
+                      "cooldown jitter input saves cooldown_jitter_pct to the config")
                 toast_seq = page.evaluate(
                     "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
                     ".map(t => Number(t.dataset.seq || 0)))")

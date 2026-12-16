@@ -770,6 +770,7 @@
         </div>
       </td>
       <td class="c-cd"><input class="input sm a-cd" type="number" min="0" max="600000" step="50" value="${Number(action.cooldown_ms)}"></td>
+      <td class="c-jit"><input class="input sm a-jit" type="number" min="0" max="100" step="5" value="${Number(action.cooldown_jitter_pct ?? 0)}" title="vary this action's cooldown by +- this percent after each fire (0 = exact)"></td>
       <td class="c-confirm"><input class="input sm a-confirm" type="number" min="1" max="10" step="1" value="${Number(action.confirm_ticks ?? 1)}" title="consecutive matching ticks before firing"></td>
       <td class="c-max"><input class="input sm a-max" type="number" min="0" max="1000000" step="1" value="${Number(action.max_fires ?? 0)}" title="fire at most N times per run (0 = unlimited)"></td>
       <td class="c-gone"><input type="checkbox" class="chk a-gone" title="wait until the template leaves the screen before firing again" ${action.require_gone ? 'checked' : ''}></td>
@@ -807,6 +808,12 @@
     tr.querySelector('.a-confirm').addEventListener('input', (ev) => {
       const n = Number(ev.target.value);
       action.confirm_ticks = Number.isFinite(n) ? Math.max(1, Math.min(10, n)) : 1;
+      markDirty();
+    });
+    tr.querySelector('.a-jit').addEventListener('change', (ev) => { ev.target.value = Number(action.cooldown_jitter_pct ?? 0); });
+    tr.querySelector('.a-jit').addEventListener('input', (ev) => {
+      const n = Number(ev.target.value);
+      action.cooldown_jitter_pct = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.trunc(n))) : 0;
       markDirty();
     });
     tr.querySelector('.a-max').addEventListener('change', (ev) => { ev.target.value = Number(action.max_fires ?? 0); });
@@ -932,6 +939,7 @@
       confirm_ticks: 1,
       max_fires: 0,
       gate_template: null,
+      cooldown_jitter_pct: 0,
       require_gone: false,
       tap_all: false,
       tap: null,

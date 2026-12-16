@@ -719,3 +719,20 @@ def test_old_config_without_auto_restart_keys_loads_off(tmp_path):
     loaded = Config.load(path)
     assert loaded.auto_restart is False
     assert loaded.auto_restart_wait_s == 0
+
+
+def test_cooldown_jitter_defaults_parses_clamps_and_roundtrips(tmp_path):
+    assert ActionSpec(name="play", template="play").cooldown_jitter_pct == 0
+    assert ActionSpec.from_json({"name": "play", "template": "play"}).cooldown_jitter_pct == 0
+    assert ActionSpec.from_json({"name": "play", "template": "play", "cooldown_jitter_pct": None}).cooldown_jitter_pct == 0
+    assert ActionSpec.from_json({"name": "play", "template": "play", "cooldown_jitter_pct": "25"}).normalised().cooldown_jitter_pct == 25
+    assert ActionSpec(name="play", template="play", cooldown_jitter_pct=-5).normalised().cooldown_jitter_pct == 0
+    assert ActionSpec(name="play", template="play", cooldown_jitter_pct=400).normalised().cooldown_jitter_pct == 100
+    spec = ActionSpec(name="play", template="play", cooldown_ms=1000, cooldown_jitter_pct=30).normalised()
+    assert spec.to_json()["cooldown_jitter_pct"] == 30
+    again = ActionSpec.from_json(spec.to_json()).normalised()
+    assert again.cooldown_jitter_pct == 30
+    cfg = Config(actions=[spec])
+    cfg.save(tmp_path / "config.json")
+    loaded = Config.load(tmp_path / "config.json")
+    assert loaded.actions[0].cooldown_jitter_pct == 30

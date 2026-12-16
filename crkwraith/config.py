@@ -61,6 +61,7 @@ class ActionSpec:
     template: str
     threshold: float = 0.82
     cooldown_ms: int = 900
+    cooldown_jitter_pct: int = 0          # random +-% on the cooldown actually applied after each fire
     tap: list[int] | None = None          # fixed device point; wins over the match centre
     offset: list[int] = field(default_factory=lambda: [0, 0])
     roi: list[int] | None = None          # [x, y, w, h] search window; None = whole screen
@@ -94,6 +95,7 @@ class ActionSpec:
             template=sanitize_name(self.template),
             threshold=round(clamp(float(self.threshold), 0.05, 0.999), 3),
             cooldown_ms=int(clamp(int(self.cooldown_ms), 0, 600_000)),
+            cooldown_jitter_pct=int(clamp(_as_int_default(self.cooldown_jitter_pct, 0), 0, 100)),
             tap=tap,
             offset=[int(offset[0]), int(offset[1])],
             roi=roi,
@@ -111,6 +113,7 @@ class ActionSpec:
             "template": self.template,
             "threshold": self.threshold,
             "cooldown_ms": self.cooldown_ms,
+            "cooldown_jitter_pct": self.cooldown_jitter_pct,
             "tap": list(self.tap) if self.tap else None,
             "offset": list(self.offset),
             "roi": list(self.roi) if self.roi else None,
@@ -143,6 +146,7 @@ class ActionSpec:
                 template=str(raw["template"]),
                 threshold=float(raw.get("threshold", 0.82)),
                 cooldown_ms=int(raw.get("cooldown_ms", 900)),
+                cooldown_jitter_pct=_as_int_default(raw.get("cooldown_jitter_pct"), 0),
                 tap=tap,
                 offset=list(raw.get("offset", [0, 0])),
                 roi=list(roi) if roi is not None else None,
