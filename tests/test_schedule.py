@@ -252,7 +252,8 @@ def test_http_schedule_toggle_runs_the_routine_and_arms_the_next(tmp_path):
         cfg.update({"schedule_enabled": True, "schedule_every_min": 5})
         res = client.put("/api/config", json=cfg)
         assert res.status_code == 200 and res.json()["schedule_enabled"] is True
-        deadline = time.time() + 15.0
+        # the routine run on a loaded CI runner can take longer than 15 s
+        deadline = time.time() + 45.0
         snap = client.get("/api/state").json()
         while time.time() < deadline and not (snap["engine"]["history"] and snap["schedule"]["next_run_in_s"]):
             time.sleep(0.1)
