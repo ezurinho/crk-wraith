@@ -60,6 +60,42 @@ def seconds_to_window(now: float, start: str = "", end: str = "") -> float:
     return max(0.0, opens.timestamp() - now)
 
 
+def parse_times(raw: object) -> list[int]:
+    """'09:00, 21:30' -> sorted unique minutes since midnight; junk entries are dropped."""
+    out: set[int] = set()
+    for item in str(raw or "").replace(";", ",").split(","):
+        chunk = item.strip()
+        if not chunk:
+            continue
+        try:
+            minutes = parse_hhmm(chunk)
+        except (ValueError, TypeError):
+            continue
+        if minutes is not None and 0 <= minutes < 24 * 60:
+            out.add(minutes)
+    return sorted(out)
+
+
+def clean_times(raw: object) -> str:
+    """Canonical 'HH:MM,HH:MM' list (sorted, deduped, at most 24 entries); blank stays blank."""
+    return ",".join(f"{m // 60:02d}:{m % 60:02d}" for m in parse_times(raw)[:24])
+
+
+def next_clock_at(now: float, times: list[int], days: str = ALL_DAYS) -> float | None:
+    """Earliest timestamp strictly after `now` at one of the HH:MM minutes on an allowed weekday."""
+    if not times:
+        return None
+    moment = datetime.fromtimestamp(now)
+    for offset in range(9):
+        day = moment + timedelta(days=offset)
+        for minute in times:
+            cand = day.replace(hour=minute // 60, minute=minute % 60, second=0, microsecond=0)
+            stamp = cand.timestamp()
+            if stamp > now and day_allowed(stamp, days):
+                return stamp
+    return None
+
+
 def next_eligible_at(candidate: float, start: str = "", end: str = "", days: str = ALL_DAYS) -> float:
     """Earliest time >= candidate that falls on an allowed day and inside the window (8-day scan)."""
     moment = candidate

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.59.0 — 2026-12-16
+
+### Added
+
+- **Fixed schedule times** — new `schedule_times` config field (`"09:00,21:30"`, input `#cfgScheduleTimes` in the schedule card, normalised by `clean_times()` to a sorted deduped HH:MM list, max 24 entries, blank = old every-N-minutes cadence). When set, the scheduler arms the next clock time (`next_clock_at()`, honouring `schedule_days`) instead of `moment + every_min`, the daily window is ignored, and the Routine card line reads `auto at 09:00,21:30 · next …`; `_schedule_json()` reports `times`.
+- **`crkwraith/scheduler.py`**: `parse_times()`, `clean_times()`, `next_clock_at()` — pure helpers, no clock side effects.
+
+### Tests
+
+- 453 → 458 unit tests (+3 in `tests/test_schedule.py`: parsing/cleaning, next clock minute incl. day masks, schedule json + tick waiting for the clock; +1 in `tests/test_config.py`: normalisation; `tests/test_frames.py` snapshot default now expects `times`); `tools/ui_check.py` 238 → 241 (times saved and normalised, cadence line switches to `auto at …` without window, clearing returns to every 15 min).
+
 ## 1.58.0 — 2026-12-16
 
 ### Added

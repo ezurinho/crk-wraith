@@ -932,6 +932,24 @@ def main() -> int:
                     "saved schedule and webhook values come back into the inputs")
                 page.click('.nav-btn[data-view="control"]')
                 wait_until(page, "() => document.querySelector('#routineSchedule').textContent.includes('auto every 15 min')")
+                # fixed times: typing a HH:MM list switches the cadence line from every N min to the clock times
+                page.click('.nav-btn[data-view="actions"]')
+                page.fill("#cfgScheduleTimes", "21:30, 09:00")
+                page.click("#btnSaveConfig")
+                wait_json(base, "/api/config", lambda c: c.get("schedule_times") == "09:00,21:30")
+                page.click('.nav-btn[data-view="control"]')
+                wait_until(page, "() => document.querySelector('#routineSchedule').textContent.includes('auto at 09:00,21:30')")
+                check(get_json(base, "/api/state")["schedule"]["times"] == "09:00,21:30",
+                      "fixed times are cleaned to a sorted HH:MM list in the schedule payload")
+                check(not page.evaluate("() => document.querySelector('#routineSchedule').textContent.includes('window')"),
+                      "fixed times drop the daily window from the schedule line")
+                page.click('.nav-btn[data-view="actions"]')
+                page.fill("#cfgScheduleTimes", "")
+                page.click("#btnSaveConfig")
+                wait_json(base, "/api/config", lambda c: c.get("schedule_times") == "")
+                page.click('.nav-btn[data-view="control"]')
+                wait_until(page, "() => document.querySelector('#routineSchedule').textContent.includes('auto every 15 min')")
+                check(True, "clearing fixed times returns to the every N min cadence")
                 check("window 08:00–23:00" in page.inner_text("#routineSchedule")
                       and page.is_checked("#routineAuto"),
                       f"routine card shows the schedule row and auto toggle ({page.inner_text('#routineSchedule')})")

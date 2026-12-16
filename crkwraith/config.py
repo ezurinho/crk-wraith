@@ -5,6 +5,8 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .scheduler import clean_times
 from urllib.parse import urlsplit
 
 NAME_RE = re.compile(r"[^a-z0-9_-]+")
@@ -268,6 +270,7 @@ class Config:
     schedule_enabled: bool = False        # run routine automatically every schedule_every_min minutes
     schedule_every_min: int = 60          # 5..1440 minutes between automatic routine runs
     schedule_max_runs: int = 0            # 0 = unlimited; disarm the schedule after N automatic runs
+    schedule_times: str = ""              # "09:00,21:30"; non-empty runs at those clock times instead of every_min
     schedule_window_start: str = ""       # "HH:MM"; blank = any time (window needs both ends)
     schedule_window_end: str = ""
     schedule_days: str = "1234567"        # ISO weekdays the schedule may fire on; 1=Mon .. 7=Sun
@@ -368,6 +371,7 @@ class Config:
             schedule_enabled=_as_bool(self.schedule_enabled),
             schedule_every_min=int(clamp(_as_int_default(self.schedule_every_min, 60), 5, 1440)),
             schedule_max_runs=int(clamp(_as_int_default(self.schedule_max_runs, 0), 0, 10000)),
+            schedule_times=clean_times(self.schedule_times),
             schedule_window_start=window_start,
             schedule_window_end=window_end,
             schedule_days=clean_days(self.schedule_days),
@@ -411,6 +415,7 @@ class Config:
             "schedule_enabled": self.schedule_enabled,
             "schedule_every_min": self.schedule_every_min,
             "schedule_max_runs": self.schedule_max_runs,
+            "schedule_times": self.schedule_times,
             "schedule_window_start": self.schedule_window_start,
             "schedule_window_end": self.schedule_window_end,
             "schedule_days": self.schedule_days,
@@ -460,6 +465,7 @@ class Config:
             schedule_enabled=_as_bool(raw.get("schedule_enabled", False)),
             schedule_every_min=_as_int_default(raw.get("schedule_every_min"), 60),
             schedule_max_runs=_as_int_default(raw.get("schedule_max_runs", 0), 0),
+            schedule_times=str(raw.get("schedule_times") or ""),
             schedule_window_start=str(raw.get("schedule_window_start") or ""),
             schedule_window_end=str(raw.get("schedule_window_end") or ""),
             schedule_days=str(raw.get("schedule_days", "1234567")),

@@ -471,18 +471,20 @@
     const s = sched || {};
     const every = Number(s.every_min) || 60;
     if (!s.enabled) return 'auto off';
-    const windowText = s.window_start && s.window_end ? ` · window ${s.window_start}–${s.window_end}` : '';
+    const times = String(s.times || '').trim();
+    const cadence = times ? `auto at ${times}` : `auto every ${every} min`;
+    const windowText = !times && s.window_start && s.window_end ? ` · window ${s.window_start}–${s.window_end}` : '';
     const daysText = s.days && s.days !== '1234567' ? ` · days ${s.days}` : '';
     const cap = Number(s.max_runs) > 0 ? ` · ${Number(s.runs_done) || 0}/${Number(s.max_runs)}` : '';
     if (s.cap_reached) return `auto off · max runs reached${cap}`;
-    if (running) return `auto every ${every} min${windowText}${daysText}${cap} · running now`;
-    if (s.next_run_in_s === null || s.next_run_in_s === undefined) return `auto every ${every} min${windowText}${daysText}${cap} · next —`;
+    if (running) return `${cadence}${windowText}${daysText}${cap} · running now`;
+    if (s.next_run_in_s === null || s.next_run_in_s === undefined) return `${cadence}${windowText}${daysText}${cap} · next —`;
     const when = s.day_allowed === false
       ? `off day · next in ${formatCountdown(s.next_run_in_s)}`
       : s.in_window === false
         ? `window opens in ${formatCountdown(s.next_run_in_s)}`
         : `next ${formatCountdown(s.next_run_in_s)}`;
-    return `auto every ${every} min${windowText}${daysText}${cap} · ${when}`;
+    return `${cadence}${windowText}${daysText}${cap} · ${when}`;
   }
 
   function renderSchedule(snap) {
@@ -1557,6 +1559,7 @@
     $('#cfgDailyGoal').value = cfg.daily_tap_goal ?? 0;
     $('#cfgScheduleEnabled').checked = cfg.schedule_enabled ?? false;
     $('#cfgScheduleEvery').value = cfg.schedule_every_min ?? 60;
+    $('#cfgScheduleTimes').value = cfg.schedule_times ?? '';
     $('#cfgScheduleMax').value = cfg.schedule_max_runs ?? 0;
     $('#cfgScheduleStart').value = cfg.schedule_window_start ?? '';
     $('#cfgScheduleEnd').value = cfg.schedule_window_end ?? '';
@@ -1669,6 +1672,11 @@
     if (!state.draft) return;
     const n = Math.round(Number(ev.target.value || 60));
     state.draft.schedule_every_min = Math.max(5, Math.min(1440, n));
+    markDirty();
+  });
+  $('#cfgScheduleTimes').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    state.draft.schedule_times = ev.target.value.trim();
     markDirty();
   });
   $('#cfgScheduleMax').addEventListener('input', (ev) => {

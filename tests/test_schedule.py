@@ -329,3 +329,55 @@ def test_schedule_tick_skips_off_days_and_arms_the_next_one(tmp_path):
     state.set_config({**state.config_json(), "schedule_days": "1234567"})
     assert state.schedule_tick(t0 + 2)["day_allowed"] is True
     assert len(calls) == 1 and fake.running is True
+
+
+# -- fixed clock times ------------------------------------------------------
+
+
+def test_parse_and_clean_times_drop_junk_and_sort():
+    from crkwraith.scheduler import clean_times, parse_times
+
+    assert parse_times("21:30, 09:00;09:00, junk, 24:00, 7") == [540, 1290]
+    assert clean_times("21:30, 09:00;09:00, junk") == "09:00,21:30"
+    assert clean_times("") == "" and clean_times(None) == ""
+    many = ",".join(f"{h:02d}:00" for h in range(24)) + ",23:30"
+    assert len(parse_times(clean_times(many))) == 24
+
+
+def test_next_clock_at_picks_the_next_allowed_minute():
+    from crkwraith.scheduler import next_clock_at
+
+    base = datetime(2026, 12, 15, 10, 0, 0)          # Tuesday
+    times = [9 * 60, 21 * 60 + 30]
+    same_day = datetime.fromtimestamp(next_clock_at(base.timestamp(), times))
+    assert same_day == datetime(2026, 12, 15, 21, 30, 0)
+    later = datetime.fromtimestamp(next_clock_at(datetime(2026, 12, 15, 22, 0, 0).timestamp(), times))
+    assert later == datetime(2026, 12, 16, 9, 0, 0)
+    # Saturday only: from a Sunday noon the next 09:00 slot is Saturday the 26th
+    sunday = datetime(2026, 12, 20, 12, 0, 0)
+    saturday = datetime.fromtimestamp(next_clock_at(sunday.timestamp(), times, "6"))
+    assert saturday == datetime(2026, 12, 26, 9, 0, 0)
+    assert next_clock_at(base.timestamp(), []) is None
+
+
+def test_schedule_json_reports_the_next_fixed_time(tmp_path):
+    state = AppState(tmp_path, demo=True)
+    state.scheduler_stop()
+    moment = datetime(2026, 12, 15, 10, 0, 0).timestamp()
+    state.set_config({**state.config.to_json(), "schedule_enabled": True, "schedule_times": "21:30,09:00"})
+    sched = state._schedule_json(now=moment)
+    assert sched["times"] == "09:00,21:30"
+    nxt = datetime.fromtimestamp(sched["next_run_at"])
+    assert nxt == datetime(2026, 12, 15, 21, 30, 0)
+    assert sched["next_run_in_s"] > 0
+
+
+def test_fixed_times_wait_for_the_clock_instead_of_firing_now(tmp_path):
+    state, fake, calls = make_state(tmp_path, schedule_enabled=True, schedule_times="09:00,21:30")
+    state.device.connected = True
+    state._next_run_at = None            # arm from the fake clock, not from the wall clock
+    tuesday = datetime(2026, 12, 15, 10, 0, 0).timestamp()
+    res = state.schedule_tick(tuesday)
+    assert res["next_run_in_s"] > 0 and calls == []
+    state.schedule_tick(datetime(2026, 12, 15, 21, 30, 5).timestamp())
+    assert len(calls) == 1 and fake.running_flag is True

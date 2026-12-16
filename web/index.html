@@ -438,6 +438,11 @@
               <span class="muted">wait between automatic routine runs</span>
             </label>
             <label class="field">
+              <span>Fixed times (HH:MM,HH:MM — blank = every N min)</span>
+              <input class="input sm" id="cfgScheduleTimes" placeholder="09:00,21:30" spellcheck="false">
+              <span class="muted">runs at those clock times instead of the interval; the daily window is ignored</span>
+            </label>
+            <label class="field">
               <span>Max runs (0 = unlimited)</span>
               <input class="input sm" id="cfgScheduleMax" type="number" min="0" max="10000" step="1">
               <span class="muted">disarms the schedule after this many automatic runs</span>

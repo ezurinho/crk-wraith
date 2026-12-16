@@ -234,7 +234,7 @@ def test_state_snapshot_exposes_today_and_schedule_defaults(tmp_path):
     assert snap["today"]["date"] == datetime.now().date().isoformat()
     assert snap["today"]["runs"] == 0 and snap["today"]["taps"] == 0 and snap["today"]["failures"] == 0
     assert snap["schedule"] == {
-        "enabled": False, "every_min": 60, "window_start": "", "window_end": "",
+        "enabled": False, "every_min": 60, "times": "", "window_start": "", "window_end": "",
         "days": "1234567", "day_allowed": True,
         "in_window": True, "next_run_at": None, "next_run_in_s": None,
         "runs_done": 0, "max_runs": 0, "cap_reached": False,

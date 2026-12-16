@@ -22,7 +22,7 @@ from .engine import Engine, FrameHub
 from .events import EventLog
 from .probe import check_templates, probe_actions
 from .report import build_report, render_markdown
-from .scheduler import day_allowed, in_window, next_eligible_at
+from .scheduler import day_allowed, in_window, next_clock_at, next_eligible_at, parse_times
 from .templates import TemplateStore
 from .webhook import WebhookNotifier
 
@@ -416,7 +416,7 @@ class AppState:
             self._seen_running = False
             if cfg.schedule_enabled and engine is not None:
                 # manual Stop resets the timer: the next automatic run waits a full interval from now
-                self._next_run_at = time.time() + cfg.schedule_every_min * 60.0
+                self._next_run_at = self._arm_next(cfg, time.time())
                 self._schedule_warned = ""
         return self.snapshot()["engine"]
 
@@ -504,8 +504,23 @@ class AppState:
                 self._scheduled_runs = 0
                 self._save_scheduled_runs()
                 # first automatic run is due now when the loop is idle; a running loop arms N min after it ends
-                self._next_run_at = None if engine_running else time.time()
+                if engine_running:
+                    self._next_run_at = None
+                elif parse_times(new.schedule_times):
+                    self._next_run_at = self._arm_next(new, time.time())
+                else:
+                    self._next_run_at = time.time()
                 self._schedule_warned = ""
+
+    @staticmethod
+    def _arm_next(cfg: Config, moment: float) -> float:
+        """When the next automatic run is due: the next clock time when schedule_times is set, else N min."""
+        times = parse_times(cfg.schedule_times)
+        if times:
+            upcoming = next_clock_at(moment, times, cfg.schedule_days)
+            if upcoming is not None:
+                return upcoming
+        return moment + cfg.schedule_every_min * 60.0
 
     def _schedule_json(self, now: float | None = None) -> dict:
         moment = time.time() if now is None else float(now)
@@ -517,13 +532,18 @@ class AppState:
         cap_reached = cfg.schedule_max_runs > 0 and runs_done >= cfg.schedule_max_runs
         if cap_reached:
             next_at = None
+        times = parse_times(cfg.schedule_times)
         eligible = None
         if cfg.schedule_enabled and next_at is not None:
-            eligible = next_eligible_at(next_at, cfg.schedule_window_start, cfg.schedule_window_end,
-                                        cfg.schedule_days)
+            if times:
+                eligible = next_clock_at(moment, times, cfg.schedule_days)
+            else:
+                eligible = next_eligible_at(next_at, cfg.schedule_window_start, cfg.schedule_window_end,
+                                            cfg.schedule_days)
         return {
             "enabled": bool(cfg.schedule_enabled),
             "every_min": int(cfg.schedule_every_min),
+            "times": cfg.schedule_times,
             "window_start": cfg.schedule_window_start,
             "window_end": cfg.schedule_window_end,
             "days": cfg.schedule_days,
@@ -556,18 +576,20 @@ class AppState:
                     self._seen_running = True
                 else:
                     self._seen_running = False
+                    times = parse_times(cfg.schedule_times)
                     if was_running:
                         # a run just finished or was stopped: next one a full interval later
-                        self._next_run_at = moment + cfg.schedule_every_min * 60.0
+                        self._next_run_at = self._arm_next(cfg, moment)
                         self._schedule_warned = ""
                     elif self._next_run_at is None:
-                        self._next_run_at = moment
+                        self._next_run_at = self._arm_next(cfg, moment) if times else moment
                     capped = cfg.schedule_max_runs > 0 and self._scheduled_runs >= cfg.schedule_max_runs
                     if capped:
                         self._next_run_at = None
+                    inside = bool(times) or in_window(moment, cfg.schedule_window_start,
+                                                      cfg.schedule_window_end, cfg.schedule_days)
                     if (not capped and self._next_run_at is not None and moment >= self._next_run_at
-                            and in_window(moment, cfg.schedule_window_start, cfg.schedule_window_end,
-                                          cfg.schedule_days)):
+                            and inside):
                         if engine is not None and device is not None and getattr(device, "connected", False):
                             should_start = True
         if should_start:

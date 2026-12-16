@@ -1003,3 +1003,10 @@ def test_daily_tap_goal_shows_in_the_snapshot_config(tmp_path):
     state.config.daily_tap_goal = 40
     assert state.snapshot()["config"]["daily_tap_goal"] == 40
     assert state.snapshot()["today"]["tap_goal"] == 40
+
+
+def test_schedule_times_normalises_to_a_sorted_hhmm_list():
+    cfg = Config(schedule_times="21:30, 09:00;09:00, junk").normalised()
+    assert cfg.schedule_times == "09:00,21:30" and cfg.to_json()["schedule_times"] == "09:00,21:30"
+    assert Config.from_json({k: v for k, v in cfg.to_json().items() if k != "schedule_times"}).schedule_times == ""
+    assert Config.from_json({**cfg.to_json(), "schedule_times": "99:99"}).normalised().schedule_times == ""
