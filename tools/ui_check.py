@@ -563,6 +563,16 @@ def main() -> int:
                       and "config/crk_config.json" in backup_names
                       and any(n.startswith("templates/") for n in backup_names),
                       f"backup zip carries config and templates ({sorted(backup_names)[:4]})")
+                request = urllib.request.Request(f"{base}/api/templates/play", method="DELETE")
+                urllib.request.urlopen(request, timeout=10).read()
+                remaining = get_json(base, "/api/templates")
+                check(isinstance(remaining, list) and all(t["name"] != "play" for t in remaining),
+                      "template deleted before restore")
+                page.set_input_files("#fileRestoreBackup", backup_download.value.path())
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('restored'))")
+                check(any(t["name"] == "play" for t in get_json(base, "/api/templates")),
+                      "restore zip puts the deleted template back")
 
                 exported["tick_ms"] = 555
                 exported["actions"][-1]["name"] = "bonus-imported"

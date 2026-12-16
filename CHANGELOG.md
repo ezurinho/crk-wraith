@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.42.0 — 2026-12-16
+
+### Added
+
+- **Restore zip** — `POST /api/restore` takes the raw backup bytes (`application/zip`) and applies them: the config goes through `set_config` (validated, 400 with the reason when bad, live config untouched), every `templates/*.png` is re-saved through `save_png` (unreadable images skipped), `reports/runs.jsonl` is merged by `Engine.merge_history` (same start/end never repeats, oldest-first, trimmed to `HISTORY_FILE_MAX`), and `reports/schedule.json` restores the max-runs counter through `set_scheduled_runs`. Any entry outside `config/`, `templates/`, `reports/` or a body that is not a zip is a 400 (`not a CRK Wraith backup zip`). The save bar has a **restore zip** button (`#btnRestore`) that uploads the picked file and toasts what landed.
+
+### Tests
+
+- 416 → 419 unit tests (+2 in `tests/test_server.py`: full restore, idempotent second restore, empty/garbage/foreign zips, bad config keeps the live one; +1 in `tests/test_engine.py`: `merge_history` dedupe, order, file rewrite and 200-row cap); `tools/ui_check.py` 187 → 189 (delete a template, restore the zip, template is back).
+
 ## 1.41.0 — 2026-12-16
 
 ### Added

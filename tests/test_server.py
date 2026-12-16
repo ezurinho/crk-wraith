@@ -409,3 +409,63 @@ def test_backup_zip_holds_config_templates_and_reports(tmp_path):
         assert "templates/play.png" in names
         assert "reports/runs.jsonl" in names and "reports/schedule.json" in names
         assert json.loads(archive.read("config/crk_config.json"))["confidence"] == state.config.confidence
+
+
+def test_restore_applies_backup_templates_config_history_and_schedule(client):
+    import io
+    import zipfile
+
+    import cv2
+    import numpy as np
+
+    state = client.state
+    ok, encoded = cv2.imencode(".png", np.zeros((12, 12, 3), np.uint8))
+    assert ok
+    state.store.save_png("play", encoded.tobytes())
+    state.set_config({**state.config_json(), "tick_ms": 432})
+    state.set_scheduled_runs(3)
+    state.engine.merge_history([
+        {"started_at": 100.0, "ended_at": 110.0, "taps": 1},
+        {"started_at": 200.0, "ended_at": 230.0, "taps": 4},
+    ])
+    backup = client.get("/api/backup").content
+
+    state.store.delete("play")
+    state.set_scheduled_runs(0)
+    state.clear_run_history()
+    state.set_config({**state.config_json(), "tick_ms": 700})
+    assert state.store.info("play") is None
+
+    res = client.post("/api/restore", content=backup, headers={"Content-Type": "application/zip"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body == {"config": True, "templates": ["play"], "history_added": 2, "schedule": True}
+    assert state.store.info("play") is not None
+    assert state.config_json()["tick_ms"] == 432
+    assert state.snapshot()["schedule"]["runs_done"] == 3
+    assert [row["started_at"] for row in state.engine.history()] == [200.0, 100.0]
+
+    again = client.post("/api/restore", content=backup, headers={"Content-Type": "application/zip"})
+    assert again.json()["history_added"] == 0, "a second restore never duplicates history"
+
+    assert client.post("/api/restore", content=b"", headers={"Content-Type": "application/zip"}).status_code == 400
+    assert client.post("/api/restore", content=b"not a zip").status_code == 400
+    stray = io.BytesIO()
+    with zipfile.ZipFile(stray, "w") as zf:
+        zf.writestr("elsewhere.txt", "x")
+    res = client.post("/api/restore", content=stray.getvalue())
+    assert res.status_code == 400 and "not a CRK Wraith backup" in res.json()["detail"]
+
+
+def test_restore_rejects_a_bad_config_and_keeps_the_live_one(client):
+    import io
+    import zipfile
+
+    state = client.state
+    state.set_config({**state.config_json(), "tick_ms": 321})
+    bank = io.BytesIO()
+    with zipfile.ZipFile(bank, "w") as zf:
+        zf.writestr("config/crk_config.json", '{"tick_ms": "fast"}')
+    res = client.post("/api/restore", content=bank.getvalue())
+    assert res.status_code == 400 and "config in the backup is invalid" in res.json()["detail"]
+    assert state.config_json()["tick_ms"] == 321

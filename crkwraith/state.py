@@ -101,6 +101,14 @@ class AppState:
         except (TypeError, ValueError):
             return 0
 
+    def set_scheduled_runs(self, runs: int) -> None:
+        """Restore the max-runs counter (backup restore); negative or garbage values count as zero."""
+        try:
+            self._scheduled_runs = max(0, int(runs))
+        except (TypeError, ValueError):
+            self._scheduled_runs = 0
+        self._save_scheduled_runs()
+
     def _save_scheduled_runs(self) -> None:
         """Persist the automatic-run counter so the max-runs cap holds across restarts."""
         path = self._schedule_state_path

@@ -1746,6 +1746,29 @@
     toast('backup zip downloading', 'ok');
   });
 
+  $('#btnRestore').addEventListener('click', () => $('#fileRestoreBackup').click());
+
+  $('#fileRestoreBackup').addEventListener('change', async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (!file) return;
+    let payload;
+    try {
+      const res = await fetch('/api/restore', {
+        method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file,
+      });
+      payload = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(payload?.detail ? JSON.stringify(payload.detail) : `http ${res.status}`);
+    } catch (err) {
+      toast(`restore failed: ${err.message}`, 'err');
+      return;
+    }
+    state.dirty = false;
+    toast(`restored ${payload.templates.length} templates${payload.config ? ', config' : ''}`
+      + `${payload.history_added ? `, ${payload.history_added} runs` : ''}`, 'ok');
+    await pollState();
+  });
+
   $('#btnImport').addEventListener('click', () => $('#fileImportConfig').click());
 
   $('#fileImportConfig').addEventListener('change', async (ev) => {

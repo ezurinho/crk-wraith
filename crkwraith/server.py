@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import cv2
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
@@ -305,6 +305,60 @@ def create_app(state: AppState) -> FastAPI:
         return Response(content=buffer.getvalue(), media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{filename}"',
                                  "Cache-Control": "no-store"})
+
+    @app.post("/api/restore")
+    async def api_restore(request: Request) -> JSONResponse:
+        """Apply a backup zip: templates, config, schedule counter; history rows are merged, never dropped."""
+        raw = await request.body()
+        if not raw:
+            raise HTTPException(status_code=400, detail="empty body")
+        try:
+            archive = zipfile.ZipFile(io.BytesIO(raw))
+        except zipfile.BadZipFile:
+            raise HTTPException(status_code=400, detail="body is not a zip archive") from None
+        names = archive.namelist()
+        if not names or not all(name.split("/", 1)[0] in ("config", "templates", "reports") for name in names):
+            raise HTTPException(status_code=400, detail="not a CRK Wraith backup zip")
+
+        restored: dict = {"config": False, "templates": [], "history_added": 0, "schedule": False}
+        if "config/crk_config.json" in names:
+            try:
+                state.set_config(json.loads(archive.read("config/crk_config.json")))
+                restored["config"] = True
+            except (ValueError, StateError) as err:
+                raise HTTPException(status_code=400, detail=f"config in the backup is invalid: {err}") from None
+        for info in archive.infolist():
+            if not info.filename.startswith("templates/") or not info.filename.endswith(".png"):
+                continue
+            name = Path(info.filename).name[:-4]
+            if not name:
+                continue
+            try:
+                state.store.save_png(name, archive.read(info))
+            except ValueError:
+                continue
+            restored["templates"].append(name)
+        if "reports/runs.jsonl" in names:
+            rows = []
+            for line in archive.read("reports/runs.jsonl").decode("utf-8", "replace").splitlines():
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+            if state.engine is not None:
+                restored["history_added"] = state.engine.merge_history(rows)
+        if "reports/schedule.json" in names:
+            try:
+                saved = json.loads(archive.read("reports/schedule.json"))
+                state.set_scheduled_runs(saved.get("runs_done", 0) if isinstance(saved, dict) else 0)
+                restored["schedule"] = True
+            except ValueError:
+                pass
+        state.log.info(f"backup restored — {len(restored['templates'])} templates, "
+                       f"{restored['history_added']} new runs")
+        return JSONResponse(restored)
 
     @app.delete("/api/history")
     def api_history_clear() -> Response:

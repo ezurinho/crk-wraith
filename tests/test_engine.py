@@ -2253,3 +2253,23 @@ def test_action_hold_ms_overrides_the_global_tap_hold(tmp_path):
     wait_until(lambda: len(device.presses) >= 1, timeout=6.0)
     engine.stop()
     assert device.presses and all(ms == 450 for _, _, ms in device.presses), device.presses
+
+
+def test_merge_history_adds_only_new_runs_and_rewrites_the_file(tmp_path):
+    cfg = Config(actions=[])
+    path = tmp_path / "reports" / "runs.jsonl"
+    engine = Engine(FrameHub(FakeDevice()), make_store(tmp_path), EventLog(), lambda: cfg, history_path=path)
+    engine.stats = EngineStats(running=True, started_at=1.0, ticks=2, taps=1)
+    engine._archive_run(ended_at=60.0)
+    known = dict(engine.history()[0])
+
+    assert engine.merge_history([known, {"started_at": 5.0, "ended_at": 9.0, "taps": 2}, "junk"]) == 1
+    assert [row["started_at"] for row in engine.history()] == [5.0, 1.0]
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(lines) == 2 and '"started_at":5.0' in lines[-1], "rows stay oldest first on disk"
+    assert engine.merge_history([known]) == 0, "the same run is never added twice"
+
+    many = [{"started_at": float(n), "ended_at": float(n) + 1} for n in range(2, 400)]
+    assert engine.merge_history(many) == len(many)
+    assert len(engine.history()) == 200 and engine.history()[0]["started_at"] == 399.0
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 200

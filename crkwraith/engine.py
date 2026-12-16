@@ -287,6 +287,33 @@ class Engine:
         with self._lock:
             return [{**item, "action_counts": dict(item.get("action_counts", {}))} for item in reversed(self._history)]
 
+    def merge_history(self, rows: list[dict]) -> int:
+        """Add finished runs this home has not seen yet (same start and end); trims and rewrites the file."""
+        path = self._history_path
+        with self._lock:
+            seen = {(item.get("started_at"), item.get("ended_at")) for item in self._history}
+            added = 0
+            for row in rows:
+                if not isinstance(row, dict) or "started_at" not in row:
+                    continue
+                key = (row.get("started_at"), row.get("ended_at"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                self._history.append(row)
+                added += 1
+            if added and path is not None:
+                self._history.sort(key=lambda item: item.get("started_at") or 0)
+                del self._history[:-HISTORY_FILE_MAX]
+                try:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(
+                        "".join(json.dumps(item, separators=(",", ":")) + "\n" for item in self._history),
+                        encoding="utf-8")
+                except OSError as exc:
+                    self._log.warn(f"run history not merged ({exc})")
+            return added
+
     def _archive_run(self, ended_at: float | None = None) -> None:
         """Keep a small summary of a finished run; called from the loop exit and from start() for stale stats."""
         stats = self.stats
