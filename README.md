@@ -9,12 +9,12 @@
   <img alt="tests" src="https://img.shields.io/badge/tests-312%20passing-47d98a">
   <img alt="version" src="https://img.shields.io/badge/version-1.15.0-ffb347">
   <img alt="tests" src="https://img.shields.io/badge/tests-384%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.21.0-ffb347">
+  <img alt="version" src="https://img.shields.io/badge/version-1.22.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.21.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.22.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -621,7 +621,7 @@ python -m pytest -q   # 384 tests
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
 python tools/ui_check.py          # 90 end-to-end checks in headless Chromium, no window
-python tools/ui_check.py          # 146 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 147 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 

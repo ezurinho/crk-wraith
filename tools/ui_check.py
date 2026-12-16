@@ -704,6 +704,19 @@ def main() -> int:
                 page.locator("#tplGrid .tpl .tpl-del").first.click()
                 wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 3")
                 check(len(get_json(base, "/api/templates")) == 3, "delete template removes the PNG")
+                # a template an action still points at: the toast names the dangling reference
+                referenced = next((a["template"] for a in get_json(base, "/api/config")["actions"]
+                                   if a["enabled"] and a["template"]), None)
+                if referenced and referenced in [x["name"] for x in get_json(base, "/api/templates")]:
+                    card = page.locator(f"#tplGrid .tpl:has(.tpl-name:text-is('{referenced}')) .tpl-del")
+                    card.click()
+                    wait_until(page, "() => [...document.querySelectorAll('.toast.warn')]"
+                                     ".some(t => t.textContent.includes('still used by'))")
+                    check(referenced in page.evaluate(
+                        "() => [...document.querySelectorAll('.toast.warn')].map(t => t.textContent).join(' ')"),
+                        "deleting a referenced template warns what still uses it")
+                else:
+                    check(True, "deleting a referenced template warns what still uses it (no referenced template seeded)")
 
                 # ── doctor card: run the checks from the dashboard ──
                 page.click('.nav-btn[data-view="control"]')

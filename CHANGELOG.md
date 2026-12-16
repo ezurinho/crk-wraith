@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.22.0 — 2026-12-15
+
+### Added
+
+- **Delete warning in the dashboard** — deleting a template whose PNG an action, a gate or the stop template still points at now toasts `removed <name>.png — still used by action …; gate of …; stop template` as a warning instead of a silent success; an unreferenced delete keeps the plain `removed <name>.png` toast.
+
+### Tests
+
+- 384 unchanged; `tools/ui_check.py` 146 → 147 (deleting a referenced template raises a warn toast naming the reference).
+
 ## 1.21.0 — 2026-12-15
 
 ### Added

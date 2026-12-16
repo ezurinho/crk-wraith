@@ -1703,8 +1703,14 @@
       });
       card.querySelector('.tpl-del').addEventListener('click', async () => {
         try {
-          await api(`/api/templates/${encodeURIComponent(tpl.name)}`, { method: 'DELETE' });
-          toast(`removed ${tpl.name}.png`, 'ok');
+          const res = await api(`/api/templates/${encodeURIComponent(tpl.name)}`, { method: 'DELETE' });
+          const refs = (res && res.references) || {};
+          const who = [];
+          if ((refs.actions || []).length) who.push(`action${refs.actions.length > 1 ? 's' : ''} ${refs.actions.join(', ')}`);
+          if ((refs.gates || []).length) who.push(`gate of ${refs.gates.join(', ')}`);
+          if (refs.stop) who.push('stop template');
+          if (who.length) toast(`removed ${tpl.name}.png — still used by ${who.join('; ')}`, 'warn');
+          else toast(`removed ${tpl.name}.png`, 'ok');
           templatesKey = '';
           resetProbe();
           await pollState();
