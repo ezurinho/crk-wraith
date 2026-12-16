@@ -427,6 +427,18 @@ def main() -> int:
                 report_json = get_json(base, "/api/report")
                 check("engine" in report_json and isinstance(report_json["actions"], list),
                       "report json exposes the engine and the action list")
+                check(page.locator("#btnReportHtml").count() == 1, "report html button sits beside it")
+                with page.expect_download() as html_download:
+                    page.click("#btnReportHtml")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('html report saved'))")
+                html_text = Path(html_download.value.path()).read_text(encoding="utf-8")
+                check(html_download.value.suggested_filename.startswith("crk-report-")
+                      and html_download.value.suggested_filename.endswith(".html"),
+                      "report html downloads a stamped .html file")
+                check(html_text.startswith("<!doctype html>") and 'data-theme="dark"' in html_text
+                      and 'id="btnAccent"' in html_text and "@keyframes accent" in html_text,
+                      "html report is dark by default with the animated accent switch")
 
                 # ── keyboard: Ctrl+Enter starts, 2 opens actions ──
                 page.click("#btnStart")

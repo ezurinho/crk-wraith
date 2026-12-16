@@ -18,6 +18,7 @@ from . import __version__
 from .adb import AdbError, detect_adb
 from .changelog import update_info
 from .report import build_report, render_history_csv, render_markdown, summarize_history
+from .report_html import render_html
 from .state import AppState, StateError
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -412,6 +413,13 @@ def create_app(state: AppState) -> FastAPI:
 
     @app.get("/api/report")
     def api_report(fmt: str = Query(default="json", alias="format")) -> Response:
+        if fmt.lower() in {"html", "htm"}:
+            now = datetime.now()
+            stamp = now.strftime("%Y%m%d-%H%M%S")
+            body = render_html(build_report(state.snapshot(), now.isoformat(timespec="seconds")))
+            return Response(content=body, media_type="text/html; charset=utf-8",
+                            headers={"Cache-Control": "no-store",
+                                     "Content-Disposition": f'attachment; filename="crk-report-{stamp}.html"'})
         if fmt.lower() in {"md", "markdown"}:
             now = datetime.now()
             stamp = now.strftime("%Y%m%d-%H%M%S")

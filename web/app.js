@@ -479,7 +479,7 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       const header = res.headers.get('content-disposition') || '';
-      const match = /filename="?([^";]+)"?/i.exec(header);
+      const match = /filename="?([^"\n;]+)"?/i.exec(header);
       const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-');
       downloadText(match ? match[1] : `crk-history-${stamp}.${format}`, text,
         format === 'csv' ? 'text/csv' : 'application/json');
@@ -1777,6 +1777,36 @@
       const text = await res.text();
       downloadText(reportFilename(res), text, 'text/markdown');
       toast('report saved', 'ok');
+    } catch (err) {
+      toast(`report failed: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+    }
+  });
+
+  $('#btnReportHtml').addEventListener('click', async () => {
+    const btn = $('#btnReportHtml');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    let res;
+    try {
+      res = await fetch('/api/report?format=html');
+    } catch (err) {
+      toast(`report failed: ${err.message}`, 'err');
+      delete btn.dataset.busy;
+      return;
+    }
+    if (!res.ok) {
+      toast(`report failed: HTTP ${res.status}`, 'err');
+      delete btn.dataset.busy;
+      return;
+    }
+    try {
+      const text = await res.text();
+      const header = res.headers.get('content-disposition') || '';
+      const match = /filename="?([^"\n;]+)"?/i.exec(header);
+      downloadText(match ? match[1] : `crk-report-${reportStamp()}.html`, text, 'text/html');
+      toast('html report saved', 'ok');
     } catch (err) {
       toast(`report failed: ${err.message}`, 'err');
     } finally {

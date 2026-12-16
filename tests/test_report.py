@@ -414,3 +414,44 @@ def test_history_summary_and_csv_aggregate_and_quote():
     assert len(lines) == 3
     assert '"out, of tickets"' in lines[2]
     assert "T" in lines[2] and lines[2].endswith(',18.0,30,8,2,1,0,"out, of tickets"')
+
+
+def test_render_html_is_a_standalone_dark_page_with_themes_and_changelog():
+    from crkwraith.report import build_report
+    from crkwraith.report_html import render_html
+
+    snap = {
+        "version": "9.9.9",
+        "config": {"actions": [{"name": "a<b>", "template": "play", "threshold": 0.9, "hold_ms": 20}],
+                  "tick_ms": 250, "confidence": 0.85, "schedule_enabled": True, "schedule_days": "12345"},
+        "engine": {"running": True, "ticks": 12, "taps": 4, "failures": 1, "stop_reason": "",
+                   "action_counts": {"a<b>": 3},
+                   "history": [{"started_at": 10.0, "duration_s": 30.0, "taps": 5, "failures": 0,
+                                "stop_reason": ""}]},
+        "device": {"width": 1280, "height": 720},
+        "schedule": {"every_min": 15, "days": "12345", "window_start": "08:00", "window_end": "23:00",
+                     "runs_done": 1, "max_runs": 3},
+        "today": {"runs": 2, "taps": 9, "failures": 0},
+        "templates": [],
+    }
+    html = render_html(build_report(snap, "2026-12-16T10:00:00"))
+    assert html.startswith("<!doctype html>") and html.rstrip().endswith("</html>")
+    assert 'data-theme="dark" data-accent="amber"' in html
+    assert '@keyframes accent' in html and 'prefers-reduced-motion' in html
+    assert 'id="btnAccent"' in html and "order = ['amber','teal','lime','sky','rose','rgb']" in html
+    assert 'id="btnWhatsNew"' in html and "what's new" in html
+    assert "v9.9.9" in html and "2026-12-16T10:00:00" in html
+    assert "a&lt;b&gt;" in html, "action names are html-escaped"
+    assert "every 15 min" in html and "days 12345" in html and "window 08:00-23:00" in html
+    assert "No finished runs yet." not in html and "<table>" in html
+    assert "http://" not in html and "https://" not in html, "the page loads no remote asset"
+
+
+def test_report_html_endpoint_streams_a_stamped_attachment(client):
+    res = client.get("/api/report?format=HTML")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/html")
+    assert res.headers["cache-control"] == "no-store"
+    assert 'filename="crk-report-' in res.headers["content-disposition"]
+    assert res.text.startswith("<!doctype html>") and "CRK Wraith report" in res.text
+    assert client.get("/api/report").json()["version"], "the default stays json"

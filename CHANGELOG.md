@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.48.0 — 2026-12-16
+
+### Added
+
+- **HTML report** — `GET /api/report?format=html` (also `htm`, case-insensitive) returns a standalone `crk-report-<stamp>.html` (`text/html`, `no-store`) rendered by `crkwraith/report_html.py`: dark by default, a `theme: dark/light` button, an `accent` button cycling amber → teal → lime → sky → rose → **rgb** (a CSS `@keyframes accent` animation that `prefers-reduced-motion` freezes, choice kept in `localStorage`), a **what's new** button showing the bundled changelog bullets, five summary cards, then Engine / Actions / Schedule / Config / History tables with every value HTML-escaped. No remote assets and no network. The Log card has a **report html** button (`#btnReportHtml`) that downloads it.
+
+### Tests
+
+- 428 → 430 unit tests (+2 in `tests/test_report.py`: page shape, dark default, accent cycle, escaping, schedule line and no `http(s)://` anywhere; the endpoint's headers, filename and json default); `tools/ui_check.py` 195 → 198 (button present, stamped `.html` download, dark page with the accent switch).
+
 ## 1.47.0 — 2026-12-16
 
 ### Added
