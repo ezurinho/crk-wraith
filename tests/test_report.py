@@ -318,3 +318,46 @@ def test_render_markdown_schedule_defaults_to_any_time_and_dashes():
     assert "| window | any time |" in md
     assert "| runs done | - |" in md and "| max runs | - |" in md
     assert "| cap reached | no |" in md
+
+
+def test_cli_report_prints_markdown_and_exits(tmp_path, capsys):
+    from crkwraith.cli import main
+
+    code = main(["--report", "--home", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "# CRK Wraith run report" in out
+    assert "## Actions" in out and "## Schedule" in out and "## Today" in out
+
+
+def test_cli_report_json_prints_a_parseable_report(tmp_path, capsys):
+    import json
+
+    from crkwraith.cli import main
+
+    code = main(["--report-json", "--home", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code == 0
+    payload = json.loads(out)
+    assert payload["version"] and "schedule" in payload and "today" in payload
+    assert payload["engine"]["running"] is False
+    assert payload["today"]["runs"] == 0 and payload["templates"] == []
+
+
+def test_cli_report_shows_persisted_history_runs(tmp_path, capsys):
+    import json
+    import time
+
+    from crkwraith.cli import main
+
+    reports = tmp_path / "reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    row = {"started_at": time.time() - 30, "ended_at": time.time() - 10, "duration_s": 20.0,
+           "taps": 7, "ticks": 12, "failures": 0, "stop_reason": "manual", "dry": False,
+           "action_counts": {"play": 7}}
+    (reports / "runs.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    code = main(["--report-json", "--home", str(tmp_path)])
+    payload = json.loads(capsys.readouterr().out)
+    assert code == 0
+    assert payload["engine"]["history"] and payload["engine"]["history"][0]["taps"] == 7
+    assert payload["today"]["runs"] == 1 and payload["today"]["taps"] == 7

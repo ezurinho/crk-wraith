@@ -9,12 +9,12 @@
   <img alt="tests" src="https://img.shields.io/badge/tests-312%20passing-47d98a">
   <img alt="version" src="https://img.shields.io/badge/version-1.15.0-ffb347">
   <img alt="tests" src="https://img.shields.io/badge/tests-384%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.25.0-ffb347">
+  <img alt="version" src="https://img.shields.io/badge/version-1.26.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.25.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.26.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -65,6 +65,7 @@ cropped PNGs need refreshing, never the engine.
 - **Fires per action** — the Engine card shows `fires — play ×3 · claim ×1`, counted every time an action fires (dry run included; a `tap_all` batch counts once).
 - **RGB panel theme** — the `rgb` button switches the accent set to a hue that animates across brand mark, slider knobs, probe bars and the 1 px shell frame (`@property --crk-hue`, 12 s loop). Dark is the default; the choice is saved in `localStorage` (`crk-theme`). Under `prefers-reduced-motion: reduce` the hue stays fixed and no transition or animation runs.
 - **Update button** — `update v1.14.0` opens a short changelog (newest four versions, max three bullets each) and **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
+- **Headless report** — `python -m crkwraith --report --home <dir>` prints the run report markdown for that home (config, actions, schedule, today, persisted run history, templates, stop frames) and exits 0; `--report-json` prints the same report as JSON. No dashboard, no run.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
 - **Routine demo** — `--routine` runs a complete farm loop on the synthetic device: three reward tiles cleared in one `tap_all` tick, play, a two-capture battle (the `quiet_template`), a `confirm_ticks: 2` ready gate, claim, confirm with one lagged capture held by `require_gone`, an unknown event popup closed by one bounded stuck-recovery tap, a mail popup claimed once and closed once, and an out-of-tickets dialog that ends the run through `stop_template` with no tap. Templates and config are seeded on first start, so the dashboard's Start button runs the whole routine; **run routine once** resets the scene and runs it again. `python tools/routine_check.py` proves it headlessly in a few seconds with a timestamped tap timeline (19 taps, 27 proof points).
 - **Auto routine scheduler** — `schedule_enabled`, `schedule_every_min` (5–1440, default 60) and optional `schedule_window_start` / `schedule_window_end` (`HH:MM`, both or neither; a window past midnight wraps). The Routine card's **auto** toggle arms it and the row below shows `auto every N min · next mm:ss` (or `window opens in mm:ss` outside hours, `running now` during a run). After each run ends — stop template, failure limit or manual **Stop** — the next one is due a full interval later; Stop while idle resets the timer too. A routine that cannot start is logged once and retried after 30 s. `/api/state` exposes `schedule{enabled, every_min, window_start, window_end, in_window, next_run_at, next_run_in_s, runs_done, max_runs, cap_reached}`. `schedule_max_runs` (0..10000, default 0 = unlimited) caps the automatic runs since the schedule was armed: at the cap the scheduler stops arming (`cap_reached`), the Routine row reads `auto off · max runs reached · N/N`, and the log prints `schedule: max runs reached (N) — disarmed`; switching the schedule off resets the counter.

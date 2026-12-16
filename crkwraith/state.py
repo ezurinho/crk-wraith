@@ -88,7 +88,7 @@ class AppState:
     def _make_hub(self, device) -> FrameHub:
         return FrameHub(device, fast=lambda: self.config.fast_capture)
 
-    def _make_engine(self, hub: FrameHub) -> Engine:
+    def _make_engine(self, hub: FrameHub | None) -> Engine:
         return Engine(hub, self.store, self.log, lambda: self.config,
                       on_event=self._on_engine_event, on_stop_frame=self._on_stop_frame,
                       history_path=self.reports_dir / "runs.jsonl")

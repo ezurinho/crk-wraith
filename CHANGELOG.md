@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.26.0 — 2026-12-15
+
+### Added
+
+- **Headless report from the CLI** — `python -m crkwraith --report --home <dir>` prints the run report markdown for that home folder (config, actions, schedule, today, the persisted `reports/runs.jsonl` history, templates, stop frames) and exits 0 without starting the dashboard or a run; `--report-json` prints the same report as JSON. The engine is built without a device so the history file loads; the scheduler thread is stopped before the snapshot.
+
+### Tests
+
+- 394 unit tests (+3 in `tests/test_report.py`: markdown report, JSON report, report reading a persisted `runs.jsonl` row into history and today).
+
 ## 1.25.0 — 2026-12-15
 
 ### Added

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import threading
@@ -14,6 +15,7 @@ from . import __version__
 from .adb import DEFAULT_PORT as DEFAULT_ADB_PORT
 from .config import default_home
 from .doctor import format_report, has_failures, run_checks
+from .report import build_report, render_markdown
 from .server import create_app
 from .state import AppState
 
@@ -42,6 +44,10 @@ def build_parser() -> argparse.ArgumentParser:
                         help=f"MuMu adb port for --doctor (default {DEFAULT_ADB_PORT}, instance N is 16384+32*N)")
     parser.add_argument("--profile", default=None,
                         help="load a saved config profile on startup, server only (name from the profiles folder)")
+    parser.add_argument("--report", action="store_true",
+                        help="print the run report for this home as markdown and exit")
+    parser.add_argument("--report-json", action="store_true",
+                        help="print the run report for this home as JSON and exit")
     parser.add_argument("--version", action="version", version=f"crk-wraith {__version__}")
     return parser
 
@@ -65,6 +71,14 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:
             state.log.error(f"could not load profile {args.profile!r}: {exc}")
             print(f"profile {args.profile!r} not loaded: {exc}", file=sys.stderr)
+
+    if args.report or args.report_json:
+        state.scheduler_stop()
+        if state.engine is None:
+            state.engine = state._make_engine(state.hub)   # loads reports/runs.jsonl, never starts a run
+        report = build_report(state.snapshot())
+        print(json.dumps(report, indent=2) if args.report_json else render_markdown(report))
+        return 0
 
     if args.autoconnect and not state.demo:
         try:
