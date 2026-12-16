@@ -20,6 +20,13 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.60.0",
+        "date": "2026-12-16",
+        "bullets": [
+            "the last connected adb port is remembered and reused on the next connect",
+        ],
+    },
+    {
         "version": "1.59.0",
         "date": "2026-12-16",
         "bullets": [

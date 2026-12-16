@@ -116,8 +116,8 @@
     const lastError = String(dev.last_error || '').trim();
     $('#devErrorRow').hidden = !lastError;
     $('#devError').textContent = lastError || '—';
-    if (document.activeElement !== $('#portInput') && dev.port && !dev.demo) {
-      $('#portInput').placeholder = `ADB port · ${dev.port}`;
+    if (document.activeElement !== $('#portInput') && (dev.port || dev.last_port) && !dev.demo) {
+      $('#portInput').placeholder = `ADB port · ${dev.port || dev.last_port}`;
     }
 
     // engine

@@ -302,7 +302,7 @@ class AppState:
         path = adb_path or detect_adb()
         if not path:
             raise StateError("adb not found — install MuMu or set CRK_WRAITH_ADB")
-        port = int(port or 16384)
+        port = int(port or self.last_port() or 16384)
         device = Device(path, port)
         try:
             width, height = device.connect()
@@ -317,8 +317,25 @@ class AppState:
             self.device = device
             self.hub = self._make_hub(device)
             self.engine = self._make_engine(self.hub)
+        self._remember_port(port)
         self.log.info(f"connected to {device.serial} — {width}x{height}")
         return self.snapshot()["device"]
+
+    def last_port(self) -> int | None:
+        """The MuMu port that last connected on this home folder, or None."""
+        path = self.reports_dir / "last_port.txt"
+        try:
+            raw = path.read_text(encoding="utf-8").strip()
+        except OSError:
+            return None
+        return int(raw) if raw.isdigit() and 0 < int(raw) < 65536 else None
+
+    def _remember_port(self, port: int) -> None:
+        try:
+            self.reports_dir.mkdir(parents=True, exist_ok=True)
+            (self.reports_dir / "last_port.txt").write_text(f"{int(port)}\n", encoding="utf-8")
+        except OSError as exc:
+            self.log.warn(f"could not remember adb port {port}: {exc}")
 
     def scan_devices(self) -> list[dict]:
         """Probe the usual MuMu ADB ports and name any emulator that answers (demo names the synthetic one)."""
@@ -998,6 +1015,7 @@ class AppState:
                 "serial": device.serial if device else None,
                 "adb": device.adb_path if device else None,
                 "port": device.port if device else None,
+                "last_port": None if self.demo else self.last_port(),
                 "width": device.size[0] if device and device.size else 0,
                 "height": device.size[1] if device and device.size else 0,
                 "demo": self.demo,

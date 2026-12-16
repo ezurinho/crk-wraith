@@ -387,3 +387,65 @@ def test_scan_devices_marks_the_current_device(tmp_path, monkeypatch):
     )
     rows = state.scan_devices()
     assert [row["current"] for row in rows] == [False, True]
+
+
+class _StubEngine:
+    def __init__(self) -> None:
+        from crkwraith.engine import EngineStats
+
+        self.running = False
+        self.stopping = False
+        self.stats = EngineStats()
+
+    def stop(self, timeout: float = 4.0) -> None:
+        self.running = False
+
+    def history(self) -> list[dict]:
+        return []
+
+
+def test_last_port_is_remembered_and_reused_when_no_port_is_given(tmp_path, monkeypatch):
+    import crkwraith.state as state_mod
+    from crkwraith.state import AppState
+
+    ports: list[int] = []
+
+    class FakeDevice:
+        def __init__(self, path: str, port: int) -> None:
+            self.adb_path = path
+            self.port = int(port)
+            self.serial = f"127.0.0.1:{port}"
+            self.size = (1280, 720)
+            self.connected = False
+            self.last_error = ""
+
+        def connect(self) -> tuple[int, int]:
+            ports.append(self.port)
+            self.connected = True
+            return self.size
+
+    monkeypatch.setattr(state_mod, "Device", FakeDevice)
+    monkeypatch.setattr(state_mod, "detect_adb", lambda: "adb.exe")
+    st = AppState(tmp_path, demo=False)
+    monkeypatch.setattr(st, "_make_hub", lambda device: object())
+    monkeypatch.setattr(st, "_make_engine", lambda hub: _StubEngine())
+    assert st.last_port() is None
+    st.connect(port=16385)
+    assert st.last_port() == 16385
+    assert (tmp_path / "reports" / "last_port.txt").read_text(encoding="utf-8").strip() == "16385"
+    st.connect()                                   # no port: falls back to the remembered one
+    assert ports == [16385, 16385]
+    assert st.snapshot()["device"]["last_port"] == 16385
+
+
+def test_last_port_ignores_a_garbage_file(tmp_path):
+    from crkwraith.state import AppState
+
+    st = AppState(tmp_path, demo=True)
+    (tmp_path / "reports").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "reports" / "last_port.txt").write_text("nope", encoding="utf-8")
+    assert st.last_port() is None
+    (tmp_path / "reports" / "last_port.txt").write_text("99999", encoding="utf-8")
+    assert st.last_port() is None
+    (tmp_path / "reports" / "last_port.txt").write_text(" 16384 ", encoding="utf-8")
+    assert st.last_port() == 16384

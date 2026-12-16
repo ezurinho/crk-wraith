@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.60.0 — 2026-12-16
+
+### Added
+
+- **Remembered ADB port** — a successful `connect` writes `reports/last_port.txt`; `State.last_port()` reads it back (garbage or out-of-range ignored), `connect()` without a port reuses it instead of 16384 (so `--autoconnect` and the dashboard land on the right MuMu instance after a restart), and `/api/state` device carries `last_port` for the port placeholder.
+
+### Tests
+
+- 458 → 460 unit tests (+2 in `tests/test_adb.py`: remembered port reused on a port-less connect and exposed in the snapshot; garbage file ignored). No UI check change (241).
+
 ## 1.59.0 — 2026-12-16
 
 ### Added
