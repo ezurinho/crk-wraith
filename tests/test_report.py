@@ -293,3 +293,28 @@ def test_api_report_markdown_accepts_markdown_and_uppercase(client):
         assert res.status_code == 200, variant
         assert res.headers["content-type"].startswith("text/markdown"), variant
         assert res.text.startswith("# CRK Wraith run report"), variant
+
+def test_build_report_carries_schedule_and_today():
+    snap = hand_snap(engine={"running": False})
+    snap["schedule"] = {"enabled": True, "every_min": 15, "window_start": "08:00", "window_end": "23:00",
+                        "in_window": True, "next_run_at": 100.0, "next_run_in_s": 42,
+                        "runs_done": 2, "max_runs": 3, "cap_reached": False}
+    snap["today"] = {"date": "2026-01-02", "runs": 2, "taps": 38, "failures": 0}
+    report = build_report(snap, generated_at="2026-01-02T03:04:05")
+    assert report["schedule"]["runs_done"] == 2 and report["schedule"]["max_runs"] == 3
+    assert report["schedule"]["cap_reached"] is False
+    assert report["today"] == {"date": "2026-01-02", "runs": 2, "taps": 38, "failures": 0}
+    md = render_markdown(report)
+    assert "## Schedule" in md and "## Today" in md
+    for line in ("| enabled | yes |", "| every | 15 min |", "| window | 08:00-23:00 |",
+                 "| runs done | 2 |", "| max runs | 3 |", "| cap reached | no |", "| next run | 42 s |",
+                 "| date | 2026-01-02 |", "| runs | 2 |", "| taps | 38 |", "| failures | 0 |"):
+        assert line in md, line
+
+
+def test_render_markdown_schedule_defaults_to_any_time_and_dashes():
+    snap = hand_snap(engine={"running": False})
+    md = render_markdown(build_report(snap, generated_at="2026-01-02T03:04:05"))
+    assert "| window | any time |" in md
+    assert "| runs done | - |" in md and "| max runs | - |" in md
+    assert "| cap reached | no |" in md

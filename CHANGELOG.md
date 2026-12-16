@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.24.0 — 2026-12-15
+
+### Added
+
+- **Report scheduler and today blocks** — `GET /api/report` now carries `schedule{enabled, every_min, window_start, window_end, in_window, next_run_at, next_run_in_s, runs_done, max_runs, cap_reached}` and `today{date, runs, taps, failures}` from the dashboard snapshot, so the downloaded sheet answers what the scheduler did and what the day looks like. The markdown sheet gains `## Schedule` (`enabled`, `every`, `window` as `HH:MM-HH:MM` or `any time`, `runs done`, `max runs`, `cap reached`, `next run`) and `## Today` (`date`, `runs`, `taps`, `failures`) tables before `## Stop frames`.
+
+### Tests
+
+- 388 unit tests (+2 in `tests/test_report.py`: schedule/today carried and rendered, and the empty-snapshot defaults to `any time` / `-`).
+
 ## 1.23.0 — 2026-12-15
 
 ### Added

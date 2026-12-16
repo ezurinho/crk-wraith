@@ -64,6 +64,8 @@ def build_report(snap: dict, generated_at: str | None = None) -> dict:
         "config": cfg,
         "templates": [t.get("name", "") for t in snap.get("templates", [])],
         "stop_frames": [dict(frame) for frame in (snap.get("stop_frames") or [])],
+        "schedule": dict(snap.get("schedule") or {}),
+        "today": dict(snap.get("today") or {}),
     }
 
 
@@ -71,6 +73,13 @@ def _cell(value: object) -> str:
     if value is None or value == "":
         return "-"
     return str(value).replace("\\", "\\\\").replace("|", "\\|").replace("\n", " ")
+
+
+def _window_cell(sched: dict) -> str:
+    """`HH:MM-HH:MM` when both ends are set, else `any time`."""
+    start = sched.get("window_start") or ""
+    end = sched.get("window_end") or ""
+    return f"{start}-{end}" if start and end else "any time"
 
 
 def render_markdown(report: dict) -> str:
@@ -147,6 +156,31 @@ def render_markdown(report: dict) -> str:
     for key, value in (report.get("config") or {}).items():
         lines.append(f"| {key} | {_cell(value)} |")
     lines.append("")
+    sched = report.get("schedule") or {}
+    today = report.get("today") or {}
+    lines += [
+        "## Schedule",
+        "",
+        "| field | value |",
+        "|---|---|",
+        f"| enabled | {'yes' if sched.get('enabled') else 'no'} |",
+        f"| every | {_cell(sched.get('every_min'))} min |",
+        f"| window | {_cell(_window_cell(sched))} |",
+        f"| runs done | {_cell(sched.get('runs_done'))} |",
+        f"| max runs | {_cell(sched.get('max_runs'))} |",
+        f"| cap reached | {'yes' if sched.get('cap_reached') else 'no'} |",
+        f"| next run | {_cell(sched.get('next_run_in_s'))} s |",
+        "",
+        "## Today",
+        "",
+        "| field | value |",
+        "|---|---|",
+        f"| date | {_cell(today.get('date'))} |",
+        f"| runs | {_cell(today.get('runs'))} |",
+        f"| taps | {_cell(today.get('taps'))} |",
+        f"| failures | {_cell(today.get('failures'))} |",
+        "",
+    ]
     lines += ["## Stop frames", ""]
     if frames:
         lines += [f"- {_cell(frame.get('name'))} ({frame.get('bytes', 0)} bytes)" for frame in frames[:10]]
