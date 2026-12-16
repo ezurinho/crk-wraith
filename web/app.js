@@ -868,6 +868,41 @@
     }
   });
 
+  $('#btnAutoConnect').addEventListener('click', async () => {
+    const btn = $('#btnAutoConnect');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    const hint = $('#scanHint');
+    hint.hidden = false;
+    hint.textContent = 'scanning for an emulator to connect…';
+    try {
+      const data = await api('/api/devices');
+      const rows = data.devices || [];
+      if (!rows.length) {
+        hint.textContent = 'no emulator answered — start MuMu and enable ADB debugging';
+        toast('no emulator found', 'err');
+        return;
+      }
+      const pick = rows.find((row) => !row.current) || rows[0];
+      hint.textContent = `connecting to port ${pick.port}…`;
+      const adbInfo = await api('/api/adb');
+      const dev = await api('/api/device/connect', {
+        method: 'POST', body: { port: pick.port, adb_path: adbInfo.adb_path } });
+      $('#portInput').value = String(pick.port);
+      hint.textContent = `connected to port ${pick.port} · ${dev.width}×${dev.height}`;
+      toast(`connected ${dev.serial} · ${dev.width}×${dev.height}`, 'ok');
+      await pollState();
+      await pollEvents();
+    } catch (err) {
+      hint.textContent = `auto connect failed: ${err.message}`;
+      toast(`auto connect failed: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+      btn.disabled = false;
+    }
+  });
+
   $('#btnConnect').addEventListener('click', async () => {
     const raw = $('#portInput').value.trim();
     const port = raw ? Number(raw) : null;

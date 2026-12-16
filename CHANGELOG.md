@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.56.0 — 2026-12-16
+
+### Added
+
+- **Auto connect** — device row button `#btnAutoConnect` ("auto"): reads `GET /api/devices`, skips the emulator already attached (`current`), posts `/api/device/connect` with that port, fills `#portInput`, reports port + resolution in `#scanHint` and toasts the connected serial; `no emulator found` when the scan is empty.
+
+### Tests
+
+- 449 → 450 unit tests (+1 in `tests/test_adb.py`: `scan_devices` flags the attached serial as `current`); `tools/ui_check.py` 230 → 232 (auto connect fills the port and toasts the device).
+
 ## 1.55.0 — 2026-12-16
 
 ### Added

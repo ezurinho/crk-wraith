@@ -303,6 +303,15 @@ def main() -> int:
                 check(any("found emulator on port 16384" in s for s in page.locator(".toast.ok").all_inner_texts()),
                       "scan ports toasts the emulator it found")
 
+                # ── auto connect: scans the ports and connects to the first emulator that answers ──
+                page.fill("#portInput", "")
+                page.click("#btnAutoConnect")
+                wait_until(page, "() => document.querySelector('#scanHint').textContent.includes('connected to port 16384')")
+                check(page.input_value("#portInput") == "16384", "auto connect fills the port it connected to")
+                check(page.is_enabled("#btnAutoConnect"), "auto connect button re-enables after the attempt")
+                check(any("connected" in s for s in page.locator(".toast.ok").all_inner_texts()),
+                      "auto connect toasts the connected device")
+
                 # ── routine card: clear error when the setup is not a routine ──
                 check(page.locator("#btnRunRoutine").count() == 1 and page.locator("#routineTimeline").count() == 1
                       and page.locator("#runsBody").count() == 1, "routine card sits in the control column")

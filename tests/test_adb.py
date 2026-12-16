@@ -371,3 +371,19 @@ def test_scan_devices_without_adb_is_a_400(tmp_path, monkeypatch):
     with TestClient(create_app(state)) as client:
         res = client.get("/api/devices")
         assert res.status_code == 400 and "adb not found" in res.json()["detail"]
+
+
+def test_scan_devices_marks_the_current_device(tmp_path, monkeypatch):
+    from crkwraith.adb import Device
+    from crkwraith.state import AppState
+
+    state = AppState(tmp_path, demo=False)
+    state.device = Device("adb.exe", 16385)
+    monkeypatch.setattr("crkwraith.state.detect_adb", lambda: "adb.exe")
+    monkeypatch.setattr(
+        "crkwraith.state.scan_ports",
+        lambda path: [{"port": 16384, "serial": "127.0.0.1:16384", "state": "device"},
+                      {"port": 16385, "serial": "127.0.0.1:16385", "state": "device"}],
+    )
+    rows = state.scan_devices()
+    assert [row["current"] for row in rows] == [False, True]
