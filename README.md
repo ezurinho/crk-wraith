@@ -583,10 +583,10 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 400 tests
+python -m pytest -q   # 402 tests
 ```
 
-400 tests across seventeen files:
+402 tests across seventeen files:
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 20 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
