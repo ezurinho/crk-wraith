@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.54.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-445%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.55.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-449%20passing-47d98a">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.54.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.55.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -643,7 +643,7 @@ python -m pytest -q   # 436 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 221 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 230 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 

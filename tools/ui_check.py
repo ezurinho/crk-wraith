@@ -434,6 +434,23 @@ def main() -> int:
                     check(not page.locator("#historyCompare").is_hidden()
                           and "vs previous run" in page.inner_text("#historyCompare"),
                           "run comparison is visible when two finished runs exist")
+                check(not page.locator("#historyTools").is_hidden(),
+                      "history filter tools appear once a run is recorded")
+                check("of" in page.inner_text("#historyCount") and "runs" in page.inner_text("#historyCount"),
+                      "history count names shown runs vs total")
+                page.fill("#historySearch", "zzzz-no-such-run")
+                wait_until(page, "() => document.querySelector('#runsBody').textContent.includes('no runs match this filter')")
+                check(page.inner_text("#historyCount").startswith("0 of"),
+                      "search with no match shows the empty filter state and zero count")
+                page.fill("#historySearch", "")
+                wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
+                page.select_option("#historySort", "slowest")
+                wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
+                page.select_option("#historySort", "newest")
+                page.select_option("#historyFilter", "all")
+                check(page.locator("#historySearch").count() == 1 and page.locator("#historyFilter").count() == 1
+                      and page.locator("#historySort").count() == 1,
+                      "history search, filter and sort controls are present")
                 wait_until(page, "() => !document.querySelector('#tplHealth').hidden")
                 health_text = page.inner_text("#tplHealth")
                 check("template health" in health_text and "missing" in health_text,
@@ -441,6 +458,13 @@ def main() -> int:
                 health_api = get_json(base, "/api/templates/health")
                 check({"total", "missing", "duplicates", "ok"} <= set(health_api),
                       "template health endpoint reports wiring and duplicates")
+                wait_until(page, "() => !document.querySelector('#tplQuality').hidden")
+                quality_text = page.inner_text("#tplQuality")
+                check("template quality" in quality_text and "ok" in quality_text,
+                      f"template quality line renders crop diagnostics ({quality_text[:80]})")
+                quality_api = get_json(base, "/api/templates/quality")
+                check({"templates", "total", "ok_count", "flagged", "ok"} <= set(quality_api),
+                      "template quality endpoint reports per-crop issues")
                 wait_until(page, "() => Number(document.querySelector('#todayRuns').textContent) >= 1")
                 check(int(page.inner_text("#todayTaps")) >= 1,
                       "header today strip counts runs and taps from finished runs")
@@ -493,6 +517,19 @@ def main() -> int:
                 check(html_text.startswith("<!doctype html>") and 'data-theme="dark"' in html_text
                       and 'id="btnAccent"' in html_text and "@keyframes accent" in html_text,
                       "html report is dark by default with the animated accent switch")
+                check(page.locator("#btnDiagnostics").count() == 1, "diagnostics button sits in the log card")
+                with page.expect_download() as diag_download:
+                    page.click("#btnDiagnostics")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('diagnostics downloaded'))")
+                diag_text = Path(diag_download.value.path()).read_text(encoding="utf-8")
+                diag = json.loads(diag_text)
+                check(diag_download.value.suggested_filename.startswith("crk-diagnostics-")
+                      and diag_download.value.suggested_filename.endswith(".json"),
+                      "diagnostics downloads a stamped JSON file")
+                check(diag.get("schema") == "crk-diagnostics" and "engine" in diag
+                      and "templates" in diag and "events" in diag and "config" not in diag,
+                      "diagnostics JSON carries engine, template checks and events without config")
 
                 # ── keyboard: Ctrl+Enter starts, 2 opens actions ──
                 page.click("#btnStart")

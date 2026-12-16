@@ -15,6 +15,7 @@ import cv2
 from . import __version__
 from .adb import DEFAULT_PORT, AdbError, Device, detect_adb, scan_ports
 from .health import template_health
+from .quality import template_quality
 from .config import Config, default_config, sanitize_name
 from .doctor import has_failures, run_checks
 from .engine import Engine, FrameHub
@@ -372,6 +373,10 @@ class AppState:
             except OSError:
                 continue
         return template_health(cfg.to_json(), [info.name for info in infos], digests)
+
+    def template_quality(self) -> dict:
+        """Flag tiny, large, flat or blurry template crops without a device frame."""
+        return template_quality(self.store.current())
 
     def check_templates(self) -> dict:
         """Score every stored template PNG on the current frame; nothing is tapped or saved."""

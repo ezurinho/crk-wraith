@@ -87,6 +87,30 @@ def build_report(snap: dict, generated_at: str | None = None) -> dict:
     }
 
 
+def build_diagnostics(snapshot: dict, health: dict, quality: dict, events: list[dict], now: str | None = None) -> dict:
+    """One JSON bundle for troubleshooting: no config secrets, just live numbers and checks."""
+    engine = snapshot.get("engine") or {}
+    history = summarize_history(engine.get("history") or [])
+    keep = ("running", "dry", "paused", "taps", "failures", "recoveries", "stop_reason",
+            "duration_s", "action_counts", "parked")
+    return {
+        "schema": "crk-diagnostics",
+        "version": snapshot.get("version") or __version__,
+        "generated_at": now or datetime.now().isoformat(timespec="seconds"),
+        "device": dict(snapshot.get("device") or {}),
+        "engine": {key: engine.get(key) for key in keep if key in engine},
+        "schedule": dict(snapshot.get("schedule") or {}),
+        "today": dict(snapshot.get("today") or {}),
+        "templates": {
+            "count": len(snapshot.get("templates") or []),
+            "health": health,
+            "quality": quality,
+        },
+        "history": history,
+        "events": [dict(event) for event in (events or [])[-80:]],
+    }
+
+
 def _cell(value: object) -> str:
     if value is None or value == "":
         return "-"

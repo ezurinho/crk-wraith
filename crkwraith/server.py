@@ -17,8 +17,8 @@ from pydantic import BaseModel
 from . import __version__
 from .adb import AdbError, detect_adb
 from .changelog import update_info
-from .report import (build_report, compare_latest_runs, render_history_csv, render_markdown,
-                     summarize_history)
+from .report import (build_diagnostics, build_report, compare_latest_runs, render_history_csv,
+                     render_markdown, summarize_history)
 from .report_html import render_html
 from .state import AppState, StateError
 
@@ -273,6 +273,11 @@ def create_app(state: AppState) -> FastAPI:
         """Template wiring summary: referenced vs stored, missing names and duplicate PNGs."""
         return JSONResponse(content=state.template_health(), headers={"Cache-Control": "no-store"})
 
+    @app.get("/api/templates/quality")
+    def api_templates_quality() -> Response:
+        """Template crop diagnostics: size, contrast and sharpness without a frame."""
+        return JSONResponse(content=state.template_quality(), headers={"Cache-Control": "no-store"})
+
     @app.get("/api/templates/{name}")
     def api_template_png(name: str, t: float = Query(default=0.0)) -> Response:
         try:
@@ -309,6 +314,19 @@ def create_app(state: AppState) -> FastAPI:
     @app.get("/api/doctor")
     def api_doctor() -> dict:
         return state.doctor()
+
+    @app.get("/api/diagnostics")
+    def api_diagnostics() -> Response:
+        """One downloadable bundle: engine, schedule, template checks and recent events (no config secrets)."""
+        snap = state.snapshot()
+        _, events = state.log.since(0)
+        body = build_diagnostics(snap, state.template_health(), state.template_quality(), events)
+        now = datetime.now()
+        stamp = now.strftime("%Y%m%d-%H%M%S")
+        return JSONResponse(content=body, headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": f'attachment; filename="crk-diagnostics-{stamp}.json"',
+        })
 
     @app.get("/api/backup")
     def api_backup() -> Response:

@@ -139,6 +139,7 @@
             </div>
             <div class="tpl-check" id="tplCheck" hidden></div>
             <div class="tpl-health" id="tplHealth" hidden></div>
+            <div class="tpl-health tpl-quality" id="tplQuality" hidden></div>
           </div>
 
           <div class="col">
@@ -221,6 +222,23 @@
               </div>
               <div class="history-summary" id="historySummary" hidden></div>
               <div class="history-compare" id="historyCompare" hidden></div>
+              <div class="history-tools" id="historyTools" hidden>
+                <input id="historySearch" class="input sm" placeholder="search stop reason" spellcheck="false" autocomplete="off" aria-label="Search finished runs">
+                <select id="historyFilter" class="input sm" aria-label="Filter finished runs">
+                  <option value="all">all runs</option>
+                  <option value="clean">clean</option>
+                  <option value="stopped">has stop reason</option>
+                  <option value="failed">with failures</option>
+                  <option value="recovered">with recoveries</option>
+                </select>
+                <select id="historySort" class="input sm" aria-label="Sort finished runs">
+                  <option value="newest">newest first</option>
+                  <option value="slowest">slowest first</option>
+                  <option value="fastest">fastest first</option>
+                  <option value="taps">most taps</option>
+                </select>
+                <span class="muted history-count" id="historyCount"></span>
+              </div>
               <div class="routine-history" id="runsBody"><div class="routine-empty">no finished runs yet</div></div>
             </div>
 
@@ -245,6 +263,7 @@
               <button class="btn sm ghost" id="btnLogExport" title="download the full event log as text">download log</button>
               <button class="btn sm ghost" id="btnReport" title="download a markdown session report (engine numbers, actions, config)">run report</button>
               <button class="btn sm ghost" id="btnReportHtml" title="download the same report as a standalone dark html page with a theme switch">report html</button>
+              <button class="btn sm ghost" id="btnDiagnostics" title="download a JSON bundle: engine, schedule, template checks and recent events">diagnostics</button>
               <button class="btn sm ghost" id="btnClearLog">clear</button>
             </div>
           </div>

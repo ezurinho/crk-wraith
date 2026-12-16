@@ -486,3 +486,28 @@ def test_history_compare_and_template_health_endpoints(client):
     assert res.status_code == 200
     h = client.get("/api/templates/health").json()
     assert h["total"] == 1 and "play" not in h["unused"] and h["duplicates"] == []
+
+
+def test_template_quality_and_diagnostics_endpoints(client):
+    frame = demo_frame(client)
+    res = client.post("/api/templates", json={"name": "play", "png": crop_png(frame, "play")})
+    assert res.status_code == 200
+    quality = client.get("/api/templates/quality")
+    assert quality.status_code == 200
+    q = quality.json()
+    assert {"templates", "total", "ok_count", "flagged", "ok"} <= set(q)
+    assert q["total"] == 1 and q["templates"][0]["name"] == "play"
+    assert "width" in q["templates"][0] and "issues" in q["templates"][0]
+
+    diag = client.get("/api/diagnostics")
+    assert diag.status_code == 200
+    assert "attachment" in diag.headers["content-disposition"] and "crk-diagnostics-" in diag.headers["content-disposition"]
+    body = diag.json()
+    assert body["schema"] == "crk-diagnostics" and body["version"].startswith("1.")
+    assert {"device", "engine", "schedule", "templates", "history", "events"} <= set(body)
+    assert body["templates"]["health"]["total"] == 1
+    assert body["templates"]["quality"]["total"] == 1
+    assert body["templates"]["count"] == 1
+    assert "config" not in body, "diagnostics bundle never carries config secrets"
+    assert isinstance(body["events"], list) and len(body["events"]) <= 80
+    assert isinstance(body["history"], dict) and "runs" in body["history"]

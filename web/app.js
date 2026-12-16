@@ -296,6 +296,34 @@
       + `<span class="run-reason">${esc(reason)}</span></div>`;
   }
 
+  function historyControls() {
+    return {
+      q: String(($('#historySearch') && $('#historySearch').value) || '').trim().toLowerCase(),
+      filter: String(($('#historyFilter') && $('#historyFilter').value) || 'all'),
+      sort: String(($('#historySort') && $('#historySort').value) || 'newest'),
+    };
+  }
+
+  function visibleHistory(history) {
+    const ctrl = historyControls();
+    const rows = history.filter((run) => {
+      const reason = String(run.stop_reason || '').trim();
+      const rec = Number(run.recoveries) || 0;
+      const fail = Number(run.failures) || 0;
+      if (ctrl.filter === 'clean' && reason) return false;
+      if (ctrl.filter === 'stopped' && !reason) return false;
+      if (ctrl.filter === 'failed' && fail <= 0) return false;
+      if (ctrl.filter === 'recovered' && rec <= 0) return false;
+      if (!ctrl.q) return true;
+      const hay = `${reason} ${Math.round(Number(run.duration_s) || 0)}s ${Number(run.taps) || 0} taps ${fail} fail ${rec} rec`;
+      return hay.toLowerCase().includes(ctrl.q);
+    });
+    if (ctrl.sort === 'slowest') rows.sort((a, b) => (Number(b.duration_s) || 0) - (Number(a.duration_s) || 0));
+    else if (ctrl.sort === 'fastest') rows.sort((a, b) => (Number(a.duration_s) || 0) - (Number(b.duration_s) || 0));
+    else if (ctrl.sort === 'taps') rows.sort((a, b) => (Number(b.taps) || 0) - (Number(a.taps) || 0));
+    return rows;
+  }
+
   function renderRoutine(eng, dev) {
     const pill = $('#routinePill');
     const runBtn = $('#btnRunRoutine');
@@ -315,7 +343,8 @@
     stopEl.classList.toggle('done', !running && !!reason);
     const recent = (eng && eng.recent) || [];
     const history = (eng && eng.history) || [];
-    const key = JSON.stringify([recent, history, running, reason, eng && eng.ended_at]);
+    const ctrl = historyControls();
+    const key = JSON.stringify([recent, history, running, reason, eng && eng.ended_at, ctrl]);
     if (key === state.routineKey) return;
     state.routineKey = key;
     stepsEl.innerHTML = recent.length
@@ -341,8 +370,15 @@
           + `<span class="timing-bar"><i style="width:${Math.max(6, Math.round((row.avg / maxAvg) * 100))}%"></i></span>`
           + `<span class="timing-val">${row.avg} ms</span></div>`).join('')
       : '';
+    const historyTools = $('#historyTools');
+    const shown = visibleHistory(history);
+    if (historyTools) historyTools.hidden = history.length === 0;
+    const countEl = $('#historyCount');
+    if (countEl) countEl.textContent = history.length ? `${shown.length} of ${history.length} runs` : '';
     runsEl.innerHTML = history.length
-      ? history.slice(0, 6).map(runRowHtml).join('')
+      ? (shown.length
+        ? shown.slice(0, 10).map(runRowHtml).join('')
+        : '<div class="routine-empty">no runs match this filter</div>')
       : '<div class="routine-empty">no finished runs yet</div>';
     const summaryEl = $('#historySummary');
     if (summaryEl) {
@@ -562,6 +598,15 @@
     }
   });
 
+  for (const id of ['historySearch', 'historyFilter', 'historySort']) {
+    const el = $('#' + id);
+    if (!el) continue;
+    el.addEventListener(id === 'historySearch' ? 'input' : 'change', () => {
+      const snap = state.snapshot;
+      if (snap) renderRoutine(snap.engine || {}, snap.device || {});
+    });
+  }
+
   $('#btnClearFrames').addEventListener('click', async () => {
     try {
       const res = await api('/api/report/frames', { method: 'DELETE' });
@@ -600,15 +645,21 @@
     const key = `${templates}::${refs}`;
     if (state.tplHealthKey === key && state.tplHealthData) {
       renderTemplateHealth(state.tplHealthData);
+      renderTemplateQuality(state.tplQualityData);
       return;
     }
     if (state.tplHealthBusy) return;
     state.tplHealthBusy = true;
     try {
-      const res = await api('/api/templates/health');
+      const [res, quality] = await Promise.all([
+        api('/api/templates/health'),
+        api('/api/templates/quality').catch(() => null),
+      ]);
       state.tplHealthKey = key;
       state.tplHealthData = res;
+      state.tplQualityData = quality;
       renderTemplateHealth(res);
+      renderTemplateQuality(quality);
     } catch (err) {
       box.hidden = false;
       box.classList.add('bad');
@@ -616,6 +667,23 @@
     } finally {
       state.tplHealthBusy = false;
     }
+  }
+
+  function renderTemplateQuality(q) {
+    const box = $('#tplQuality');
+    if (!box) return;
+    if (!q) { box.hidden = true; return; }
+    const total = Number(q.total) || 0;
+    const okCount = Number(q.ok_count) || 0;
+    const flagged = Array.isArray(q.flagged) ? q.flagged : [];
+    const parts = [`${okCount}/${total} ok`];
+    if (flagged.length) {
+      const names = flagged.slice(0, 4).map((row) => `${row.name} (${(row.issues || []).join('+')})`);
+      parts.push(names.join(', ') + (flagged.length > 4 ? ` +${flagged.length - 4} more` : ''));
+    }
+    box.hidden = false;
+    box.classList.toggle('bad', !q.ok);
+    box.innerHTML = `<span class="tpl-health-label">template quality</span><span class="muted"> · ${esc(parts.join(' · '))}</span>`;
   }
 
   function renderTemplateHealth(h) {
@@ -1982,6 +2050,26 @@
       toast('report saved', 'ok');
     } catch (err) {
       toast(`report failed: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+    }
+  });
+
+  $('#btnDiagnostics').addEventListener('click', async () => {
+    const btn = $('#btnDiagnostics');
+    if (!btn || btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    try {
+      const res = await fetch('/api/diagnostics');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      const header = res.headers.get('content-disposition') || '';
+      const match = /filename="?([^"\n;]+)"?/i.exec(header);
+      const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-');
+      downloadText(match ? match[1] : `crk-diagnostics-${stamp}.json`, text, 'application/json');
+      toast('diagnostics downloaded', 'ok');
+    } catch (err) {
+      toast(`diagnostics failed: ${err.message}`, 'err');
     } finally {
       delete btn.dataset.busy;
     }

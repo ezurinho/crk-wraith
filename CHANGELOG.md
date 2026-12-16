@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.55.0 — 2026-12-16
+
+### Added
+
+- **History search, filter and sort** — the finished-runs header in the Routine card gains a search box (`#historySearch`), filter select (`#historyFilter`: all, clean, has stop reason, with failures, with recoveries) and sort select (`#historySort`: newest, slowest, fastest, most taps), plus a `shown of total runs` count. Filtering is client-side over the run history already in `/api/state` and keeps the summary/compare cards on all runs; no match shows `no runs match this filter`.
+- **Template quality line** — under template health the preview card shows `template quality` with how many crops pass and which fail (`tiny`, `large`, `flat`, `blurry`, `empty`). New pure `crkwraith/quality.py` scores stored arrays by size, grayscale contrast and Laplacian sharpness without a device frame; `GET /api/templates/quality` returns per-crop width, height, contrast, sharpness, issues and totals.
+- **Diagnostics bundle** — `GET /api/diagnostics` returns a downloadable `crk-diagnostics-<stamp>.json` (`schema: crk-diagnostics`) with version, device, engine numbers, schedule, today, template health and quality, history summary and the last 80 events — never the config or secrets. The Log card has a **diagnostics** button (`#btnDiagnostics`) that downloads it and toasts `diagnostics downloaded`.
+
+### Tests
+
+- 445 → 449 unit tests (+2 in `tests/test_health.py`: quality issue flags, clean/empty; +1 in `tests/test_server.py`: quality and diagnostics endpoints, secret-free bundle; +1 in `tests/test_report.py`: diagnostics bundle shape and event cap); `tools/ui_check.py` 221 → 230 (history filter/search/count, quality line and endpoint, diagnostics download).
+
 ## 1.54.0 — 2026-12-16
 
 ### Added

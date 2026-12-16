@@ -716,6 +716,13 @@ select.input { appearance: none; padding-right: 26px; }
   font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .history-stat span { display: block; font-size: 10.5px; color: var(--dim); margin-top: 2px; }
 .routine-history { display: flex; flex-direction: column; gap: 2px; }
+.history-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 6px; }
+.history-tools[hidden] { display: none; }
+.history-tools .input { flex: 1 1 130px; min-width: 0; }
+.history-tools select.input { flex: 0 1 auto; }
+.history-count { font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tpl-quality { margin-top: 4px; }
+.tpl-quality .tpl-health-label { color: var(--teal); }
 .run-row {
   display: flex; align-items: baseline; gap: 8px; min-width: 0;
   padding: 5px 0; border-top: 1px solid var(--line); font-size: 11.5px;

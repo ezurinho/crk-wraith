@@ -521,3 +521,27 @@ def test_recoveries_section_lists_taps_in_markdown_and_html():
 
     empty = render_markdown(build_report({**snap, "engine": {"running": False, "history": []}}, "2026-12-16T10:00:00"))
     assert "## Recoveries" in empty and "No recovery taps this run." in empty
+
+
+def test_build_diagnostics_bundle_is_honest_and_secret_free():
+    from crkwraith.report import build_diagnostics
+
+    snap = {
+        "version": "9.9.9", "device": {"demo": True}, "templates": [{"name": "a"}],
+        "engine": {"running": False, "taps": 7, "history": [{"started_at": 1.0, "duration_s": 2.0, "taps": 7}],
+                   "action_counts": {"a": 1}, "config": {"webhook_url": "secret"}},
+        "schedule": {"enabled": True, "next_run_in_s": 42}, "today": {"runs": 1},
+        "config": {"webhook_url": "https://secret"},
+    }
+    health = {"total": 1, "ok": True}
+    quality = {"total": 1, "ok": True}
+    events = [{"seq": i, "text": f"line {i}"} for i in range(100)]
+    res = build_diagnostics(snap, health, quality, events, "2026-12-16T10:00:00")
+    assert res["schema"] == "crk-diagnostics" and res["version"] == "9.9.9"
+    assert res["generated_at"] == "2026-12-16T10:00:00"
+    assert res["templates"] == {"count": 1, "health": health, "quality": quality}
+    assert res["engine"]["taps"] == 7 and "config" not in res["engine"]
+    assert "config" not in res and "secret" not in str(res)
+    assert len(res["events"]) == 80 and res["events"][0]["seq"] == 20
+    assert res["history"]["runs"] == 1
+    assert res["schedule"]["next_run_in_s"] == 42
