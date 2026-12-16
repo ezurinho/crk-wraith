@@ -232,5 +232,6 @@ def test_state_snapshot_exposes_today_and_schedule_defaults(tmp_path):
     assert snap["schedule"] == {
         "enabled": False, "every_min": 60, "window_start": "", "window_end": "",
         "in_window": True, "next_run_at": None, "next_run_in_s": None,
+        "runs_done": 0, "max_runs": 0, "cap_reached": False,
     }
     assert snap["stop_frames"] == []
