@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.37.0 — 2026-12-16
+
+### Added
+
+- **Silent launcher** — `start-hidden.vbs`: double-click and nothing flashes on screen. It runs `.venv\Scripts\pythonw.exe -m crkwraith` with window style 0 (no console), sets the working folder to the repo and forwards any arguments (e.g. `--demo`); when the venv does not exist yet it runs `start.ps1` once in a hidden PowerShell window so the venv and dependencies are created headless. It never pauses.
+
+### Tests
+
+- 412 unit tests (+1 in `tests/test_launchers.py`: the three launchers exist, the silent one uses `pythonw`, `window style 0`, forwards arguments and never calls `pause`).
+
 ## 1.36.0 — 2026-12-16
 
 ### Added

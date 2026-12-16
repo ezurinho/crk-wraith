@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.36.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-411%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.37.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-412%20passing-47d98a">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.36.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.37.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -49,7 +49,7 @@ cropped PNGs need refreshing, never the engine.
 - **Reset counters** — `reset counters` in the Engine card head (`#btnResetStats`, next to the engine pill, disabled while a reset is in flight or no device is connected) hits `POST /api/engine/reset` and zeroes the run's counters in place: ticks, taps, fires, per-action fire counts, failures, reconnects, `last_error`, `stop_reason`, uptime. `running` and `dry` are kept, so a live run keeps tapping — but cooldowns, `require_gone` holds, `confirm_ticks` streaks and the idle streak are forgotten (`_fired` cleared, epoch bumped, a running failure backoff cut short). A stop already in flight keeps its `stop_reason`. The toast reads `counters reset`; the log gets `engine counters reset`, followed by `session reset (counters zeroed)` from `AppState.engine_reset()`, so the Log card keeps a visible boundary between sessions.
 - **Row reorder** — `↑` / `↓` in each action row (`td.c-order`, `.a-up` / `.a-down`) swap the action with its neighbour in the draft, so priority order is edited without retyping; the first row's `↑` and the last row's `↓` are disabled, and the new order is written on **save** like any other draft edit.
 - **Starter preset** — `presets/crk-farm.json`: eleven CRK actions (`claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` as `tap_all`, `tickets-empty` as the `stop_template` with its action disabled) with the focus gate on `com.devsisters.ck`, jitter, `post_tap_ms` 350, `confirm_ticks` 2 on the stage buttons and `require_gone` on the lingering ones. Import it from the Actions view and capture templates with the same names.
-- **One-click launcher** — `start.ps1` / `start.bat` create `.venv`, install `requirements.txt` and start the dashboard, passing arguments through.
+- **One-click launcher** — `start.ps1` / `start.bat` create `.venv`, install `requirements.txt` and start the dashboard, passing arguments through. `start-hidden.vbs` does the same double-click with no console window or popup: it runs the venv's `pythonw -m crkwraith` hidden (or `start.ps1` in a hidden PowerShell once to build the venv) and forwards arguments.
 - **Log export** — **download log** in the Log card pulls `/api/events?since=0` and saves `crk-wraith-log.txt`, one line per event: `[YYYY-MM-DD HH:MM:SS] LEVEL  text` (date is the export day, time comes from the event). **copy log** (`#btnLogCopy`, next to it) writes the same text to the clipboard and toasts `log copied`, or `clipboard blocked — use download log` when the browser refuses clipboard access.
 - **Run report** — **run report** in the Log card (`#btnReport`, next to **download log** and **copy log**) fetches `/api/report?format=md` and saves the markdown sheet under the server's stamped name (`crk-report-YYYYMMDD-HHMMSS.md`, local stamp as fallback), toasting `report saved` or `report failed: …`. `GET /api/report` returns the same run as JSON: `generated_at`, `version`, `device{demo,connected,serial,port,width,height}`, the full `engine` block, `actions[]` (name, template, enabled, threshold, cooldown_ms, `confirm_ticks`, `max_fires`, `require_gone`, `tap_all`, `fires`, `parked`), the `config` key subset and the template names. The markdown sheet carries `# CRK Wraith run report — <ts>`, the device/version/templates lines, `## Engine`, `## Actions` and `## Config` tables, `None`/empty cells as `-`, and pipes escaped.
 - **Fast capture** — raw `screencap` (RGBA, no PNG encode on the device) by default, transparent fallback to PNG when the header is unexpected.
@@ -95,6 +95,7 @@ The dashboard opens at `http://127.0.0.1:8791/`.
 
 ```pwsh
 .\start.ps1          # or double-click start.bat
+.\start-hidden.vbs   # same launch, no console window at all
 .\start.ps1 --demo   # synthetic screen
 ```
 
@@ -572,6 +573,7 @@ crk-wraith/
 ├─ tools/            crk_speed.lua, demo_server.py, seed_demo.py, routine_check.py, ui_check.py, render_dashboard.py
 ├─ start.ps1         Windows launcher: venv, install, run
 ├─ start.bat         double-click wrapper for start.ps1
+├─ start-hidden.vbs  silent double-click launcher (pythonw, no console)
 ├─ templates/        your crops (*.png, gitignored)
 ├─ config/           crk_config.json (gitignored)
 ├─ profiles/         saved config profiles (<name>.json, gitignored)
