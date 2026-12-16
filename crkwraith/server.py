@@ -17,8 +17,8 @@ from pydantic import BaseModel
 from . import __version__
 from .adb import AdbError, detect_adb
 from .changelog import update_info
-from .report import (build_diagnostics, build_report, compare_latest_runs, render_history_csv,
-                     render_markdown, summarize_history)
+from .report import (breakdown_history, build_diagnostics, build_report, compare_latest_runs,
+                     render_history_csv, render_markdown, summarize_history)
 from .report_html import render_html
 from .state import AppState, StateError
 
@@ -452,6 +452,11 @@ def create_app(state: AppState) -> FastAPI:
     def api_history_compare() -> Response:
         runs = (state.snapshot().get("engine") or {}).get("history") or []
         return JSONResponse(content=compare_latest_runs(runs), headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/history/breakdown")
+    def api_history_breakdown() -> Response:
+        runs = (state.snapshot().get("engine") or {}).get("history") or []
+        return JSONResponse(content=breakdown_history(runs), headers={"Cache-Control": "no-store"})
 
     @app.get("/api/history/export")
     def api_history_export(fmt: str = Query(default="csv", alias="format")) -> Response:

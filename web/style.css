@@ -644,7 +644,7 @@ select.input { appearance: none; padding-right: 26px; }
 
 /* ── responsive ────────────────────────────────────────────────── */
 @media (max-width: 1120px) {
-  .layout { grid-template-columns: 1fr; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
   .speed-grid { grid-template-columns: 1fr; }
   .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -663,7 +663,7 @@ select.input { appearance: none; padding-right: 26px; }
   .nav-btn span { display: none; }
   .side-foot { border-top: 0; padding: 0; }
   .views, .topbar { padding-left: 14px; padding-right: 14px; }
-  .settings-grid { grid-template-columns: 1fr; }
+  .settings-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* reduce-motion: no movement, no hue loop; the rgb skin stays at a fixed hue */
@@ -726,9 +726,29 @@ select.input { appearance: none; padding-right: 26px; }
 .run-row {
   display: flex; align-items: baseline; gap: 8px; min-width: 0;
   padding: 5px 0; border-top: 1px solid var(--line); font-size: 11.5px;
-  animation: step-in 160ms ease-out;
+  animation: step-in 160ms ease-out; cursor: pointer;
+  transition: opacity 160ms ease-out;
 }
 .run-row:first-child { border-top: 0; }
+.run-row:hover, .run-row:focus-visible { opacity: 0.82; }
+.run-row.selected { background: var(--panel-2); border-radius: 6px; padding-left: 6px; padding-right: 6px; }
+.history-breakdown { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); animation: step-in 160ms ease-out; }
+.history-breakdown[hidden] { display: none; }
+.breakdown-head { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; letter-spacing: 0.04em; color: var(--dim); text-transform: lowercase; margin-bottom: 6px; }
+.breakdown-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 14px; }
+.breakdown-group { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.breakdown-title { font-size: 10.5px; color: var(--muted); text-transform: lowercase; }
+.timing-row.breakdown-row { grid-template-columns: minmax(0, 1fr) 44px 98px; }
+.timing-row.breakdown-row .timing-val { white-space: nowrap; font-size: 10.5px; }
+.timing-row.breakdown-row .timing-bar i { background: var(--teal); }
+.run-detail { margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); animation: step-in 160ms ease-out; }
+.run-detail[hidden] { display: none; }
+.run-detail-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 10.5px; letter-spacing: 0.04em; color: var(--dim); text-transform: lowercase; margin-bottom: 6px; }
+.run-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 6px 10px; }
+.run-detail-cell { min-width: 0; }
+.run-detail-cell span { display: block; font-size: 10px; color: var(--dim); text-transform: lowercase; }
+.run-detail-cell b { display: block; font-family: var(--mono); font-size: 11.5px; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .history-breakdown, .run-detail { animation: none; } .run-row { transition: none; } }
 .run-time { font-family: var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
 .run-meta { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .run-reason {
@@ -817,7 +837,7 @@ select.input { appearance: none; padding-right: 26px; }
 .tpl-health[hidden] { display: none; }
 .tpl-health.bad { border-color: color-mix(in srgb, var(--red) 50%, var(--line)); }
 .tpl-health-label { color: var(--text); font-weight: 600; }
-@media (max-width: 640px) { .compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .log-actions { flex-wrap: wrap; } .breakdown-grid { grid-template-columns: 1fr; } .savebar { flex-wrap: wrap; } .savebar-btns { flex-wrap: wrap; } }
 
 /* stop frame history chips */
 .frame-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

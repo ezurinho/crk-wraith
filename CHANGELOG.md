@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.61.0 — 2026-12-16
+
+### Added
+
+- **Run breakdown** — Routine card adds a `run breakdown` panel: flat bars for stop reasons (count and share, blank reads `stopped by hand`) and action fires (total fires, runs and share per action from each run's saved `action_counts`). New pure `breakdown_history()` in `crkwraith/report.py`, exposed as `GET /api/history/breakdown` and `engine.breakdown` in `/api/state`.
+- **Run detail** — finished-run rows are keyboard buttons; click or Enter/Space opens `run detail` with started/ended clock time, duration, ticks, taps, failures, reconnects, recoveries, action fires and stop reason; `close` or Escape hides it.
+
+### Tests
+
+- 460 → 0 unit tests (+1 in `tests/test_report.py`: breakdown sums, shares, blank reason, junk/empty rows; +1 in `tests/test_server.py`: `/api/history/breakdown` shape and no-store; demo `/api/state` carries `breakdown`); `tools/ui_check.py` 241 → 248 (breakdown bars and endpoint, click detail, `aria-pressed`, Escape close, Enter open, close button).
+
 ## 1.60.0 — 2026-12-16
 
 ### Added

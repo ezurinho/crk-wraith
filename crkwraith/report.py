@@ -312,6 +312,44 @@ def _num(value: object) -> float:
         return 0.0
 
 
+def breakdown_history(runs: list[dict]) -> dict:
+    """Aggregate stop reasons and action fires across the finished-run history. Pure."""
+    rows = [run for run in list(runs or []) if isinstance(run, dict)]
+    count = len(rows)
+    reasons: dict[str, int] = {}
+    actions: dict[str, dict] = {}
+    for run in rows:
+        reason = str(run.get("stop_reason") or "").strip() or "stopped by hand"
+        reasons[reason] = reasons.get(reason, 0) + 1
+        counts = run.get("action_counts")
+        if not isinstance(counts, dict):
+            continue
+        for raw_name, raw_fires in counts.items():
+            name = str(raw_name or "").strip()
+            if not name:
+                continue
+            try:
+                fires = int(raw_fires or 0)
+            except (TypeError, ValueError):
+                continue
+            if fires <= 0:
+                continue
+            row = actions.setdefault(name, {"name": name, "fires": 0, "runs": 0})
+            row["fires"] += fires
+            row["runs"] += 1
+    stop_rows = [
+        {"reason": reason, "count": hits, "share": round(hits / count * 100, 1) if count else 0.0}
+        for reason, hits in sorted(reasons.items(), key=lambda item: (-item[1], item[0]))
+    ]
+    fires_total = sum(row["fires"] for row in actions.values())
+    action_rows = [
+        {**row, "share": round(row["fires"] / fires_total * 100, 1) if fires_total else 0.0}
+        for row in sorted(actions.values(), key=lambda item: (-item["fires"], item["name"]))
+    ]
+    return {"runs": count, "stop_reasons": stop_rows, "actions": action_rows,
+            "action_fires_total": fires_total}
+
+
 COMPARE_FIELDS = ("duration_s", "taps", "failures", "recoveries")
 
 

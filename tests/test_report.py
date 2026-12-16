@@ -523,6 +523,28 @@ def test_recoveries_section_lists_taps_in_markdown_and_html():
     assert "## Recoveries" in empty and "No recovery taps this run." in empty
 
 
+def test_history_breakdown_groups_reasons_and_actions():
+    from crkwraith.report import breakdown_history
+
+    runs = [
+        {"stop_reason": "out of tickets", "action_counts": {"play": 3, "claim": 1}},
+        {"stop_reason": "", "action_counts": {"play": 2, "claim": 0, "junk": "x"}},
+        {"stop_reason": "  ", "action_counts": None},
+    ]
+    res = breakdown_history(runs)
+    assert res["runs"] == 3
+    assert res["action_fires_total"] == 6
+    assert [(row["reason"], row["count"], row["share"]) for row in res["stop_reasons"]] == [
+        ("stopped by hand", 2, 66.7), ("out of tickets", 1, 33.3)]
+    assert res["actions"] == [
+        {"name": "play", "fires": 5, "runs": 2, "share": 83.3},
+        {"name": "claim", "fires": 1, "runs": 1, "share": 16.7},
+    ]
+    empty = breakdown_history([])
+    assert empty == {"runs": 0, "stop_reasons": [], "actions": [], "action_fires_total": 0}
+    assert breakdown_history(["junk", {"started_at": 1}])["runs"] == 1
+
+
 def test_build_diagnostics_bundle_is_honest_and_secret_free():
     from crkwraith.report import build_diagnostics
 

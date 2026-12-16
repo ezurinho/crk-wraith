@@ -20,7 +20,7 @@ from demo_server import demo_server  # noqa: E402
 from crkwraith import __version__  # noqa: E402
 
 OUT = ROOT / "docs" / "renders"
-SIZES = ((1920, 1080, "1920x1080"), (1366, 768, "1366x768"), (1280, 800, "1280x800"))
+SIZES = ((1920, 1080, "1920x1080"), (1440, 900, "1440x900"), (1366, 768, "1366x768"), (1280, 800, "1280x800"), (390, 844, "390x844"))
 
 
 def main() -> int:
@@ -52,6 +52,12 @@ def main() -> int:
                     if overflow:
                         raise SystemExit(f"horizontal overflow at {tag}")
                     page.screenshot(path=str(OUT / f"control-{tag}.png"))
+                    routine_card = page.locator(".card", has=page.locator("#historyBreakdown"))
+                    routine_card.scroll_into_view_if_needed()
+                    page.wait_for_timeout(120)
+                    page.evaluate("() => { const bar = document.querySelector('.topbar'); if (bar) bar.style.visibility = 'hidden'; }")
+                    routine_card.screenshot(path=str(OUT / f"routine-{tag}.png"))
+                    page.evaluate("() => { const bar = document.querySelector('.topbar'); if (bar) bar.style.visibility = ''; window.scrollTo(0, 0); }")
                     page.click('.nav-btn[data-view="actions"]')
                     page.evaluate("() => window.scrollTo(0, 0)")
                     page.wait_for_timeout(250)

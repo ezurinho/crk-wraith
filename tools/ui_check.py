@@ -416,6 +416,36 @@ def main() -> int:
                 summary_text = page.inner_text("#historySummary")
                 check("runs" in summary_text and "avg time" in summary_text and "clean" in summary_text,
                       "history summary shows runs, clean percent and average time")
+                # ── run breakdown bars + clickable run detail ──
+                wait_until(page, "() => !document.querySelector('#historyBreakdown').hidden")
+                breakdown_text = page.inner_text("#historyBreakdown")
+                check("run breakdown" in breakdown_text and "stop reasons" in breakdown_text
+                      and "action fires" in breakdown_text,
+                      f"run breakdown names stop reasons and action fires ({breakdown_text[:90]})")
+                check(page.locator("#historyBreakdown .breakdown-row").count() >= 2,
+                      "run breakdown paints at least a stop-reason bar and an action bar")
+                breakdown_api = get_json(base, "/api/history/breakdown")
+                check(breakdown_api.get("runs", 0) >= 1 and breakdown_api.get("stop_reasons")
+                      and breakdown_api.get("action_fires_total", 0) >= 1,
+                      "history breakdown endpoint reports reasons and action fires")
+                page.click("#runsBody .run-row")
+                wait_until(page, "() => !document.querySelector('#runDetail').hidden")
+                detail_text = page.inner_text("#runDetail")
+                check("run detail" in detail_text and "started" in detail_text and "actions" in detail_text
+                      and "stop reason" in detail_text,
+                      f"clicking a run row opens its detail ({detail_text[:80]})")
+                check(page.evaluate("() => document.querySelector('#runsBody .run-row').getAttribute('aria-pressed')") == "true",
+                      "the selected run row marks aria-pressed true")
+                page.keyboard.press("Escape")
+                wait_until(page, "() => document.querySelector('#runDetail').hidden")
+                check(page.evaluate("() => document.querySelector('#runsBody .run-row').getAttribute('aria-pressed')") == "false",
+                      "escape closes the run detail and clears the row state")
+                page.focus("#runsBody .run-row")
+                page.keyboard.press("Enter")
+                wait_until(page, "() => !document.querySelector('#runDetail').hidden")
+                page.click("#btnCloseRunDetail")
+                wait_until(page, "() => document.querySelector('#runDetail').hidden")
+                check(True, "keyboard enter opens the run detail and its close button hides it")
                 with page.expect_download() as history_download:
                     page.click("#btnHistoryCsv")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"

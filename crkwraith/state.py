@@ -21,7 +21,7 @@ from .doctor import has_failures, run_checks
 from .engine import Engine, FrameHub
 from .events import EventLog
 from .probe import check_templates, probe_actions
-from .report import build_report, render_markdown
+from .report import breakdown_history, build_report, render_markdown
 from .scheduler import day_allowed, in_window, next_clock_at, next_eligible_at, parse_times
 from .templates import TemplateStore
 from .webhook import WebhookNotifier
@@ -1007,6 +1007,7 @@ class AppState:
             if engine_json is not None:
                 engine_json["paused_manual"] = bool(engine is not None and engine.running and engine.paused)
                 engine_json["history"] = engine.history() if engine is not None else []
+                engine_json["breakdown"] = breakdown_history(engine_json["history"])
                 counts = engine_json.get("action_counts", {})
                 engine_json["parked"] = [a.name for a in self.config.actions
                                          if a.max_fires and counts.get(a.name, 0) >= a.max_fires]

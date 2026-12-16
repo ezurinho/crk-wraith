@@ -286,14 +286,123 @@
       + `<b>${esc(step.action)}</b><i>${esc(timing)}</i></span>`;
   }
 
-  function runRowHtml(run) {
+  let routineShown = [];
+  let selectedRunKey = '';
+
+  function runKey(run) {
+    return `${Number(run.started_at) || 0}:${Number(run.ended_at) || 0}`;
+  }
+
+  function runRowHtml(run, index) {
     const reason = String(run.stop_reason || '').trim() || 'stopped by hand';
     const seconds = Number(run.duration_s || 0);
     const rec = Number(run.recoveries) || 0;
-    return `<div class="run-row" title="${esc(clockText(run.started_at))} → ${esc(clockText(run.ended_at))}">`
+    const selected = runKey(run) === selectedRunKey;
+    return `<div class="run-row${selected ? ' selected' : ''}" role="button" tabindex="0" aria-pressed="${selected}" data-run-index="${index}" title="${esc(clockText(run.started_at))} → ${esc(clockText(run.ended_at))} · click for details">`
       + `<span class="run-time">${esc(clockText(run.ended_at))}</span>`
       + `<span class="run-meta">${seconds.toFixed(1)}s · ${Number(run.taps) || 0} taps · ${Number(run.failures) || 0} fail${rec ? ` · ${rec} rec` : ''}</span>`
       + `<span class="run-reason">${esc(reason)}</span></div>`;
+  }
+
+  function breakdownRowsHtml(rows, labelKey, valueFn) {
+    const maxShare = Math.max(1, ...rows.map((row) => Number(row.share) || 0));
+    return rows.map((row) => {
+      const share = Number(row.share) || 0;
+      const label = String(row[labelKey] || '');
+      const value = valueFn(row);
+      return `<div class="timing-row breakdown-row" title="${esc(label)}: ${esc(value)} (${share}%)">`
+        + `<span class="timing-name">${esc(label)}</span>`
+        + `<span class="timing-bar"><i style="width:${Math.max(5, Math.round((share / maxShare) * 100))}%"></i></span>`
+        + `<span class="timing-val">${esc(value)} · ${esc(share)}%</span></div>`;
+    }).join('');
+  }
+
+  function paintBreakdown(bd, historyLength) {
+    const box = $('#historyBreakdown');
+    if (!box) return;
+    if (!bd || !Number(bd.runs) || !historyLength) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const reasons = Array.isArray(bd.stop_reasons) ? bd.stop_reasons : [];
+    const actions = Array.isArray(bd.actions) ? bd.actions : [];
+    const reasonHtml = reasons.length
+      ? breakdownRowsHtml(reasons, 'reason', (row) => `${Number(row.count) || 0} run${Number(row.count) === 1 ? '' : 's'}`)
+      : '<div class="routine-empty">no stop reasons yet</div>';
+    const actionHtml = actions.length
+      ? breakdownRowsHtml(actions, 'name', (row) => `${Number(row.fires) || 0} fires`)
+      : '<div class="routine-empty">no action counts saved yet</div>';
+    box.hidden = false;
+    box.innerHTML = `<div class="breakdown-head"><span>run breakdown</span><span class="muted">${Number(bd.runs) || 0} saved runs · ${Number(bd.action_fires_total) || 0} fires</span></div>`
+      + `<div class="breakdown-grid"><div class="breakdown-group"><div class="breakdown-title">stop reasons</div>${reasonHtml}</div>`
+      + `<div class="breakdown-group"><div class="breakdown-title">action fires</div>${actionHtml}</div></div>`;
+  }
+
+  function closeRunDetail() {
+    selectedRunKey = '';
+    const box = $('#runDetail');
+    if (box) {
+      box.hidden = true;
+      box.innerHTML = '';
+    }
+    document.querySelectorAll('#runsBody .run-row').forEach((row) => {
+      row.classList.remove('selected');
+      row.setAttribute('aria-pressed', 'false');
+    });
+  }
+
+  function paintRunDetail(history) {
+    const box = $('#runDetail');
+    if (!box) return;
+    const run = (history || []).find((item) => runKey(item) === selectedRunKey);
+    if (!run) {
+      box.hidden = true;
+      box.innerHTML = '';
+      selectedRunKey = '';
+      return;
+    }
+    const reason = String(run.stop_reason || '').trim() || 'stopped by hand';
+    const counts = (run.action_counts && typeof run.action_counts === 'object') ? run.action_counts : {};
+    const fires = Object.entries(counts)
+      .filter(([, value]) => Number(value) > 0)
+      .map(([name, value]) => `${name} ×${Number(value)}`)
+      .join(' · ') || 'no action fires';
+    const cells = [
+      ['started', clockText(run.started_at)],
+      ['ended', clockText(run.ended_at)],
+      ['duration', `${(Number(run.duration_s) || 0).toFixed(1)}s`],
+      ['ticks', String(Math.round(Number(run.ticks) || 0))],
+      ['taps', String(Math.round(Number(run.taps) || 0))],
+      ['failures', String(Math.round(Number(run.failures) || 0))],
+      ['reconnects', String(Math.round(Number(run.reconnects) || 0))],
+      ['recoveries', String(Math.round(Number(run.recoveries) || 0))],
+      ['actions', fires],
+      ['stop reason', reason],
+    ];
+    box.hidden = false;
+    box.innerHTML = `<div class="run-detail-head"><span>run detail</span><button class="btn sm ghost" id="btnCloseRunDetail" title="close the run detail (Esc)">close</button></div>`
+      + `<div class="run-detail-grid">${cells.map(([label, value]) =>
+        `<div class="run-detail-cell"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('')}</div>`;
+    $('#btnCloseRunDetail').addEventListener('click', closeRunDetail);
+  }
+
+  function selectRunRow(index) {
+    const run = routineShown[Number(index)];
+    if (!run) return;
+    const key = runKey(run);
+    if (selectedRunKey === key) {
+      closeRunDetail();
+      return;
+    }
+    selectedRunKey = key;
+    document.querySelectorAll('#runsBody .run-row').forEach((row) => {
+      const on = row.dataset.runIndex === String(index);
+      row.classList.toggle('selected', on);
+      row.setAttribute('aria-pressed', String(on));
+    });
+    const snap = state.snapshot;
+    paintRunDetail(((snap && snap.engine && snap.engine.history) || []));
   }
 
   function historyControls() {
@@ -372,14 +481,17 @@
       : '';
     const historyTools = $('#historyTools');
     const shown = visibleHistory(history);
+    routineShown = shown.slice(0, 10);
     if (historyTools) historyTools.hidden = history.length === 0;
     const countEl = $('#historyCount');
     if (countEl) countEl.textContent = history.length ? `${shown.length} of ${history.length} runs` : '';
     runsEl.innerHTML = history.length
-      ? (shown.length
-        ? shown.slice(0, 10).map(runRowHtml).join('')
+      ? (routineShown.length
+        ? routineShown.map((run, index) => runRowHtml(run, index)).join('')
         : '<div class="routine-empty">no runs match this filter</div>')
       : '<div class="routine-empty">no finished runs yet</div>';
+    paintBreakdown(eng && eng.breakdown, history.length);
+    paintRunDetail(history);
     const summaryEl = $('#historySummary');
     if (summaryEl) {
       if (history.length) {
@@ -598,6 +710,19 @@
 
   $('#btnHistoryCsv').addEventListener('click', () => exportHistory('csv'));
   $('#btnHistoryJson').addEventListener('click', () => exportHistory('json'));
+
+  const runsHolder = $('#runsBody');
+  runsHolder.addEventListener('click', (ev) => {
+    const row = ev.target.closest('.run-row');
+    if (row) selectRunRow(row.dataset.runIndex);
+  });
+  runsHolder.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const row = ev.target.closest('.run-row');
+    if (!row) return;
+    ev.preventDefault();
+    selectRunRow(row.dataset.runIndex);
+  });
 
   $('#btnClearHistory').addEventListener('click', async () => {
     try {
@@ -1264,6 +1389,7 @@
 
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
+      if ($('#runDetail') && !$('#runDetail').hidden) closeRunDetail();
       if (!$('#updatePanel').hidden) setUpdateOpen(false);
       if (!$('#shortcutPanel').hidden) setShortcutOpen(false);
       if (state.cropMode) {

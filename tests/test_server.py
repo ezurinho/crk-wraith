@@ -374,6 +374,14 @@ def test_history_summary_and_export_endpoints(client, monkeypatch):
     json_res = client.get("/api/history/export?format=json")
     assert json_res.status_code == 200 and json_res.json()["runs"] == runs
     assert client.get("/api/history/export").text.splitlines()[0].startswith("started_at,")
+    bd_res = client.get("/api/history/breakdown")
+    assert bd_res.status_code == 200 and bd_res.headers["cache-control"] == "no-store"
+    bd = bd_res.json()
+    assert bd["runs"] == 2
+    assert [(row["reason"], row["count"]) for row in bd["stop_reasons"]] == [
+        ("out of tickets", 1), ("stopped by hand", 1)]
+    assert bd["actions"] == [] and bd["action_fires_total"] == 0
+    assert "breakdown" in client.get("/api/state").json()["engine"]
 
 
 def test_backup_zip_holds_config_templates_and_reports(tmp_path):
