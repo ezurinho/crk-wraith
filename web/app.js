@@ -232,6 +232,7 @@
 
     // profiles (server lists them sorted; rebuilt only when the list changes)
     renderProfiles(snap.profiles);
+    if (!presetsLoaded) loadPresets();
 
     // templates
     renderTemplates(snap.templates);
@@ -1650,6 +1651,58 @@
     }
     syncProfileButtons();
   }
+
+  let presetsLoaded = false;
+
+  async function loadPresets() {
+    const sel = $('#presetSelect');
+    if (!sel) return;
+    try {
+      const rows = await api('/api/presets');
+      sel.innerHTML = '';
+      if (!rows.length) {
+        sel.add(new Option('— no presets —', ''));
+      } else {
+        for (const row of rows) {
+          const label = `${row.name} · ${row.actions} actions`;
+          sel.add(new Option(label, row.name));
+        }
+        const keep = rows.some((row) => row.name === sel.dataset.wanted) ? sel.dataset.wanted : rows[0].name;
+        sel.value = keep;
+      }
+      presetsLoaded = true;
+      $('#btnPresetLoad').disabled = !sel.value;
+    } catch (err) {
+      sel.innerHTML = '<option value="">— presets unavailable —</option>';
+      $('#btnPresetLoad').disabled = true;
+    }
+  }
+
+  $('#presetSelect').addEventListener('change', (ev) => {
+    ev.target.dataset.wanted = ev.target.value;
+    $('#btnPresetLoad').disabled = !ev.target.value;
+  });
+
+  $('#btnPresetLoad').addEventListener('click', async () => {
+    const name = $('#presetSelect').value;
+    if (!name) return;
+    if (state.dirty && !confirm('replace the unsaved draft and the live config with this preset?')) return;
+    try {
+      const data = await api(`/api/presets/${encodeURIComponent(name)}/load`, { method: 'POST' });
+      if (data && data.config) {
+        exitCrop();
+        state.draft = structuredClone(data.config);
+        state.dirty = false;
+        state.actionsKey = JSON.stringify(data.config);
+        resetProbe();
+        renderDraft();
+      }
+      toast(`preset loaded: ${name}`, 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
 
   $('#profileName').addEventListener('input', syncProfileButtons);
   $('#profileSelect').addEventListener('change', syncProfileButtons);

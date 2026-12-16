@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.49.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-437%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.50.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-439%20passing-47d98a">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.49.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.50.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -628,7 +628,9 @@ python -m pytest -q   # 436 tests
 | `tests/test_recovery_scenes.py` | 9 | demo scenes render and return home, `resume_scene`, backoff config defaults/round-trip/clamps, doubling/cap/exhaustion, popup + disconnect trap recovery with backoff reset, quiet battle, Stop cutting a 5 s wait, mail template isolation |
 | `tests/test_presets.py` | 6 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), every action loading with `max_fires == 0`, `start.ps1` and `start.bat` present |
 | `tests/test_probe.py` | 12 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only, `check_templates` sorting/point/threshold/grayscale/empty store |
-| `tests/test_profiles.py` | 30 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles`, `rename_template` repointing actions and `stop_template` and saving to disk, an unreferenced rename leaving the config file untouched with `repinned` false, a missing template raising `StateError`, saved profiles rewritten on rename, a same-slug rename leaving the config byte-identical with `repinned` false, `paused_manual` in the snapshot round-trip, `engine_reset()` returning the engine JSON, `engine_reset()` raising `StateError("no device connected")` with no engine, `POST /api/engine/reset` 200 with zeroed counters, `engine_pause()` round-trip on the demo engine, `engine_pause()` raising `StateError("no device connected")` without one, `engine_reset()` logging the `session reset (counters zeroed)` marker, `template_references()` and `delete_template()` reporting and warning on dangling action/gate/stop references |
+| `tests/test_profiles.py` | 32 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles`, `rename_template` repointing actions and `stop_template` and saving to disk, an unreferenced rename leaving the config file untouched with `repinned` false, a missing template raising `StateError`, saved profiles rewritten on rename, a same-slug rename leaving the config byte-identical with `repinned` false, `paused_manual` in the snapshot round-trip, `engine_reset()` returning the engine JSON, `engine_reset()` raising `StateError("no device connected")` with no engine, `POST /api/engine/reset` 200 with zeroed counters, `engine_pause()` round-trip on the demo engine, `engine_pause()` raising `StateError("no device connected")` without one, `engine_reset()` logging the `session reset (counters zeroed)` marker, `template_references()` and `delete_template()` reporting and warning on dangling action/gate/stop references |
+| `tests/test_health.py` | 3 | frame-free template health: stored vs referenced, missing and unused names, duplicate PNG content by SHA-256, `GET /api/templates/health` |
+| `tests/test_launchers.py` | 1 | `start-hidden.vbs` runs pythonw hidden and forwards arguments |
 | `tests/test_release.py` | 3 | release workflow on `v*.*.*` tags (tag must match `__init__.py`, `contents: write`, `gh release create`/`view`), zip member list covers the runnable app, current version has a CHANGELOG section |
 | `tests/test_report.py` | 24 | `build_report` fires/parked/missing engine/`generated_at`/config subset; `render_markdown` header and engine/actions/config sections, pipe escaping, `-` cells, parked `yes`, `No actions configured.`, all 14 engine rows, paused and idle state; `AppState` demo report; HTTP JSON and `?format=md` plus the `markdown` / `MARKDOWN` / `MD` variants |
 | `tests/test_schedule.py` | 17 | clock helpers (day, overnight, half-open, `seconds_to_window`, `next_eligible_at`), fake-clock scheduler (due now → running → interval after finish → second run, off clears the timer, Stop resets the interval, window holds an overdue run until it opens, window blocks outside hours, blocked routine retries in 30 s and warns once, enabling while running arms after it ends), and the real routine over HTTP with `TestClient` (toggle via `PUT /api/config`, history archived, next run armed at 300 s, today 1 run / 19 taps, stop frame saved and served) |
@@ -641,7 +643,7 @@ python -m pytest -q   # 436 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 203 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 205 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 

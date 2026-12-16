@@ -462,3 +462,38 @@ def test_delete_template_without_references_logs_a_plain_removed_line(state):
     assert result["references"] == {"actions": [], "gates": [], "stop": False}
     texts = [ev["text"] for ev in state.log.since(0)[1] if "template removed" in ev["text"]]
     assert texts[-1] == "template removed: solo.png"
+
+
+def test_presets_catalogue_and_load_replace_the_live_config(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from crkwraith.server import create_app
+    from crkwraith.state import AppState
+
+    state = AppState(tmp_path, demo=True)
+    with TestClient(create_app(state)) as client:
+        rows = client.get("/api/presets").json()
+        names = {row["name"]: row for row in rows}
+        assert "crk-farm" in names and names["crk-farm"]["actions"] == 13
+        assert names["crk-farm"]["source"] == "bundled"
+        res = client.post("/api/presets/crk-farm/load")
+        assert res.status_code == 200
+        assert len(res.json()["config"]["actions"]) == 13
+        assert state.config.stop_template == "tickets-empty"
+        assert client.post("/api/presets/not-a-preset/load").status_code == 404
+        assert client.post("/api/presets/..%2Fsecrets/load").status_code in (400, 404)
+
+
+def test_home_preset_shadows_the_bundled_one(tmp_path):
+    from crkwraith.state import AppState
+
+    home = tmp_path / "home"
+    (home / "presets").mkdir(parents=True)
+    (home / "presets" / "crk-farm.json").write_text(
+        json.dumps({"tick_ms": 321, "actions": [{"name": "only", "template": "play", "threshold": 0.8}]}),
+        encoding="utf-8")
+    state = AppState(home, demo=True)
+    rows = {row["name"]: row for row in state.list_presets()}
+    assert rows["crk-farm"]["source"] == "home" and rows["crk-farm"]["actions"] == 1
+    state.load_preset("crk-farm")
+    assert state.config.tick_ms == 321 and len(state.config.actions) == 1

@@ -218,6 +218,18 @@ def create_app(state: AppState) -> FastAPI:
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @app.get("/api/presets")
+    def api_presets() -> list[dict]:
+        return state.list_presets()
+
+    @app.post("/api/presets/{name}/load")
+    def api_preset_load(name: str) -> dict:
+        try:
+            config = state.load_preset(name)
+        except StateError as exc:
+            raise HTTPException(status_code=404 if "no preset" in str(exc) else 400, detail=str(exc)) from exc
+        return {"config": config, "presets": state.list_presets()}
+
     @app.post("/api/profiles/{name}/load")
     def api_profile_load(name: str) -> dict:
         try:

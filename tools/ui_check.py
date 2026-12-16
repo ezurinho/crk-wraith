@@ -1075,6 +1075,22 @@ def main() -> int:
                   return {tap: shown('.log-line.tap'), info: shown('.log-line.info')};
                 }""")
                 check(vis["tap"] is True and vis["info"] is True, "all filter shows every log line again")
+                # ── preset picker: bundled farm preset loads through the UI ──
+                page.click('.nav-btn[data-view="actions"]')
+                wait_until(page, "() => { const s = document.querySelector('#presetSelect');"
+                                 " return s && [...s.options].some(o => o.value === 'crk-farm'); }")
+                check(page.evaluate(
+                    "() => [...document.querySelectorAll('#presetSelect option')]"
+                    ".some(o => o.value === 'crk-farm' && /13 actions/.test(o.textContent))"),
+                    "preset picker lists the bundled farm preset with its action count")
+                page.select_option("#presetSelect", "crk-farm")
+                page.click("#btnPresetLoad")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('preset loaded: crk-farm'))")
+                wait_json(base, "/api/config", lambda c: len(c.get("actions") or []) == 13)
+                check(len(get_json(base, "/api/config")["actions"]) == 13
+                      and page.locator("#actionsBody tr").count() == 13,
+                      "loading the preset replaces the live config and redraws all thirteen actions")
                 check(not errors, f"no page errors in the routine dashboard ({errors})")
                 browser.close()
 

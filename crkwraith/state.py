@@ -233,6 +233,58 @@ class AppState:
         self.log.info(f"profile loaded: {clean} — {len(cfg.actions)} actions, tick {cfg.tick_ms} ms")
         return cfg.to_json()
 
+    def _preset_dirs(self) -> list[tuple[str, Path]]:
+        """Bundled presets shipped beside the package, then `<home>/presets` (same name: home wins)."""
+        root = Path(__file__).resolve().parent.parent / "presets"
+        return [("home", self.home / "presets"), ("bundled", root)]
+
+    def list_presets(self) -> list[dict]:
+        """Read-only catalogue of the shipped preset configs: name, action count, tick and where it lives."""
+        seen: dict[str, dict] = {}
+        for source, folder in self._preset_dirs():
+            if not folder.is_dir():
+                continue
+            for path in sorted(folder.glob("*.json")):
+                try:
+                    raw = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if not isinstance(raw, dict):
+                    continue
+                seen.setdefault(path.stem, {
+                    "name": path.stem,
+                    "actions": len(raw.get("actions") or []),
+                    "tick_ms": raw.get("tick_ms"),
+                    "source": source,
+                })
+        return [seen[name] for name in sorted(seen)]
+
+    def load_preset(self, name: str) -> dict:
+        """Replace the live config with a shipped preset, validated exactly like a saved profile."""
+        clean = self.profile_name(name)
+        target = None
+        for _, folder in self._preset_dirs():
+            candidate = folder / f"{clean}.json"
+            if candidate.is_file():
+                target = candidate
+                break
+        if target is None:
+            raise StateError(f"no preset named {clean}")
+        try:
+            cfg = Config.from_json(json.loads(target.read_text(encoding="utf-8")))
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            raise StateError(f"preset {clean} is unreadable: {exc}") from exc
+        with self._lock:
+            old = self.config
+            self._save_active(cfg)
+            self.config = cfg
+            engine = self.engine
+        self._sync_schedule_after_config(old, cfg)
+        if engine is not None:
+            engine.reset_state()
+        self.log.info(f"preset loaded: {clean} — {len(cfg.actions)} actions, tick {cfg.tick_ms} ms")
+        return cfg.to_json()
+
     def delete_profile(self, name: str) -> list[str]:
         clean = self.profile_name(name)
         target = self._profiles_dir() / f"{clean}.json"

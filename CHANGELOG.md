@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.50.0 — 2026-12-16
+
+### Added
+
+- **Preset picker** — the shipped preset configs (`presets/crk-farm.json`, `presets/crk-daily.json`) are now reachable from the dashboard: `GET /api/presets` lists them (`name`, `actions`, `tick_ms`, `source`) and `POST /api/presets/{name}/load` validates the file through `Config.from_json`, saves it as the active config (`_save_active`), applies the schedule sync and resets engine state exactly like loading a profile. A `<home>/presets/<name>.json` shadows the bundled file with the same name. Settings → Config has a preset select (`#presetSelect`) and a **load preset** button (`#btnPresetLoad`) that reloads the draft and toasts `preset loaded: <name>`.
+
+### Tests
+
+- 437 → 439 unit tests (+2 in `tests/test_profiles.py`: catalogue, farm preset load over HTTP, 404 for an unknown name and a traversal attempt; a home preset shadowing the bundled one with its tick and action count applied); `tools/ui_check.py` 203 → 205 (picker lists `crk-farm · 13 actions`, loading it swaps the live config and draws thirteen rows).
+
 ## 1.49.0 — 2026-12-16
 
 ### Added

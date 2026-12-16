@@ -519,7 +519,11 @@
             <button class="btn sm ghost" id="btnProfileLoad" title="replace the live config with this profile">load</button>
             <button class="btn sm ghost danger" id="btnProfileDelete" title="delete this profile">delete</button>
           </div>
-          <div class="note">profiles are named config presets (farm, arena…); load replaces the live config</div>
+          <div class="profile-row">
+            <select class="input sm" id="presetSelect"><option value="">— loading presets… —</option></select>
+            <button class="btn sm ghost" id="btnPresetLoad" title="replace the live config with this bundled preset">load preset</button>
+          </div>
+          <div class="note">presets ship with the app (farm, daily…); profiles are yours, saved from the current config. Loading either replaces the live config.</div>
         </div>
 
         <div class="savebar">
