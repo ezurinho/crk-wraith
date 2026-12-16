@@ -93,6 +93,12 @@ def clean_webhook_events(raw: object) -> list[str]:
     return [event for event in WEBHOOK_EVENTS if event in chosen]
 
 
+def clean_days(raw: object) -> str:
+    """ISO weekdays (1 = Monday .. 7 = Sunday) as a sorted unique digit string; blank or garbage means every day."""
+    digits = sorted({ch for ch in str(raw or "") if ch in "1234567"})
+    return "".join(digits) or "1234567"
+
+
 def clean_hhmm(raw: object, label: str) -> str:
     """Optional clock time HH:MM (00:00-23:59); blank stays blank."""
     text = str(raw or "").strip()
@@ -260,6 +266,7 @@ class Config:
     schedule_max_runs: int = 0            # 0 = unlimited; disarm the schedule after N automatic runs
     schedule_window_start: str = ""       # "HH:MM"; blank = any time (window needs both ends)
     schedule_window_end: str = ""
+    schedule_days: str = "1234567"        # ISO weekdays the schedule may fire on; 1=Mon .. 7=Sun
     webhook_url: str = ""                 # http(s) URL for run events; blank = off
     webhook_events: list[str] = field(default_factory=lambda: list(WEBHOOK_EVENTS))
     stuck_after_ticks: int = 0            # 0 = off; consecutive idle ticks before a blind recovery tap
@@ -357,6 +364,7 @@ class Config:
             schedule_max_runs=int(clamp(_as_int_default(self.schedule_max_runs, 0), 0, 10000)),
             schedule_window_start=window_start,
             schedule_window_end=window_end,
+            schedule_days=clean_days(self.schedule_days),
             webhook_url=webhook_url,
             webhook_events=webhook_events,
             stuck_after_ticks=int(clamp(_as_int_default(self.stuck_after_ticks, 0), 0, 1000)),
@@ -397,6 +405,7 @@ class Config:
             "schedule_max_runs": self.schedule_max_runs,
             "schedule_window_start": self.schedule_window_start,
             "schedule_window_end": self.schedule_window_end,
+            "schedule_days": self.schedule_days,
             "webhook_url": self.webhook_url,
             "webhook_events": list(self.webhook_events),
             "stuck_after_ticks": self.stuck_after_ticks,
@@ -443,6 +452,7 @@ class Config:
             schedule_max_runs=_as_int_default(raw.get("schedule_max_runs", 0), 0),
             schedule_window_start=str(raw.get("schedule_window_start") or ""),
             schedule_window_end=str(raw.get("schedule_window_end") or ""),
+            schedule_days=str(raw.get("schedule_days", "1234567")),
             webhook_url=str(raw.get("webhook_url") or ""),
             webhook_events=(raw["webhook_events"] if "webhook_events" in raw else list(WEBHOOK_EVENTS)),
             stuck_after_ticks=_as_int_default(raw.get("stuck_after_ticks"), 0),

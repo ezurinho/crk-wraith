@@ -398,14 +398,17 @@
     const every = Number(s.every_min) || 60;
     if (!s.enabled) return 'auto off';
     const windowText = s.window_start && s.window_end ? ` · window ${s.window_start}–${s.window_end}` : '';
+    const daysText = s.days && s.days !== '1234567' ? ` · days ${s.days}` : '';
     const cap = Number(s.max_runs) > 0 ? ` · ${Number(s.runs_done) || 0}/${Number(s.max_runs)}` : '';
     if (s.cap_reached) return `auto off · max runs reached${cap}`;
-    if (running) return `auto every ${every} min${windowText}${cap} · running now`;
-    if (s.next_run_in_s === null || s.next_run_in_s === undefined) return `auto every ${every} min${windowText}${cap} · next —`;
-    const when = s.in_window === false
-      ? `window opens in ${formatCountdown(s.next_run_in_s)}`
-      : `next ${formatCountdown(s.next_run_in_s)}`;
-    return `auto every ${every} min${windowText}${cap} · ${when}`;
+    if (running) return `auto every ${every} min${windowText}${daysText}${cap} · running now`;
+    if (s.next_run_in_s === null || s.next_run_in_s === undefined) return `auto every ${every} min${windowText}${daysText}${cap} · next —`;
+    const when = s.day_allowed === false
+      ? `off day · next in ${formatCountdown(s.next_run_in_s)}`
+      : s.in_window === false
+        ? `window opens in ${formatCountdown(s.next_run_in_s)}`
+        : `next ${formatCountdown(s.next_run_in_s)}`;
+    return `auto every ${every} min${windowText}${daysText}${cap} · ${when}`;
   }
 
   function renderSchedule(snap) {
@@ -1292,6 +1295,12 @@
     $('#cfgScheduleMax').value = cfg.schedule_max_runs ?? 0;
     $('#cfgScheduleStart').value = cfg.schedule_window_start ?? '';
     $('#cfgScheduleEnd').value = cfg.schedule_window_end ?? '';
+    const days = cfg.schedule_days || '1234567';
+    $$('#scheduleDays .day-chip').forEach((btn) => {
+      const on = days.includes(btn.dataset.day);
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     $('#cfgSaveStopFrame').checked = cfg.save_stop_frame ?? true;
     $('#cfgStopFrameKeep').value = cfg.stop_frame_keep ?? 10;
     $('#cfgWebhookUrl').value = cfg.webhook_url ?? '';
@@ -1390,6 +1399,21 @@
     state.draft.schedule_max_runs = Math.max(0, Math.min(10000, n));
     markDirty();
   });
+  $('#scheduleDays').addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.day-chip');
+    if (!btn || !state.draft) return;
+    const day = btn.dataset.day;
+    const current = (state.draft.schedule_days || '1234567').split('');
+    const next = current.includes(day) ? current.filter((d) => d !== day) : [...current, day];
+    if (!next.length) {
+      toast('keep at least one schedule day', 'err');
+      return;
+    }
+    state.draft.schedule_days = next.sort().join('');
+    markDirty();
+    renderDraft();
+  });
+
   $('#cfgScheduleStart').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.schedule_window_start = ev.target.value.trim(); markDirty(); });
   $('#cfgScheduleEnd').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.schedule_window_end = ev.target.value.trim(); markDirty(); });
   $('#cfgSaveStopFrame').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.save_stop_frame = ev.target.checked; markDirty(); });

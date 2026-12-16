@@ -735,6 +735,12 @@ def main() -> int:
                 page.fill("#cfgScheduleEnd", "23:00")
                 page.fill("#cfgWebhookUrl", "http://127.0.0.1:9/hook")
                 page.locator("label:has(#cfgWebhookAutoRestart)").click()
+                check(page.locator("#scheduleDays .day-chip.on").count() == 7,
+                      "all seven schedule day chips start on")
+                page.locator('#scheduleDays .day-chip[data-day="7"]').click()
+                wait_until(page, "() => !document.querySelector('#scheduleDays .day-chip[data-day=\"7\"]').classList.contains('on')")
+                check(page.locator("#scheduleDays .day-chip.on").count() == 6,
+                      "clicking a day chip turns that weekday off")
                 page.locator("label:has(#cfgScheduleEnabled)").click()
                 toast_seq = page.evaluate(
                     "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
@@ -747,6 +753,7 @@ def main() -> int:
                           and c.get("schedule_max_runs") == 3 and c.get("stop_frame_keep") == 3
                           and c.get("tap_hold_ms") == 250
                           and c.get("schedule_window_start") == "08:00" and c.get("schedule_window_end") == "23:00"
+                          and c.get("schedule_days") == "123456"
                           and c.get("webhook_url") == "http://127.0.0.1:9/hook"
                           and c.get("webhook_events") == ["stopped", "failure_limit"])
                 check(True, "schedule, window, webhook url and events save to the config")
@@ -811,6 +818,7 @@ def main() -> int:
                 page.click('.nav-btn[data-view="actions"]')
                 wait_until(page, "() => document.querySelector('#cfgTick').value === '555'")
                 page.fill("#cfgScheduleEvery", "60")
+                page.locator('#scheduleDays .day-chip[data-day="7"]').click()
                 page.fill("#cfgScheduleStart", "")
                 page.fill("#cfgScheduleEnd", "")
                 page.fill("#cfgWebhookUrl", "")

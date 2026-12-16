@@ -17,8 +17,24 @@ def parse_hhmm(text: str) -> int | None:
     return int(hour) * 60 + int(minute)
 
 
-def in_window(now: float, start: str = "", end: str = "") -> bool:
-    """True when `now` (epoch seconds) falls inside the daily window."""
+ALL_DAYS = "1234567"
+
+
+def clean_days(raw: object) -> str:
+    """ISO weekdays 1=Mon..7=Sun as sorted unique digits; blank means every day."""
+    digits = sorted({ch for ch in str(raw or "") if ch in ALL_DAYS})
+    return "".join(digits) or ALL_DAYS
+
+
+def day_allowed(now: float, days: str = ALL_DAYS) -> bool:
+    """True when the local weekday of `now` is in the mask (1 = Monday .. 7 = Sunday)."""
+    return str(datetime.fromtimestamp(now).isoweekday()) in clean_days(days)
+
+
+def in_window(now: float, start: str = "", end: str = "", days: str = ALL_DAYS) -> bool:
+    """True when `now` (epoch seconds) is an allowed weekday inside the daily window."""
+    if not day_allowed(now, days):
+        return False
     a = parse_hhmm(start)
     b = parse_hhmm(end)
     if a is None or b is None:
@@ -44,8 +60,16 @@ def seconds_to_window(now: float, start: str = "", end: str = "") -> float:
     return max(0.0, opens.timestamp() - now)
 
 
-def next_eligible_at(candidate: float, start: str = "", end: str = "") -> float:
-    """Earliest time >= candidate that falls inside the window."""
-    if in_window(candidate, start, end):
-        return candidate
-    return candidate + seconds_to_window(candidate, start, end)
+def next_eligible_at(candidate: float, start: str = "", end: str = "", days: str = ALL_DAYS) -> float:
+    """Earliest time >= candidate that falls on an allowed day and inside the window (8-day scan)."""
+    moment = candidate
+    for _ in range(8):
+        if not day_allowed(moment, days):
+            stamp = datetime.fromtimestamp(moment)
+            midnight = stamp.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+            moment = midnight.timestamp()
+            continue
+        if in_window(moment, start, end):
+            return moment
+        moment += seconds_to_window(moment, start, end)
+    return moment

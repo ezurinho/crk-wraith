@@ -19,7 +19,7 @@ from .engine import Engine, FrameHub
 from .events import EventLog
 from .probe import check_templates, probe_actions
 from .report import build_report, render_markdown
-from .scheduler import in_window, next_eligible_at
+from .scheduler import day_allowed, in_window, next_eligible_at
 from .templates import TemplateStore
 from .webhook import WebhookNotifier
 
@@ -431,13 +431,16 @@ class AppState:
             next_at = None
         eligible = None
         if cfg.schedule_enabled and next_at is not None:
-            eligible = next_eligible_at(next_at, cfg.schedule_window_start, cfg.schedule_window_end)
+            eligible = next_eligible_at(next_at, cfg.schedule_window_start, cfg.schedule_window_end,
+                                        cfg.schedule_days)
         return {
             "enabled": bool(cfg.schedule_enabled),
             "every_min": int(cfg.schedule_every_min),
             "window_start": cfg.schedule_window_start,
             "window_end": cfg.schedule_window_end,
-            "in_window": in_window(moment, cfg.schedule_window_start, cfg.schedule_window_end),
+            "days": cfg.schedule_days,
+            "day_allowed": day_allowed(moment, cfg.schedule_days),
+            "in_window": in_window(moment, cfg.schedule_window_start, cfg.schedule_window_end, cfg.schedule_days),
             "next_run_at": round(eligible, 3) if eligible is not None else None,
             "next_run_in_s": max(0, round(eligible - moment)) if eligible is not None else None,
             "runs_done": int(runs_done),
@@ -475,7 +478,8 @@ class AppState:
                     if capped:
                         self._next_run_at = None
                     if (not capped and self._next_run_at is not None and moment >= self._next_run_at
-                            and in_window(moment, cfg.schedule_window_start, cfg.schedule_window_end)):
+                            and in_window(moment, cfg.schedule_window_start, cfg.schedule_window_end,
+                                          cfg.schedule_days)):
                         if engine is not None and device is not None and getattr(device, "connected", False):
                             should_start = True
         if should_start:

@@ -968,3 +968,11 @@ def test_action_hold_ms_is_clamped_and_round_trips():
     assert ActionSpec(name="play", template="play", hold_ms=420).to_json()["hold_ms"] == 420
     assert ActionSpec.from_json({"name": "play", "template": "play", "hold_ms": 700}).hold_ms == 700
     assert ActionSpec.from_json({"name": "play", "template": "play"}).hold_ms == 0
+
+
+def test_schedule_days_normalises_to_sorted_unique_digits():
+    assert Config().schedule_days == "1234567"
+    cfg = Config.from_json({**Config().to_json(), "schedule_days": " 7,1 ,1;9 "})
+    assert cfg.schedule_days == "17"
+    assert Config.from_json({**Config().to_json(), "schedule_days": "xx"}).schedule_days == "1234567"
+    assert Config.from_json({k: v for k, v in Config().to_json().items() if k != "schedule_days"}).schedule_days == "1234567"

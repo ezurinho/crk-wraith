@@ -409,6 +409,19 @@
               <span class="muted">both ends or neither; a window past midnight wraps</span>
             </label>
             <div class="field">
+              <span>Days (schedule)</span>
+              <div class="day-chips" id="scheduleDays" role="group" aria-label="schedule days">
+                <button class="btn sm day-chip" data-day="1" title="Monday">Mo</button>
+                <button class="btn sm day-chip" data-day="2" title="Tuesday">Tu</button>
+                <button class="btn sm day-chip" data-day="3" title="Wednesday">We</button>
+                <button class="btn sm day-chip" data-day="4" title="Thursday">Th</button>
+                <button class="btn sm day-chip" data-day="5" title="Friday">Fr</button>
+                <button class="btn sm day-chip" data-day="6" title="Saturday">Sa</button>
+                <button class="btn sm day-chip" data-day="7" title="Sunday">Su</button>
+              </div>
+              <span class="muted">automatic runs only fire on the picked days (1 = Monday … 7 = Sunday)</span>
+            </div>
+            <div class="field">
               <span>Stop frame</span>
               <label class="toggle field-toggle" title="save the last captured frame when a run stops on its own">
                 <input type="checkbox" id="cfgSaveStopFrame">

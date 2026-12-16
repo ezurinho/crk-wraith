@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.44.0 — 2026-12-16
+
+### Added
+
+- **Schedule days** — new config key `schedule_days` (ISO weekdays, default `1234567`, cleaned to sorted unique digits; blank or garbage means every day). The scheduler only fires on a picked weekday: `scheduler.day_allowed` gates `in_window`, `next_eligible_at` scans up to 8 days to the next allowed day, `GET /api/state` → `schedule` now reports `days` and `day_allowed`, and the Routine line says `days 123456 · off day · next in …`. Settings has a row of seven chips (`#scheduleDays .day-chip`, Mo…Su) that toggle the mask; the last picked day cannot be turned off (toast `keep at least one schedule day`).
+
+### Tests
+
+- 419 → 422 unit tests (+2 in `tests/test_schedule.py`: weekday mask on `day_allowed`/`in_window`, off-day tick never fires and re-arms, allowed day fires; +1 in `tests/test_config.py`: `schedule_days` normalization and round trip; the snapshot defaults test now pins `days` and `day_allowed`); `tools/ui_check.py` 191 → 193 (seven chips start on; turning Sunday off leaves six and saves `123456`).
+
 ## 1.43.0 — 2026-12-16
 
 ### Added

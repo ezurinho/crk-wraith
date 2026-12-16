@@ -786,3 +786,8 @@ select.input { appearance: none; padding-right: 26px; }
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--danger, #e5484d); font-size: 13px; font-weight: 700;
 }
+
+/* schedule weekday chips */
+.day-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.day-chip { min-width: 34px; justify-content: center; opacity: 0.55; }
+.day-chip.on { opacity: 1; border-color: var(--accent); color: var(--accent); }

@@ -299,3 +299,32 @@ def test_schedule_counter_file_falls_back_to_zero_when_unreadable(tmp_path):
     assert state._scheduled_runs == 0
     events = [ev["text"] for ev in state.log.since(0)[1]]
     assert any("schedule counter unreadable" in text for text in events), events
+
+
+def test_day_allowed_and_in_window_respect_the_weekday_mask():
+    from crkwraith.scheduler import clean_days, day_allowed
+
+    monday = local_ts(10)
+    iso = str(datetime.fromtimestamp(monday).isoweekday())
+    allowed = "".join(day for day in "1234567" if day != iso)
+    assert day_allowed(monday, iso) is True
+    assert day_allowed(monday, allowed) is False
+    assert in_window(monday, "", "", iso) is True
+    assert in_window(monday, "", "", allowed) is False
+    assert clean_days("") == "1234567" and clean_days("7,3,3,x") == "37"
+
+
+def test_schedule_tick_skips_off_days_and_arms_the_next_one(tmp_path):
+    state, fake, calls = make_state(tmp_path, schedule_enabled=True, schedule_every_min=5)
+    t0 = state._next_run_at
+    iso = str(datetime.fromtimestamp(t0).isoweekday())
+    off_day = "".join(day for day in "1234567" if day != iso)
+    state.set_config({**state.config_json(), "schedule_days": off_day})
+    res = state.schedule_tick(t0 + 1)
+    assert calls == [] and fake.running is False, "an off day never fires the routine"
+    assert res["day_allowed"] is False and res["days"] == off_day
+    assert res["next_run_in_s"] is not None and res["next_run_in_s"] > 0
+
+    state.set_config({**state.config_json(), "schedule_days": "1234567"})
+    assert state.schedule_tick(t0 + 2)["day_allowed"] is True
+    assert len(calls) == 1 and fake.running is True
