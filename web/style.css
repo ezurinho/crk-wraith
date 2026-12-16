@@ -774,3 +774,15 @@ select.input { appearance: none; padding-right: 26px; }
   font-family: var(--mono); color: var(--muted); text-align: right;
   font-variant-numeric: tabular-nums;
 }
+
+/* actions editor: template thumb beside the picker */
+.a-tpl-cell { display: flex; align-items: center; gap: 6px; }
+.a-tpl-cell select { min-width: 0; flex: 1 1 auto; }
+.a-thumb {
+  flex: 0 0 auto; width: 26px; height: 26px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--surface-2) center/contain no-repeat;
+}
+.a-thumb.missing {
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--danger, #e5484d); font-size: 13px; font-weight: 700;
+}

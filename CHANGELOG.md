@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.43.0 — 2026-12-16
+
+### Added
+
+- **Template thumbnails in the actions editor** — each row now shows a 26 px crop of the action's template beside the picker (`.a-thumb` drawn from `GET /api/templates/<name>`), and a red **?** when the action points at a template that no longer exists; changing the picker rebuilds the cell so the thumb follows immediately (nothing saved until Save).
+
+### Tests
+
+- 419 unit tests unchanged; `tools/ui_check.py` 189 → 191 (every row has a thumb and none is flagged missing; the thumb draws a template URL).
+
 ## 1.42.0 — 2026-12-16
 
 ### Added

@@ -1090,13 +1090,32 @@
     return options.join('');
   }
 
+  function templateThumb(name) {
+    const known = (state.snapshot?.templates || []).some((t) => t.name === name);
+    if (!known) return `<span class="a-thumb missing" title="template missing: ${esc(name)}">?</span>`;
+    return `<span class="a-thumb" title="${esc(name)}" `
+      + `style="background-image:url('/api/templates/${encodeURIComponent(name)}')"></span>`;
+  }
+
+  function buildTplCell(action) {
+    const cell = document.createElement('div');
+    cell.className = 'a-tpl-cell';
+    cell.innerHTML = `${templateThumb(action.template)}<select class="input sm a-template">${templateOptions(action.template)}</select>`;
+    cell.querySelector('.a-template').addEventListener('change', (ev) => {
+      action.template = ev.target.value;
+      markDirty();
+      cell.replaceWith(buildTplCell(action));
+    });
+    return cell;
+  }
+
   function actionRow(action, index, total) {
     const tr = document.createElement('tr');
     if (!action.enabled) tr.classList.add('disabled');
     tr.innerHTML = `
       <td class="c-on"><input type="checkbox" class="chk a-enabled" ${action.enabled ? 'checked' : ''}></td>
       <td><input class="input sm cell-name a-name" value="${esc(action.name)}" spellcheck="false" autocomplete="off"></td>
-      <td><select class="input sm a-template">${templateOptions(action.template)}</select></td>
+      <td><div class="a-tpl-cell">${templateThumb(action.template)}<select class="input sm a-template">${templateOptions(action.template)}</select></div></td>
       <td class="c-gate"><select class="input sm a-gate">${gateOptions(action.gate_template)}</select></td>
       <td class="c-thresh">
         <div class="thresh-cell">
@@ -1135,7 +1154,6 @@
       tr.classList.toggle('disabled', !action.enabled);
     });
     tr.querySelector('.a-name').addEventListener('input', (ev) => { action.name = ev.target.value; markDirty(); });
-    tr.querySelector('.a-template').addEventListener('change', (ev) => { action.template = ev.target.value; markDirty(); });
     tr.querySelector('.a-gate').addEventListener('change', (ev) => { action.gate_template = ev.target.value || null; markDirty(); });
     tr.querySelector('.a-thresh').addEventListener('input', (ev) => {
       action.threshold = Number(ev.target.value);
@@ -1196,6 +1214,11 @@
     tr.querySelector('.a-roi-draw').addEventListener('click', (ev) => {
       if (ev.currentTarget.disabled) return;
       startRoiDraw(action, index);
+    });
+    tr.querySelector('.a-template').addEventListener('change', (ev) => {
+      action.template = ev.target.value;
+      markDirty();
+      ev.target.closest('.a-tpl-cell').replaceWith(buildTplCell(action));
     });
     tr.querySelector('.a-up').addEventListener('click', () => {
       if (index > 0) {

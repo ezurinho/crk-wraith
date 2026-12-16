@@ -476,6 +476,12 @@ def main() -> int:
                 check(page.locator("#actionsBody tr:last-child .a-hold").input_value() == "0"
                       and page.get_attribute("#actionsBody tr:last-child .a-hold", "max") == "3000",
                       "new action row starts with hold 0 in a 0-3000 input")
+                thumbs = page.locator("#actionsBody .a-thumb")
+                check(thumbs.count() == page.locator("#actionsBody tr").count()
+                      and page.locator("#actionsBody .a-thumb.missing").count() == 0,
+                      "every action row carries a template thumbnail, none flagged missing")
+                check("url(" in (thumbs.first.get_attribute("style") or ""),
+                      "template thumbnail draws the picked template image")
                 page.locator("#actionsBody tr:last-child .a-dup").click()
                 wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 6")
                 check(page.locator("#actionsBody tr:last-child .a-name").input_value() == "action-5-copy"
