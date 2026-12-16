@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.34.0 — 2026-12-16
+
+### Fixed
+
+- **Routine card overflow at 1280** — the **clear frames** button pushed the control view 30 px past the viewport at 1280x800; `.routine-frame` now wraps (`flex-wrap: wrap`), its middle block takes the free space with `min-width: 0`, and the button keeps its own box (`flex: none`), so the button drops to a second line instead of widening the page.
+
+### Tests
+
+- 409 unit tests unchanged; `tools/ui_check.py` 155 → 165 (no horizontal overflow and no card or button off screen at 1920x1080, 1366x768, 1280x800 and 1024x768; the routine dashboard at 1280x800 keeps `#btnClearFrames` on screen).
+
+### Tooling
+
+- `tools/render_dashboard.py` now renders three sizes (1920x1080, 1366x768, 1280x800) and fails on any horizontal overflow.
+
 ## 1.33.0 — 2026-12-16
 
 ### Added

@@ -131,6 +131,21 @@ def main() -> int:
                 check({p.strip() for p in css["btnProps"].split(",")} <= {"transform", "opacity"},
                       f"button transitions only transform and opacity ({css['btnProps']})")
 
+                # ── layout: nothing overflows or leaves the screen from 1024 up to 1920 ──
+                for vw, vh in ((1920, 1080), (1366, 768), (1280, 800), (1024, 768)):
+                    page.set_viewport_size({"width": vw, "height": vh})
+                    page.wait_for_timeout(120)
+                    over = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+                    check(over <= 1, f"no horizontal overflow at {vw}x{vh} ({over}px)")
+                    clipped = page.evaluate("""() => {
+                      const rects = [...document.querySelectorAll('.card, .topbar, .btn.primary')]
+                        .map(el => el.getBoundingClientRect());
+                      return rects.filter(r => r.right > window.innerWidth + 1 || r.left < -1).length;
+                    }""")
+                    check(clipped == 0, f"no card or button pushed off screen at {vw}x{vh}")
+                page.set_viewport_size({"width": 1600, "height": 1000})
+                page.wait_for_timeout(120)
+
                 # ── rgb theme: animates for real, persists, respects reduce-motion ──
                 check(page.evaluate("() => document.documentElement.dataset.theme || ''") == "", "no rgb theme before the click")
                 page.click("#btnTheme")
@@ -853,6 +868,18 @@ def main() -> int:
                     "() => [...document.querySelectorAll('#routineTiming .timing-bar i')]"
                     ".every(b => /width:\\s*\\d+%/.test(b.getAttribute('style') || ''))"),
                     "scene timing bars have a width")
+
+                # routine card at 1280: the clear-frames button wraps instead of pushing the page wide
+                page.set_viewport_size({"width": 1280, "height": 800})
+                page.wait_for_timeout(150)
+                check(page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth") <= 1,
+                      "routine dashboard has no horizontal overflow at 1280x800")
+                check(page.evaluate("""() => {
+                  const r = document.querySelector('#btnClearFrames').getBoundingClientRect();
+                  return r.right <= window.innerWidth + 1 && r.left >= -1;
+                }"""), "clear frames button stays on screen at 1280x800")
+                page.set_viewport_size({"width": 1600, "height": 1000})
+                page.wait_for_timeout(150)
 
                 # clear history: the button drops the finished runs from memory and disk
                 page.click("#btnClearHistory")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the dark CRK Wraith dashboard at 1920x1080 and 1366x768 with a live routine run.
+"""Render the dark CRK Wraith dashboard at 1920x1080, 1366x768 and 1280x800 with a live routine run.
 
 Starts a throwaway --routine server in a temp home (the full farm routine: reward tiles,
 battle, ready, claim, confirm, mail popup, unknown popup recovery, out-of-tickets stop),
@@ -20,7 +20,7 @@ from demo_server import demo_server  # noqa: E402
 from crkwraith import __version__  # noqa: E402
 
 OUT = ROOT / "docs" / "renders"
-SIZES = ((1920, 1080, "1920x1080"), (1366, 768, "1366x768"))
+SIZES = ((1920, 1080, "1920x1080"), (1366, 768, "1366x768"), (1280, 800, "1280x800"))
 
 
 def main() -> int:

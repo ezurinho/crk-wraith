@@ -579,10 +579,12 @@ select.input { appearance: none; padding-right: 26px; }
 }
 .routine-schedule.on { border-color: var(--accent-line); color: var(--text); }
 .routine-frame {
-  display: flex; align-items: center; gap: 10px; margin-bottom: 10px; padding: 6px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; padding: 6px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2);
   animation: step-in 160ms ease-out;
 }
+.routine-frame > div { min-width: 0; flex: 1 1 110px; }
+.routine-frame > .btn { flex: none; }
 .routine-frame a { display: block; flex: none; transition: transform 160ms ease, opacity 160ms ease; }
 .routine-frame a:hover { transform: scale(1.03); }
 .routine-frame img {
