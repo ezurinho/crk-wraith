@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.48.1 — 2026-12-16
+
+### Added
+
+- **Run comparison** — the Routine card shows `vs previous run` under the history summary with four flat cells (time, taps, failures, recoveries), each with the previous → latest value and a signed delta, toned good/bad/same (lower is better). Hidden with fewer than two runs. New pure `compare_latest_runs()` in `crkwraith/report.py` and `GET /api/history/compare`.
+- **Template health line** — under the live preview the dashboard shows `template health` without capturing a frame: stored vs referenced templates, missing referenced names, unused stored names and duplicate PNG content grouped by SHA-256. Tone bad when something is missing or duplicated. New pure `crkwraith/health.py` and `GET /api/templates/health`.
+
+### Tests
+
+- 430 → 436 unit tests (+2 compare in `tests/test_report.py`, +3 in `tests/test_health.py`, +1 endpoint in `tests/test_server.py`); `tools/ui_check.py` 198 → 200 (compare endpoint/panel and template health line).
+
 ## 1.48.0 — 2026-12-16
 
 ### Added

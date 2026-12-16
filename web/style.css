@@ -791,3 +791,23 @@ select.input { appearance: none; padding-right: 26px; }
 .day-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .day-chip { min-width: 34px; justify-content: center; opacity: 0.55; }
 .day-chip.on { opacity: 1; border-color: var(--accent); color: var(--accent); }
+
+
+/* run comparison vs previous run + template health */
+.history-compare { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.history-compare[hidden] { display: none; }
+.compare-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 11.5px; color: var(--text); }
+.compare-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.compare-cell { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 5px 6px; border-radius: 6px; background: var(--panel); border: 1px solid transparent; }
+.compare-cell.good { border-color: color-mix(in srgb, var(--teal) 45%, transparent); }
+.compare-cell.bad { border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+.compare-name { font-size: 10.5px; color: var(--dim); }
+.compare-cell b { font-family: var(--mono); font-size: 11.5px; color: var(--text); white-space: nowrap; }
+.compare-delta { font-family: var(--mono); font-size: 10.5px; color: var(--dim); }
+.compare-cell.good .compare-delta { color: var(--teal); }
+.compare-cell.bad .compare-delta { color: var(--red); }
+.tpl-health { margin-top: 8px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font-size: 11.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.tpl-health[hidden] { display: none; }
+.tpl-health.bad { border-color: color-mix(in srgb, var(--red) 50%, var(--line)); }
+.tpl-health-label { color: var(--text); font-weight: 600; }
+@media (max-width: 640px) { .compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

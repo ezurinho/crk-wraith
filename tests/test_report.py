@@ -455,3 +455,31 @@ def test_report_html_endpoint_streams_a_stamped_attachment(client):
     assert 'filename="crk-report-' in res.headers["content-disposition"]
     assert res.text.startswith("<!doctype html>") and "CRK Wraith report" in res.text
     assert client.get("/api/report").json()["version"], "the default stays json"
+
+
+def test_compare_latest_runs_needs_two_runs_and_marks_trends():
+    from crkwraith.report import compare_latest_runs
+
+    assert compare_latest_runs([])["ready"] is False
+    assert compare_latest_runs([{"duration_s": 3}])["runs"] == 1
+    runs = [
+        {"duration_s": 10.0, "taps": 4, "failures": 2, "recoveries": 0, "stop_reason": ""},
+        {"duration_s": 12.5, "taps": 8, "failures": 1, "recoveries": 3, "stop_reason": "out of tickets"},
+    ]
+    cmp = compare_latest_runs(runs)
+    assert cmp["ready"] is True and cmp["runs"] == 2
+    assert cmp["fields"]["duration_s"] == {"latest": 10.0, "previous": 12.5, "delta": -2.5, "trend": "better"}
+    assert cmp["fields"]["taps"] == {"latest": 4, "previous": 8, "delta": -4, "trend": "better"}
+    assert cmp["fields"]["failures"] == {"latest": 2, "previous": 1, "delta": 1, "trend": "worse"}
+    assert cmp["fields"]["recoveries"] == {"latest": 0, "previous": 3, "delta": -3, "trend": "better"}
+    assert cmp["latest_reason"] == "stopped by hand"
+    assert cmp["previous_reason"] == "out of tickets"
+
+
+def test_compare_latest_runs_handles_same_and_junk_values():
+    from crkwraith.report import compare_latest_runs
+
+    cmp = compare_latest_runs([{"duration_s": "bad", "taps": None}, {"duration_s": 0, "taps": 0}])
+    assert cmp["ready"] is True
+    assert cmp["fields"]["duration_s"]["trend"] == "same"
+    assert cmp["fields"]["taps"]["trend"] == "same"

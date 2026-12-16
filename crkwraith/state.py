@@ -1,6 +1,7 @@
 """Shared runtime state: device, engine, templates, config and the event log."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import threading
@@ -13,6 +14,7 @@ import cv2
 
 from . import __version__
 from .adb import DEFAULT_PORT, AdbError, Device, detect_adb
+from .health import template_health
 from .config import Config, default_config, sanitize_name
 from .doctor import has_failures, run_checks
 from .engine import Engine, FrameHub
@@ -289,6 +291,19 @@ class AppState:
         with self._lock:
             cfg = self.config
         return probe_actions(frame, cfg, self.store)
+
+    def template_health(self) -> dict:
+        """Check referenced vs stored templates and duplicate PNG content; no device needed."""
+        with self._lock:
+            cfg = self.config
+        infos = self.store.list()
+        digests = {}
+        for info in infos:
+            try:
+                digests[info.name] = hashlib.sha256(self.store.png_path(info.name).read_bytes()).hexdigest()
+            except OSError:
+                continue
+        return template_health(cfg.to_json(), [info.name for info in infos], digests)
 
     def check_templates(self) -> dict:
         """Score every stored template PNG on the current frame; nothing is tapped or saved."""

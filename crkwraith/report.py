@@ -260,6 +260,48 @@ def summarize_history(runs: list[dict], limit: int = HISTORY_ROWS) -> dict:
     }
 
 
+def _num(value: object) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+COMPARE_FIELDS = ("duration_s", "taps", "failures", "recoveries")
+
+
+def compare_latest_runs(runs: list[dict]) -> dict:
+    """Compare the newest finished run against the one before it. Pure, lower is better."""
+    recent = [run for run in list(runs or [])[:2] if isinstance(run, dict)]
+    if len(recent) < 2:
+        return {"ready": False, "runs": len(recent), "fields": {},
+                "latest_reason": "", "previous_reason": ""}
+    latest, previous = recent[0], recent[1]
+    fields: dict[str, dict] = {}
+    for key in COMPARE_FIELDS:
+        new = _num(latest.get(key))
+        old = _num(previous.get(key))
+        if key == "duration_s":
+            new, old = round(new, 1), round(old, 1)
+            delta = round(new - old, 1)
+        else:
+            new, old = round(new), round(old)
+            delta = new - old
+        fields[key] = {
+            "latest": new,
+            "previous": old,
+            "delta": delta,
+            "trend": "same" if delta == 0 else ("better" if delta < 0 else "worse"),
+        }
+    return {
+        "ready": True,
+        "runs": len(recent),
+        "fields": fields,
+        "latest_reason": str(latest.get("stop_reason") or "").strip() or "stopped by hand",
+        "previous_reason": str(previous.get("stop_reason") or "").strip() or "stopped by hand",
+    }
+
+
 def _csv_cell(value: object) -> str:
     text = "" if value is None else str(value)
     if any(ch in text for ch in (",", chr(34), chr(13), chr(10))):

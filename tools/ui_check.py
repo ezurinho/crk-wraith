@@ -389,6 +389,21 @@ def main() -> int:
                 history_json = json.loads(Path(history_json_download.value.path()).read_text(encoding="utf-8"))
                 check(history_json_download.value.suggested_filename.endswith(".json")
                       and history_json.get("runs"), "history JSON export downloads runs and summary")
+                check(page.locator("#historyCompare").count() == 1, "run comparison element exists")
+                compare_api = get_json(base, "/api/history/compare")
+                check("ready" in compare_api and "fields" in compare_api,
+                      "history compare endpoint exposes readiness and field deltas")
+                if len(state_hist["history"]) >= 2:
+                    check(not page.locator("#historyCompare").is_hidden()
+                          and "vs previous run" in page.inner_text("#historyCompare"),
+                          "run comparison is visible when two finished runs exist")
+                wait_until(page, "() => !document.querySelector('#tplHealth').hidden")
+                health_text = page.inner_text("#tplHealth")
+                check("template health" in health_text and "missing" in health_text,
+                      f"template health line renders wiring summary ({health_text[:80]})")
+                health_api = get_json(base, "/api/templates/health")
+                check({"total", "missing", "duplicates", "ok"} <= set(health_api),
+                      "template health endpoint reports wiring and duplicates")
                 wait_until(page, "() => Number(document.querySelector('#todayRuns').textContent) >= 1")
                 check(int(page.inner_text("#todayTaps")) >= 1,
                       "header today strip counts runs and taps from finished runs")

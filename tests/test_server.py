@@ -469,3 +469,20 @@ def test_restore_rejects_a_bad_config_and_keeps_the_live_one(client):
     res = client.post("/api/restore", content=bank.getvalue())
     assert res.status_code == 400 and "config in the backup is invalid" in res.json()["detail"]
     assert state.config_json()["tick_ms"] == 321
+
+
+def test_history_compare_and_template_health_endpoints(client):
+    cmp = client.get("/api/history/compare")
+    assert cmp.status_code == 200
+    body = cmp.json()
+    assert body["ready"] is False and body["runs"] == 0 and body["fields"] == {}
+    health = client.get("/api/templates/health")
+    assert health.status_code == 200
+    h = health.json()
+    assert {"total", "referenced", "missing", "unused", "duplicates", "ok"} <= set(h)
+    assert h["total"] == 0
+    frame = demo_frame(client)
+    res = client.post("/api/templates", json={"name": "play", "png": crop_png(frame, "play")})
+    assert res.status_code == 200
+    h = client.get("/api/templates/health").json()
+    assert h["total"] == 1 and "play" not in h["unused"] and h["duplicates"] == []

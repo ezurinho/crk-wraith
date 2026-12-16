@@ -183,6 +183,7 @@
       setStopReason(eng.stop_reason);
     }
     renderRoutine(eng, dev);
+    refreshTemplateHealth(snap);
     renderToday(snap.today);
     renderSchedule(snap);
     renderStopFrames(snap.stop_frames);
@@ -373,6 +374,33 @@
         summaryEl.innerHTML = '';
       }
     }
+    const cmpEl = $('#historyCompare');
+    if (cmpEl) {
+      if (history.length >= 2) {
+        const latest = history[0];
+        const prev = history[1];
+        const rows = [
+          ['time', 'duration_s', (v) => `${Number(v).toFixed(1)}s`, (d) => `${d > 0 ? '+' : ''}${Number(d).toFixed(1)}s`],
+          ['taps', 'taps', (v) => String(Math.round(Number(v) || 0)), (d) => `${d > 0 ? '+' : ''}${Math.round(d)}`],
+          ['failures', 'failures', (v) => String(Math.round(Number(v) || 0)), (d) => `${d > 0 ? '+' : ''}${Math.round(d)}`],
+          ['recoveries', 'recoveries', (v) => String(Math.round(Number(v) || 0)), (d) => `${d > 0 ? '+' : ''}${Math.round(d)}`],
+        ];
+        const cells = rows.map(([label, key, fmt, fmtDelta]) => {
+          const now = Number(latest[key]) || 0;
+          const before = Number(prev[key]) || 0;
+          const delta = key === 'duration_s' ? Math.round((now - before) * 10) / 10 : Math.round(now - before);
+          const trend = delta === 0 ? 'same' : (delta < 0 ? 'good' : 'bad');
+          return `<div class="compare-cell ${trend}" title="${esc(label)}: ${esc(fmt(before))} → ${esc(fmt(now))}"><span class="compare-name">${esc(label)}</span>`
+            + `<b>${esc(fmt(before))} → ${esc(fmt(now))}</b><span class="compare-delta">${esc(fmtDelta(delta))}</span></div>`;
+        }).join('');
+        cmpEl.hidden = false;
+        cmpEl.innerHTML = `<div class="compare-head"><span>vs previous run</span><span class="muted">lower is better</span></div>`
+          + `<div class="compare-grid">${cells}</div>`;
+      } else {
+        cmpEl.hidden = true;
+        cmpEl.innerHTML = '';
+      }
+    }
   }
 
   /* ── today summary strip ─────────────────────────────────────── */
@@ -531,6 +559,49 @@
       else btn.disabled = false;
     }
   });
+
+  /* ── template health: wiring summary without capturing a frame ── */
+  async function refreshTemplateHealth(snap) {
+    const box = $('#tplHealth');
+    if (!box) return;
+    const templates = (snap.templates || []).map((t) => `${t.name}:${t.bytes || 0}`).join(',');
+    const cfg = snap.config || {};
+    const refs = [cfg.stop_template || ''].concat((cfg.actions || []).flatMap((a) => [a.template || '', a.gate_template || ''])).join('|');
+    const key = `${templates}::${refs}`;
+    if (state.tplHealthKey === key && state.tplHealthData) {
+      renderTemplateHealth(state.tplHealthData);
+      return;
+    }
+    if (state.tplHealthBusy) return;
+    state.tplHealthBusy = true;
+    try {
+      const res = await api('/api/templates/health');
+      state.tplHealthKey = key;
+      state.tplHealthData = res;
+      renderTemplateHealth(res);
+    } catch (err) {
+      box.hidden = false;
+      box.classList.add('bad');
+      box.textContent = 'template health unavailable';
+    } finally {
+      state.tplHealthBusy = false;
+    }
+  }
+
+  function renderTemplateHealth(h) {
+    const box = $('#tplHealth');
+    if (!box || !h) return;
+    const missing = h.missing || [];
+    const unused = h.unused || [];
+    const duplicates = h.duplicates || [];
+    const parts = [`${Number(h.total) || 0} stored`, `${Number(h.referenced) || 0} referenced`];
+    parts.push(missing.length ? `missing ${missing.join(', ')}` : 'missing none');
+    if (unused.length) parts.push(`unused ${unused.join(', ')}`);
+    parts.push(duplicates.length ? `duplicates ${duplicates.map((g) => g.join(' = ')).join('; ')}` : 'duplicates none');
+    box.hidden = false;
+    box.classList.toggle('bad', !h.ok);
+    box.innerHTML = `<span class="tpl-health-label">template health</span><span class="muted"> · ${esc(parts.join(' · '))}</span>`;
+  }
 
   /* ── check templates: score every template on the current frame ── */
   function renderTplCheck(res) {

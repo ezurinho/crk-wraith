@@ -17,7 +17,8 @@ from pydantic import BaseModel
 from . import __version__
 from .adb import AdbError, detect_adb
 from .changelog import update_info
-from .report import build_report, render_history_csv, render_markdown, summarize_history
+from .report import (build_report, compare_latest_runs, render_history_csv, render_markdown,
+                     summarize_history)
 from .report_html import render_html
 from .state import AppState, StateError
 
@@ -248,6 +249,11 @@ def create_app(state: AppState) -> FastAPI:
         except AdbError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    @app.get("/api/templates/health")
+    def api_templates_health() -> Response:
+        """Template wiring summary: referenced vs stored, missing names and duplicate PNGs."""
+        return JSONResponse(content=state.template_health(), headers={"Cache-Control": "no-store"})
+
     @app.get("/api/templates/{name}")
     def api_template_png(name: str, t: float = Query(default=0.0)) -> Response:
         try:
@@ -398,6 +404,11 @@ def create_app(state: AppState) -> FastAPI:
     def api_history_summary() -> Response:
         runs = (state.snapshot().get("engine") or {}).get("history") or []
         return JSONResponse(content=summarize_history(runs), headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/history/compare")
+    def api_history_compare() -> Response:
+        runs = (state.snapshot().get("engine") or {}).get("history") or []
+        return JSONResponse(content=compare_latest_runs(runs), headers={"Cache-Control": "no-store"})
 
     @app.get("/api/history/export")
     def api_history_export(fmt: str = Query(default="csv", alias="format")) -> Response:

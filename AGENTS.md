@@ -13,6 +13,7 @@ match → `input tap`, with a FastAPI + vanilla JS dashboard. Version lives in
 | `crkwraith/config.py` | `ActionSpec`, `Config` validation/clamping, atomic save, `DEFAULT_ACTIONS`, `default_home` |
 | `crkwraith/templates.py` | `TemplateStore`: `templates/*.png`, mtime hot reload, `scaled()` cache, 4 MB guard, atomic writes |
 | `crkwraith/engine.py` | `FrameHub` (one capture at a time, cache, tap/focus passthrough) and `Engine` thread + `EngineStats`; `on_event` (webhook events) and `on_stop_frame` (last colour frame on a natural stop) callbacks |
+| `crkwraith/health.py` | pure `template_health`: referenced vs stored templates, missing, unused, duplicate PNG content |
 | `crkwraith/probe.py` | `probe_actions` — score every action on one frame, predicted tap point; `check_templates` — score every template PNG, best first (`GET /api/templates/check`) |
 | `crkwraith/state.py` | `AppState` composition root + `StateError`: scheduler thread (`schedule_tick`, `scheduler_start/stop`), webhook notifier + `webhook_test`, stop-frame save/list/name-check, today summary |
 | `crkwraith/scheduler.py` | pure clock helpers: `parse_hhmm`, `in_window`, `seconds_to_window`, `next_eligible_at` |
@@ -25,7 +26,7 @@ match → `input tap`, with a FastAPI + vanilla JS dashboard. Version lives in
 | `web/` | `index.html`, `style.css`, `app.js` — no build step; Control column carries the Routine card (run routine once, step timeline, stop reason, run history) |
 | `tools/crk_speed.lua` | GameGuardian 2.5× speed script |
 | `tools/ui_check.py`, `render_dashboard.py`, `demo_server.py`, `seed_demo.py` | headless Chromium e2e checks and 1920/1366 renders against a throwaway `--demo` server |
-| `tests/` | pytest suite (415 tests across seventeen files) |
+| `tests/` | pytest suite (436 tests across eighteen files) |
 | `docs/` | `ARCHITECTURE.md`, `TEMPLATE_GUIDE.md`, `renders/` |
 | `config/`, `templates/` | runtime state, gitignored |
 
@@ -36,7 +37,7 @@ pip install -r requirements.txt
 python -m crkwraith --autoconnect            # dashboard on http://127.0.0.1:8791/
 python -m crkwraith --demo                   # synthetic device, no emulator
 python -m crkwraith --demo --no-browser --port 8792
-python -m pytest -q                          # 415 tests
+python -m pytest -q                          # 436 tests
 python tools/ui_check.py                     # headless end-to-end dashboard check (186 checks)
 python tools/render_dashboard.py             # dark renders at 1920x1080, 1366x768 and 1280x800
 ```
