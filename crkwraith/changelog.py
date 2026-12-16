@@ -20,6 +20,13 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.45.0",
+        "date": "2026-12-16",
+        "bullets": [
+            "webhook: opt-in started event fires as soon as a run (live or dry) begins",
+        ],
+    },
+    {
         "version": "1.44.0",
         "date": "2026-12-16",
         "bullets": [

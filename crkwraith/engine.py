@@ -219,6 +219,7 @@ class Engine:
             self._cooldown_for.clear()
             self._last_fire = None
             self.stats = EngineStats(running=True, dry=dry, started_at=time.time())
+            self._emit("started", "dry run" if dry else "live run")
             self._thread = threading.Thread(target=self._run, name="crk-engine", daemon=True)
             self._thread.start()
             return True

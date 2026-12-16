@@ -725,8 +725,10 @@ def main() -> int:
                 check(not page.is_checked("#cfgScheduleEnabled") and page.input_value("#cfgScheduleEvery") == "60",
                       "schedule settings start off with 60 min")
                 check(all(page.is_checked(sel) for sel in
-                          ("#cfgWebhookStopped", "#cfgWebhookFailureLimit", "#cfgWebhookAutoRestart")),
-                      "all three webhook events start checked")
+                          ("#cfgWebhookStopped", "#cfgWebhookFailureLimit", "#cfgWebhookAutoRestart"))
+                      and not page.is_checked("#cfgWebhookStarted"),
+                      "the three end-of-run webhook events start checked, started stays opt-in")
+                page.locator("label:has(#cfgWebhookStarted)").click()
                 page.fill("#cfgScheduleEvery", "15")
                 page.fill("#cfgScheduleMax", "3")
                 page.fill("#cfgStopFrameKeep", "3")
@@ -755,7 +757,7 @@ def main() -> int:
                           and c.get("schedule_window_start") == "08:00" and c.get("schedule_window_end") == "23:00"
                           and c.get("schedule_days") == "123456"
                           and c.get("webhook_url") == "http://127.0.0.1:9/hook"
-                          and c.get("webhook_events") == ["stopped", "failure_limit"])
+                          and c.get("webhook_events") == ["started", "stopped", "failure_limit"])
                 check(True, "schedule, window, webhook url and events save to the config")
                 check(get_json(base, "/api/config").get("tap_hold_ms") == 250,
                       "tap hold ms saves to the config")
@@ -832,7 +834,7 @@ def main() -> int:
                                  f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
                 wait_json(base, "/api/config",
                           lambda c: c.get("schedule_every_min") == 60 and c.get("webhook_url") == ""
-                          and c.get("webhook_events") == ["stopped", "failure_limit", "auto_restart"])
+                          and c.get("webhook_events") == ["started", "stopped", "failure_limit", "auto_restart"])
                 check(True, "schedule and webhook settings clear back to defaults")
 
                 # ── templates view: grid + delete ──

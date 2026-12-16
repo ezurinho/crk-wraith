@@ -11,7 +11,9 @@ NAME_RE = re.compile(r"[^a-z0-9_-]+")
 TAP_RE = re.compile(r"^\s*(-?\d+)\s*,\s*(-?\d+)\s*$")
 HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 DEFAULT_PORT = 16384
-WEBHOOK_EVENTS: tuple[str, ...] = ("stopped", "failure_limit", "auto_restart")
+WEBHOOK_EVENTS: tuple[str, ...] = ("started", "stopped", "failure_limit", "auto_restart")
+# `started` is opt-in: a fresh default config keeps the three end-of-run events only.
+DEFAULT_WEBHOOK_EVENTS: tuple[str, ...] = ("stopped", "failure_limit", "auto_restart")
 MAX_WEBHOOK_URL = 2048
 # Windows device names: a template called "con" would open the console device, not a file
 RESERVED_NAMES = frozenset(
@@ -73,9 +75,9 @@ def clean_webhook_url(raw: object) -> str:
 
 
 def clean_webhook_events(raw: object) -> list[str]:
-    """Known event names only, deduped, canonical order; None/missing means all three."""
+    """Known event names only, deduped, canonical order; None/missing means the default three."""
     if raw is None:
-        return list(WEBHOOK_EVENTS)
+        return list(DEFAULT_WEBHOOK_EVENTS)
     if isinstance(raw, str):
         items: list = [raw]
     elif isinstance(raw, (list, tuple)):
@@ -268,7 +270,7 @@ class Config:
     schedule_window_end: str = ""
     schedule_days: str = "1234567"        # ISO weekdays the schedule may fire on; 1=Mon .. 7=Sun
     webhook_url: str = ""                 # http(s) URL for run events; blank = off
-    webhook_events: list[str] = field(default_factory=lambda: list(WEBHOOK_EVENTS))
+    webhook_events: list[str] = field(default_factory=lambda: list(DEFAULT_WEBHOOK_EVENTS))
     stuck_after_ticks: int = 0            # 0 = off; consecutive idle ticks before a blind recovery tap
     recover_max: int = 3                  # ceiling on recovery taps per run before the engine stops
     recover_tap: list[int] | None = None  # blind tap point [x, y] used when nothing matches
@@ -454,7 +456,7 @@ class Config:
             schedule_window_end=str(raw.get("schedule_window_end") or ""),
             schedule_days=str(raw.get("schedule_days", "1234567")),
             webhook_url=str(raw.get("webhook_url") or ""),
-            webhook_events=(raw["webhook_events"] if "webhook_events" in raw else list(WEBHOOK_EVENTS)),
+            webhook_events=(raw["webhook_events"] if "webhook_events" in raw else list(DEFAULT_WEBHOOK_EVENTS)),
             stuck_after_ticks=_as_int_default(raw.get("stuck_after_ticks"), 0),
             recover_max=_as_int_default(raw.get("recover_max"), 3),
             recover_tap=parse_point(raw.get("recover_tap"), "recover_tap"),

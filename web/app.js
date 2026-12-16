@@ -1305,6 +1305,7 @@
     $('#cfgStopFrameKeep').value = cfg.stop_frame_keep ?? 10;
     $('#cfgWebhookUrl').value = cfg.webhook_url ?? '';
     const hookEvents = Array.isArray(cfg.webhook_events) ? cfg.webhook_events : ['stopped', 'failure_limit', 'auto_restart'];
+    $('#cfgWebhookStarted').checked = hookEvents.includes('started');
     $('#cfgWebhookStopped').checked = hookEvents.includes('stopped');
     $('#cfgWebhookFailureLimit').checked = hookEvents.includes('failure_limit');
     $('#cfgWebhookAutoRestart').checked = hookEvents.includes('auto_restart');
@@ -1427,13 +1428,14 @@
   function syncWebhookEvents() {
     if (!state.draft) return;
     const list = [];
+    if ($('#cfgWebhookStarted').checked) list.push('started');
     if ($('#cfgWebhookStopped').checked) list.push('stopped');
     if ($('#cfgWebhookFailureLimit').checked) list.push('failure_limit');
     if ($('#cfgWebhookAutoRestart').checked) list.push('auto_restart');
     state.draft.webhook_events = list;
     markDirty();
   }
-  ['#cfgWebhookStopped', '#cfgWebhookFailureLimit', '#cfgWebhookAutoRestart'].forEach((sel) => {
+  ['#cfgWebhookStarted', '#cfgWebhookStopped', '#cfgWebhookFailureLimit', '#cfgWebhookAutoRestart'].forEach((sel) => {
     $(sel).addEventListener('change', syncWebhookEvents);
   });
 

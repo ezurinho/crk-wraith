@@ -221,7 +221,8 @@ def test_engine_emits_stopped_event_and_stop_frame_on_stop_template(tmp_path):
     assert any(ev[0] == "stopped" for ev in events), events
     ev = next(ev for ev in events if ev[0] == "stopped")
     assert "stop template matched" in ev[1] and ev[2] >= 1 and ev[4] is False
-    assert events == [ev], "a natural stop must send exactly one event"
+    assert events[0][0] == "started", "starting the loop announces itself first"
+    assert events[1:] == [ev], "a natural stop must send exactly one event"
     assert len(frames) == 1 and frames[0][0] == (180, 320, 3)
     assert "stop template matched" in frames[0][1]
 
@@ -253,8 +254,8 @@ def test_engine_emits_failure_limit_event_not_stopped(tmp_path):
         assert not engine.running
     finally:
         engine.stop()
-    assert [ev[0] for ev in events] == ["failure_limit"], events
-    assert "failure limit reached" in events[0][1]
+    assert [ev[0] for ev in events] == ["started", "failure_limit"], events
+    assert "failure limit reached" in events[1][1]
 
 
 def test_engine_emits_auto_restart_event_and_skips_stopped(tmp_path):
@@ -336,3 +337,24 @@ def test_state_delivers_configured_events_and_skips_unsubscribed(tmp_path):
         state._on_engine_event("failure_limit", "failure limit reached (3 failed ticks)", 0, 1.0, False)
         state.webhook.wait(3.0)
         assert len(hook.posts) == 2 and hook.posts[1]["json"]["event"] == "failure_limit"
+
+
+def test_started_event_is_opt_in_and_carries_the_dry_flag(tmp_path):
+    from crkwraith.config import clean_webhook_events
+    from crkwraith.demo import DemoDevice
+
+    assert Config().normalised().webhook_events == ["stopped", "failure_limit", "auto_restart"]
+    assert clean_webhook_events(["started", "stopped"]) == ["started", "stopped"]
+    events: list[tuple] = []
+    cfg = Config(tick_ms=100, actions=[ActionSpec(name="play", template="play", threshold=0.95)]).normalised()
+    engine = Engine(FrameHub(DemoDevice()), TemplateStore(tmp_path / "templates"), EventLog(), lambda: cfg,
+                    on_event=lambda *args: events.append(args))
+    try:
+        assert engine.start(dry=True) is True
+        deadline = time.time() + 4.0
+        while time.time() < deadline and not events:
+            time.sleep(0.05)
+    finally:
+        engine.stop()
+    assert events[0][0] == "started" and events[0][1] == "dry run" and events[0][4] is True
+    assert all(ev[0] != "started" for ev in events[1:]), "a start announces itself once"

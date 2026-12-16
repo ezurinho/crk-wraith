@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.45.0 — 2026-12-16
+
+### Added
+
+- **`started` webhook event** — `WEBHOOK_EVENTS` is now `started, stopped, failure_limit, auto_restart`; the new `started` event is opt-in (`DEFAULT_WEBHOOK_EVENTS` keeps the three end-of-run events, so existing configs and fresh defaults behave exactly as before). `Engine.start` emits it once with reason `live run` / `dry run` before the loop thread spins up, so a subscribed hook hears about the run the moment it begins. Settings → Webhook events has a `started` toggle (`#cfgWebhookStarted`).
+
+### Tests
+
+- 422 → 423 unit tests (+1 in `tests/test_webhook.py`: `started` is opt-in, canonical order with the other events, fires once with the dry flag; the stopped/failure-limit/auto-restart tests now pin the leading `started` row); `tools/ui_check.py` stays at 193 checks (the three end-of-run events start checked and `started` stays off; saving with it on stores `["started", "stopped", "failure_limit"]`).
+
 ## 1.44.0 — 2026-12-16
 
 ### Added
