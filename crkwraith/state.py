@@ -90,7 +90,8 @@ class AppState:
 
     def _make_engine(self, hub: FrameHub) -> Engine:
         return Engine(hub, self.store, self.log, lambda: self.config,
-                      on_event=self._on_engine_event, on_stop_frame=self._on_stop_frame)
+                      on_event=self._on_engine_event, on_stop_frame=self._on_stop_frame,
+                      history_path=self.reports_dir / "runs.jsonl")
 
     def _on_engine_event(self, event: str, reason: str, taps: int, runtime_s: float, dry: bool) -> None:
         with self._lock:

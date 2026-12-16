@@ -2107,3 +2107,53 @@ def test_zero_action_settle_falls_back_to_the_global_post_tap(tmp_path):
     assert len(device.taps) >= 2, device.tap_times
     gaps = [b - a for a, b in zip(device.tap_times, device.tap_times[1:], strict=False)]
     assert all(gap >= 0.3 for gap in gaps), gaps
+
+def test_history_persists_across_engine_restart(tmp_path):
+    """reports/runs.jsonl keeps finished runs: a fresh Engine on the same home loads them back."""
+    cfg = Config(actions=[])
+    path = tmp_path / "reports" / "runs.jsonl"
+    device = FakeDevice()
+    store = make_store(tmp_path)
+    log = EventLog()
+    engine = Engine(FrameHub(device), store, log, lambda: cfg, history_path=path)
+    engine.stats = EngineStats(running=True, started_at=1000.0, ticks=4, taps=2, failures=1)
+    engine.stats.stop_reason = "idle limit"
+    engine._archive_run(ended_at=1060.0)
+    assert path.is_file() and len(path.read_text(encoding="utf-8").splitlines()) == 1
+    again = Engine(FrameHub(device), store, EventLog(), lambda: cfg, history_path=path)
+    runs = again.history()
+    assert len(runs) == 1
+    assert runs[0]["stop_reason"] == "idle limit" and runs[0]["taps"] == 2 and runs[0]["ticks"] == 4
+    assert runs[0]["duration_s"] == 60.0
+
+
+def test_history_file_skips_bad_lines_and_caps_its_length(tmp_path):
+    cfg = Config(actions=[])
+    path = tmp_path / "reports" / "runs.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = ['{"started_at": 1, "ended_at": 2, "taps": 1}', "not json", '{"no": "start"}']
+    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    engine = Engine(FrameHub(FakeDevice()), make_store(tmp_path), EventLog(), lambda: cfg, history_path=path)
+    runs = engine._history
+    assert len(runs) == 1 and runs[0]["taps"] == 1
+    for index in range(210):
+        engine.stats = EngineStats(running=True, started_at=float(index), ticks=1)
+        engine._archive_run(ended_at=float(index) + 1)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) <= 205, len(lines)
+
+
+def test_today_counts_survive_a_state_restart(tmp_path):
+    from crkwraith.state import AppState
+
+    state = AppState(tmp_path, demo=True)
+    state.scheduler_stop()
+    engine = state.engine
+    assert engine is not None
+    engine.stats = EngineStats(running=True, started_at=time.time() - 5, ticks=3, taps=2)
+    engine._archive_run()
+    again = AppState(tmp_path, demo=True)
+    again.scheduler_stop()
+    assert again.snapshot()["today"]["runs"] == 1
+    assert again.snapshot()["today"]["taps"] == 2
+

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.25.0 — 2026-12-15
+
+### Added
+
+- **Run history on disk** — finished runs are appended to `reports/runs.jsonl` (one compact JSON line per run, same fields as the history card) and the newest 20 are loaded back when the engine starts, so the finished-run history, the routine card and the `today{runs, taps, failures}` strip now survive a restart. Malformed lines are skipped; the file is trimmed to the newest 200 lines when it grows past that; a file that cannot be written logs `run history not saved (…)` and never stops the run.
+
+### Tests
+
+- 391 unit tests (+3 in `tests/test_engine.py`: history survives an engine restart, bad lines are skipped and the file is capped, today's counters survive an AppState restart).
+
 ## 1.24.0 — 2026-12-15
 
 ### Added

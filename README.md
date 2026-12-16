@@ -9,12 +9,12 @@
   <img alt="tests" src="https://img.shields.io/badge/tests-312%20passing-47d98a">
   <img alt="version" src="https://img.shields.io/badge/version-1.15.0-ffb347">
   <img alt="tests" src="https://img.shields.io/badge/tests-384%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.24.0-ffb347">
+  <img alt="version" src="https://img.shields.io/badge/version-1.25.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.24.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.25.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -70,6 +70,7 @@ cropped PNGs need refreshing, never the engine.
 - **Auto routine scheduler** — `schedule_enabled`, `schedule_every_min` (5–1440, default 60) and optional `schedule_window_start` / `schedule_window_end` (`HH:MM`, both or neither; a window past midnight wraps). The Routine card's **auto** toggle arms it and the row below shows `auto every N min · next mm:ss` (or `window opens in mm:ss` outside hours, `running now` during a run). After each run ends — stop template, failure limit or manual **Stop** — the next one is due a full interval later; Stop while idle resets the timer too. A routine that cannot start is logged once and retried after 30 s. `/api/state` exposes `schedule{enabled, every_min, window_start, window_end, in_window, next_run_at, next_run_in_s, runs_done, max_runs, cap_reached}`. `schedule_max_runs` (0..10000, default 0 = unlimited) caps the automatic runs since the schedule was armed: at the cap the scheduler stops arming (`cap_reached`), the Routine row reads `auto off · max runs reached · N/N`, and the log prints `schedule: max runs reached (N) — disarmed`; switching the schedule off resets the counter.
 - **Webhook notifications** — `webhook_url` (http/https, blank = off) and `webhook_events` (any of `stopped`, `failure_limit`, `auto_restart`; missing = all three). One compact JSON POST off the engine thread with a 3 s timeout: `{content, event, reason, taps, runtime_s, dry}` — `content` is the line Discord reads (`crk-wraith · stopped — …`, prefix `dry run · ` for a dry run). A `max_failures` stop sends `failure_limit`; an auto-restart sends `auto_restart` and no `stopped`; manual Stop sends nothing. Failures are logged once per event/reason and never raise. Actions → **send test** (`POST /api/webhook/test`, body `{url?}`) shows ok / failed in the toast and status line.
 - **Stop-frame snapshot** — `save_stop_frame` (default on): when a run ends on its own the engine saves its last captured colour frame to `reports/stop-<stamp>.png`, keeps the newest 10 and logs `stop frame saved: …`. `GET /api/report/frames` lists them newest first, `GET /api/report/frames/latest` serves the newest PNG (404 when none), `GET /api/report/frames/{name}` serves a name-checked frame. The Routine card shows a **last stop frame** thumbnail; the JSON report and markdown sheet (`last stop frame` row, `## Stop frames` section) list them. The report also carries the `schedule` block (`runs_done`, `max_runs`, `cap_reached`, next run) and the `today` block, each rendered as its own markdown table (`## Schedule`, `## Today`) with the window shown as `HH:MM-HH:MM` or `any time`.
+- **Run history on disk** — finished runs are appended to `reports/runs.jsonl` (one compact JSON line each) and the newest 20 load back at engine start, so the finished-run history, the routine card and the `today` strip survive a restart. Malformed lines are skipped, the file trims to the newest 200 lines, and a write failure logs `run history not saved (…)` without stopping the run.
 - **Today strip** — three header cells (`runs today`, `taps today`, `failures today`) from `/api/state` `today{date, runs, taps, failures}`: finished runs in `engine.history` ended today plus the live run when the engine is running (no double count; a run that began yesterday stays out).
 - **Daily preset** — `presets/crk-daily.json`: schedule on (60 min, 08:00–23:00), placeholder webhook URL with all three events, stop frame on, `max_failures` 5, `recover_taps` `1120,640` then `1090,620`, `quiet_template` battle, `recover_max` 2. Replace the webhook URL before use.
 - **Speed hack** — `tools/crk_speed.lua` for GameGuardian (2.5× local time, farm only).

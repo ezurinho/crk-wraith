@@ -1,11 +1,13 @@
 """Capture -> match -> tap loop, runs in its own thread."""
 from __future__ import annotations
 
+import json
 import random
 import threading
 import time
 from dataclasses import dataclass, field
 from collections.abc import Callable
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -20,6 +22,7 @@ FOCUS_CHECK_S = 1.0          # how often the focus gate re-reads the foreground 
 TAP_ALL_LIMIT = 12           # ceiling on taps per tick for a tap_all action
 RECENT_MAX = 12              # fire entries kept in stats.recent for the step timeline
 HISTORY_MAX = 20             # finished runs kept for the run history card
+HISTORY_FILE_MAX = 200       # lines kept in reports/runs.jsonl (the file is rewritten when it grows past this)
 STOP_KIND_RULES: tuple[tuple[str, str], ...] = (
     ("stop template matched", "stop_template"),
     ("idle limit reached", "idle_limit"),
@@ -160,6 +163,7 @@ class Engine:
         rng: random.Random | None = None,
         on_event: Callable[[str, str, int, float, bool], None] | None = None,
         on_stop_frame: Callable[[np.ndarray, str], None] | None = None,
+        history_path: Path | None = None,
     ) -> None:
         self._hub = hub
         self._store = store
@@ -177,6 +181,8 @@ class Engine:
         self._cooldown_for: dict[str, float] = {}   # effective cooldown chosen at the last fire (jittered)
         self._lock = threading.Lock()
         self._history: list[dict] = []      # archived finished runs, oldest first (max HISTORY_MAX)
+        self._history_path = Path(history_path) if history_path else None
+        self._load_history()
         self._last_fire: float | None = None  # monotonic time of the last fire or recovery tap
 
     @property
@@ -216,6 +222,45 @@ class Engine:
             self._cooldown_for.clear()
             self._epoch += 1
 
+    def _load_history(self) -> None:
+        """Pick up finished runs from reports/runs.jsonl so history and today survive a restart."""
+        path = self._history_path
+        if path is None or not path.is_file():
+            return
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError as exc:
+            self._log.warn(f"run history unreadable ({exc}) — starting empty")
+            return
+        loaded: list[dict] = []
+        for line in lines[-HISTORY_MAX:]:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                item = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(item, dict) and "started_at" in item:
+                loaded.append(item)
+        self._history = loaded
+
+    def _persist_history(self) -> None:
+        """Append the newest run to the history file; rewrite it trimmed when it grows past the cap."""
+        path = self._history_path
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(self._history[-1], separators=(",", ":")) + "\n")
+            lines = path.read_text(encoding="utf-8").splitlines()
+            if len(lines) > HISTORY_FILE_MAX:
+                keep = "\n".join(lines[-HISTORY_FILE_MAX:]) + "\n"
+                path.write_text(keep, encoding="utf-8")
+        except OSError as exc:
+            self._log.warn(f"run history not saved ({exc})")
+
     def history(self) -> list[dict]:
         """Finished runs, newest first (bounded by HISTORY_MAX)."""
         with self._lock:
@@ -242,6 +287,7 @@ class Engine:
         with self._lock:
             self._history.append(summary)
             del self._history[:-HISTORY_MAX]
+            self._persist_history()
 
     def _note_step(self, name: str, score: float, taps: int, dry: bool) -> None:
         """Record one fire (or recovery tap) in the step timeline."""
