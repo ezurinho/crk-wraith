@@ -283,3 +283,23 @@ def test_stop_frame_reason_sidecar_is_listed_pruned_and_cleared(tmp_path):
     assert not (tmp_path / "reports" / first).with_suffix(".json").exists(), "pruned frame takes its sidecar"
     assert state.clear_stop_frames() >= 1
     assert list((tmp_path / "reports").glob("stop-*.json")) == []
+
+
+def test_delete_one_stop_frame_endpoint_removes_png_and_sidecar(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from crkwraith.server import create_app
+
+    state = AppState(tmp_path, demo=True)
+    base = datetime(2026, 12, 15, 12, 0, 0).timestamp()
+    first = state.save_stop_frame(sample_frame(), "stop template matched", now=base)
+    second = state.save_stop_frame(sample_frame(), "idle limit reached", now=base + 1)
+    with TestClient(create_app(state)) as client:
+        res = client.delete(f"/api/report/frames/{first}")
+        assert res.status_code == 200 and res.json() == {"removed": first, "count": 1}
+        assert not (tmp_path / "reports" / first).exists()
+        assert not (tmp_path / "reports" / first).with_suffix(".json").exists()
+        names = [frame["name"] for frame in client.get("/api/report/frames").json()["frames"]]
+        assert names == [second]
+        assert client.delete(f"/api/report/frames/{first}").status_code == 404
+        assert client.delete("/api/report/frames/../config.json").status_code == 404

@@ -479,16 +479,45 @@
   /* ── last stop frame thumbnail ───────────────────────────────── */
   let stopFrameKey = '';
 
+  function renderStopFrameList(frames) {
+    const holder = $('#stopFrameList');
+    if (!holder) return;
+    if (frames.length < 2) {
+      holder.hidden = true;
+      holder.innerHTML = '';
+      return;
+    }
+    holder.hidden = false;
+    holder.innerHTML = frames.slice(0, 5).map((frame) =>
+      `<span class="frame-chip" title="${esc(frame.reason || 'stop frame')}">`
+      + `<a href="/api/report/frames/${encodeURIComponent(frame.name)}" target="_blank" rel="noopener">`
+      + `${esc(frame.name.replace(/^stop-|\.png$/g, ''))}</a>`
+      + `<button class="frame-x" data-name="${esc(frame.name)}" title="delete this frame">✕</button></span>`).join('');
+  }
+
+  $('#stopFrameList').addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('.frame-x');
+    if (!btn) return;
+    try {
+      const res = await api(`/api/report/frames/${encodeURIComponent(btn.dataset.name)}`, { method: 'DELETE' });
+      toast(`frame deleted (${res.count} left)`, 'ok');
+      await pollState();
+    } catch (err) {
+      toast(`frame delete failed: ${err.message}`, 'err');
+    }
+  });
+
   function renderStopFrames(frames) {
     const list = Array.isArray(frames) ? frames : [];
     const box = $('#routineFrame');
+    renderStopFrameList(list);
     if (!list.length) {
       box.hidden = true;
       stopFrameKey = '';
       return;
     }
     const latest = list[0];
-    const key = `${latest.name}:${latest.saved_at}`;
+    const key = `${latest.name}:${latest.saved_at}:${list.length}`;
     box.hidden = false;
     if (key === stopFrameKey) return;
     stopFrameKey = key;

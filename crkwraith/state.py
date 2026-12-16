@@ -724,6 +724,20 @@ class AppState:
                 return None
             return path
 
+    def delete_stop_frame(self, name: str) -> bool:
+        """Delete one saved stop frame and its reason sidecar; False when the name is unknown or unsafe."""
+        path = self.stop_frame_path(name)
+        if path is None:
+            return False
+        with self._frame_lock:
+            for file in (path, path.with_suffix(".json")):
+                try:
+                    file.unlink()
+                except OSError:
+                    pass
+        self.log.info(f"stop frame deleted: {path.name}")
+        return True
+
     def latest_stop_frame_path(self) -> Path | None:
         frames = self.list_stop_frames()
         return self.stop_frame_path(frames[0]["name"]) if frames else None

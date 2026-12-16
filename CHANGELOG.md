@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.52.0 — 2026-12-16
+
+### Added
+
+- **Stop frame history chips** — when more than one stop frame is saved the Routine card shows a row of chips (`#stopFrameList .frame-chip`, up to five, newest first): the name links to `GET /api/report/frames/<name>` and the ✕ calls the new `DELETE /api/report/frames/<name>` (removes the PNG and its reason sidecar; 404 for an unknown or unsafe name) and toasts `frame deleted (N left)`.
+- **`State.delete_stop_frame(name)`** — validates the name through `STOP_FRAME_RE` and deletes one frame plus its `.json` sidecar under the frame lock.
+
+### Tests
+
+- 440 → 441 unit tests (+1 in `tests/test_frames.py`: delete one frame over HTTP removes PNG and sidecar, leaves the other frame, 404 on a repeat and on a traversal name); `tools/ui_check.py` 206 → 210 (a second frame shows chips, its ✕ deletes only that one, the latest stays on screen).
+
 ## 1.51.0 — 2026-12-16
 
 ### Added

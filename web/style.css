@@ -811,3 +811,14 @@ select.input { appearance: none; padding-right: 26px; }
 .tpl-health.bad { border-color: color-mix(in srgb, var(--red) 50%, var(--line)); }
 .tpl-health-label { color: var(--text); font-weight: 600; }
 @media (max-width: 640px) { .compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* stop frame history chips */
+.frame-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.frame-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); font-size: 12px; }
+.frame-chip a { color: var(--muted); text-decoration: none; }
+.frame-chip a:hover { color: var(--fg); }
+.frame-x { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0 4px;
+  transition: color .12s ease, transform .12s ease; }
+.frame-x:hover { color: var(--danger, #e5484d); transform: scale(1.1); }
+@media (prefers-reduced-motion: reduce) { .frame-x { transition: none; } .frame-x:hover { transform: none; } }

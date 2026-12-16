@@ -405,6 +405,12 @@ def create_app(state: AppState) -> FastAPI:
             raise HTTPException(status_code=404, detail="no stop frame saved yet")
         return Response(content=path.read_bytes(), media_type="image/png", headers={"Cache-Control": "no-store"})
 
+    @app.delete("/api/report/frames/{name}")
+    def api_stop_frame_delete(name: str) -> dict:
+        if not state.delete_stop_frame(name):
+            raise HTTPException(status_code=404, detail="no such stop frame")
+        return {"removed": name, "count": len(state.list_stop_frames())}
+
     @app.get("/api/report/frames/{name}")
     def api_report_frame(name: str) -> Response:
         path = state.stop_frame_path(name)

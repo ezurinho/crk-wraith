@@ -983,6 +983,22 @@ def main() -> int:
                 with urllib.request.urlopen(base + "/api/report/frames/latest", timeout=10) as res:
                     check(res.status == 200 and res.headers.get("content-type") == "image/png" and len(res.read()) > 100,
                           "latest stop frame endpoint serves a PNG")
+                # per-frame delete: a second frame shows as a chip and its x removes only that frame
+                saved_png = Path(rtmp) / "reports" / frame_list["latest"]
+                check(saved_png.name == frame_list["latest"],
+                      "the saved stop frame lands in <home>/reports under the listed name")
+                extra = Path(rtmp) / "reports" / "stop-20200101-000000-000.png"
+                extra.write_bytes(saved_png.read_bytes())
+                wait_until(page, "() => document.querySelectorAll('#stopFrameList .frame-chip').length === 2")
+                check(not page.evaluate("() => document.querySelector('#stopFrameList').hidden"),
+                      "a second stop frame shows the frame history chips")
+                page.locator('#stopFrameList .frame-x[data-name="stop-20200101-000000-000.png"]').click()
+                wait_until(page, "() => document.querySelectorAll('#stopFrameList .frame-chip').length === 0")
+                check(get_json(base, "/api/report/frames")["count"] == 1
+                      and not extra.exists(),
+                      "the chip x deletes just that frame and keeps the latest")
+                check(not page.evaluate("() => document.querySelector('#routineFrame').hidden"),
+                      "the routine card keeps showing the surviving stop frame")
                 # clear frames: the button deletes the saved PNGs, toasts the count and hides the thumb
                 page.click("#btnClearFrames")
                 wait_until(page, "() => document.querySelector('#routineFrame').hidden")
