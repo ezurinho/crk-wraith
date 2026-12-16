@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.27.0 — 2026-12-15
+
+### Added
+
+- **Report history table** — `/api/report` now carries `history`: the newest ten finished runs, each reduced to `duration_s`, `taps`, `ticks`, `failures`, `stop_reason` and `dry` (timestamps dropped). The markdown sheet renders a `## History` table (`stop reason`, `duration (s)`, `taps`, `ticks`, `failures`, `dry`) before `## Schedule`, or `No finished runs recorded yet.` when the history is empty. With the persisted `runs.jsonl` this makes `--report` show the last runs of a home folder.
+
+### Tests
+
+- 396 unit tests (+2 in `tests/test_report.py`: history table caps at ten newest with the row shape, empty history note and the `dry` column).
+
 ## 1.26.0 — 2026-12-15
 
 ### Added

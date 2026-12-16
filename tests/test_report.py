@@ -361,3 +361,30 @@ def test_cli_report_shows_persisted_history_runs(tmp_path, capsys):
     assert code == 0
     assert payload["engine"]["history"] and payload["engine"]["history"][0]["taps"] == 7
     assert payload["today"]["runs"] == 1 and payload["today"]["taps"] == 7
+
+
+def test_report_history_table_lists_finished_runs_newest_first_and_caps_at_ten():
+    runs = [{"duration_s": float(i), "taps": i, "ticks": i + 1, "failures": 0,
+             "stop_reason": f"reason-{i}", "dry": i == 0, "started_at": 1000 + i, "ended_at": 1000 + i + 1}
+            for i in range(12)]
+    snap = hand_snap(engine={"running": False, "history": list(reversed(runs))})
+    report = build_report(snap, generated_at="2026-01-02T03:04:05")
+    assert len(report["history"]) == 10
+    assert report["history"][0]["stop_reason"] == "reason-11"
+    assert report["history"][0] == {"duration_s": 11.0, "taps": 11, "ticks": 12,
+                                    "failures": 0, "stop_reason": "reason-11", "dry": False}
+    md = render_markdown(report)
+    assert "## History" in md
+    assert "| stop reason | duration (s) | taps | ticks | failures | dry |" in md
+    assert "| reason-11 | 11.0 | 11 | 12 | 0 | no |" in md
+    assert "reason-1 " not in md, "only the newest ten runs belong in the sheet"
+
+
+def test_report_history_empty_says_no_runs_and_one_dry_run_reads_yes():
+    snap = hand_snap(engine={"running": False})
+    md = render_markdown(build_report(snap))
+    assert "No finished runs recorded yet." in md
+    snap = hand_snap(engine={"running": False, "history": [
+        {"duration_s": 5.0, "taps": 0, "ticks": 3, "failures": 2, "stop_reason": "failure limit", "dry": True}]})
+    md = render_markdown(build_report(snap))
+    assert "| failure limit | 5.0 | 0 | 3 | 2 | yes |" in md

@@ -23,6 +23,21 @@ CONFIG_KEYS = (
 )
 
 
+HISTORY_ROWS = 10            # finished runs listed in the report's history table
+
+
+def _history_row(run: dict) -> dict:
+    """Keep the numeric fields and the stop reason of one finished run; timestamps are left out."""
+    return {
+        "duration_s": run.get("duration_s"),
+        "taps": run.get("taps"),
+        "ticks": run.get("ticks"),
+        "failures": run.get("failures"),
+        "stop_reason": run.get("stop_reason") or "",
+        "dry": bool(run.get("dry", False)),
+    }
+
+
 def build_report(snap: dict, generated_at: str | None = None) -> dict:
     """Collect the run summary from a dashboard snapshot. Pure: no device, no clock unless asked."""
     now = generated_at or datetime.now().isoformat(timespec="seconds")
@@ -64,6 +79,7 @@ def build_report(snap: dict, generated_at: str | None = None) -> dict:
         "config": cfg,
         "templates": [t.get("name", "") for t in snap.get("templates", [])],
         "stop_frames": [dict(frame) for frame in (snap.get("stop_frames") or [])],
+        "history": [_history_row(run) for run in (engine.get("history") or [])[:HISTORY_ROWS]],
         "schedule": dict(snap.get("schedule") or {}),
         "today": dict(snap.get("today") or {}),
     }
@@ -155,6 +171,19 @@ def render_markdown(report: dict) -> str:
     ]
     for key, value in (report.get("config") or {}).items():
         lines.append(f"| {key} | {_cell(value)} |")
+    lines.append("")
+    history = report.get("history") or []
+    lines += ["## History", ""]
+    if history:
+        lines += ["| stop reason | duration (s) | taps | ticks | failures | dry |",
+                  "|---|---|---|---|---|---|"]
+        for run in history:
+            lines.append(
+                f"| {_cell(run.get('stop_reason'))} | {_cell(run.get('duration_s'))} | "
+                f"{_cell(run.get('taps'))} | {_cell(run.get('ticks'))} | "
+                f"{_cell(run.get('failures'))} | {'yes' if run.get('dry') else 'no'} |")
+    else:
+        lines.append("No finished runs recorded yet.")
     lines.append("")
     sched = report.get("schedule") or {}
     today = report.get("today") or {}
