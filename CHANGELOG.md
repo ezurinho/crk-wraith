@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.53.0 — 2026-12-16
+
+### Added
+
+- **Scan ports** — `GET /api/devices` probes the usual MuMu ADB ports (`MUMU_PORTS`: 16384‑16415, 7555, 5555, 21503, 4 s per probe) with `adb connect` + `get-state` and returns `{port, serial, state, current}` for every emulator that answers; 400 `adb not found` when there is no adb. Dashboard button `#btnScanPorts` next to Connect fills `#portInput` with the first hit, lists every hit with its state in `#scanHint` and toasts the port.
+- **`crkwraith/adb.py`: `scan_ports(adb_path, ports=None)`** — skips refused/error replies and timeouts, never raises for a dead port.
+
+### Tests
+
+- 441 → 445 unit tests (+4 in `tests/test_adb.py`: probes only answering ports and reads their state, survives missing adb, demo scan + `GET /api/devices`, 400 without adb); `tools/ui_check.py` 210 → 214 (scan fills the port, hint lists state, button re-enables, toast).
+
 ## 1.52.0 — 2026-12-16
 
 ### Added

@@ -20,6 +20,13 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.53.0",
+        "date": "2026-12-16",
+        "bullets": [
+            "scan ports button probes the MuMu ADB range and fills the first emulator that answers",
+        ],
+    },
+    {
         "version": "1.52.0",
         "date": "2026-12-16",
         "bullets": [

@@ -6,6 +6,7 @@ import re
 import shutil
 import struct
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 
 import cv2
@@ -190,6 +191,34 @@ class Device:
             self.shell("input", "swipe", str(tx), str(ty), str(tx), str(ty), str(hold), timeout=10.0 + hold / 1000.0)
         except AdbError as exc:
             raise AdbError(f"hold ({tx}, {ty}, {hold} ms) failed: {exc}") from exc
+
+
+MUMU_PORTS: tuple[int, ...] = (*range(16384, 16416), 7555, 5555, 21503)
+SCAN_TIMEOUT_S = 4.0
+
+
+def scan_ports(adb_path: str, ports: Iterable[int] | None = None) -> list[dict]:
+    """Probe emulator ADB ports with `adb connect`; returns the ones that answer with their state."""
+    found: list[dict] = []
+    for port in (tuple(ports) if ports is not None else MUMU_PORTS):
+        serial = f"127.0.0.1:{int(port)}"
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            probe = subprocess.run([adb_path, "connect", serial], capture_output=True,
+                                   stdin=subprocess.DEVNULL, timeout=SCAN_TIMEOUT_S, creationflags=flags)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        text = (probe.stdout + probe.stderr).decode(errors="replace").lower()
+        if "connected to" not in text or "cannot" in text or "failed" in text:
+            continue
+        try:
+            state = subprocess.run([adb_path, "-s", serial, "get-state"], capture_output=True,
+                                   stdin=subprocess.DEVNULL, timeout=SCAN_TIMEOUT_S, creationflags=flags)
+            status = state.stdout.decode(errors="replace").strip() or "offline"
+        except (OSError, subprocess.TimeoutExpired):
+            status = "offline"
+        found.append({"port": int(port), "serial": serial, "state": status})
+    return found
 
 
 def decode_raw_screencap(raw: bytes) -> np.ndarray | None:

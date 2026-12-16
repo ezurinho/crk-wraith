@@ -13,7 +13,7 @@ from uuid import uuid4
 import cv2
 
 from . import __version__
-from .adb import DEFAULT_PORT, AdbError, Device, detect_adb
+from .adb import DEFAULT_PORT, AdbError, Device, detect_adb, scan_ports
 from .health import template_health
 from .config import Config, default_config, sanitize_name
 from .doctor import has_failures, run_checks
@@ -318,6 +318,22 @@ class AppState:
             self.engine = self._make_engine(self.hub)
         self.log.info(f"connected to {device.serial} — {width}x{height}")
         return self.snapshot()["device"]
+
+    def scan_devices(self) -> list[dict]:
+        """Probe the usual MuMu ADB ports and name any emulator that answers (demo names the synthetic one)."""
+        if self.demo:
+            port = int(self.snapshot()["device"].get("port") or 16384)
+            return [{"port": port, "serial": f"127.0.0.1:{port}", "state": "device", "current": True}]
+        path = detect_adb()
+        if not path:
+            raise StateError("adb not found — install MuMu or set CRK_WRAITH_ADB")
+        current = getattr(self.device, "serial", "") if self.device is not None else ""
+        rows = scan_ports(path)
+        for row in rows:
+            row["current"] = row["serial"] == current
+        if rows:
+            self.log.info("port scan found " + ", ".join(str(row["port"]) for row in rows))
+        return rows
 
     def require_hub(self) -> FrameHub:
         with self._lock:

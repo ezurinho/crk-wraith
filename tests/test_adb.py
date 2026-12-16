@@ -291,3 +291,83 @@ def test_press_error_names_point_and_hold():
     with pytest.raises(AdbError) as err:
         device.press(10, 20, 800)
     assert "hold (10, 20, 800 ms) failed: device offline" in str(err.value)
+
+
+def _fake_runner(ready_ports: set[int], states: dict[int, str] | None = None):
+    states = states or {}
+    calls: list[list[str]] = []
+
+    class _Proc:
+        def __init__(self, out: bytes, err: bytes = b"") -> None:
+            self.stdout = out
+            self.stderr = err
+            self.returncode = 0
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        port = int(cmd[2].split(":")[1]) if cmd[1] in ("connect", "-s") else 0
+        if cmd[1] == "connect":
+            if port in ready_ports:
+                return _Proc(f"connected to {cmd[2]}\n".encode())
+            return _Proc(b"", f"cannot connect to {cmd[2]}: Connection refused\n".encode())
+        return _Proc((states.get(port, "device") + "\n").encode())
+
+    return run, calls
+
+
+def test_scan_ports_reports_only_emulators_that_answer(monkeypatch):
+    from crkwraith.adb import scan_ports
+
+    run, calls = _fake_runner({16384, 16385}, {16385: "offline"})
+    monkeypatch.setattr("crkwraith.adb.subprocess.run", run)
+    found = scan_ports("adb.exe", ports=(16384, 16385, 16386))
+    assert found == [
+        {"port": 16384, "serial": "127.0.0.1:16384", "state": "device"},
+        {"port": 16385, "serial": "127.0.0.1:16385", "state": "offline"},
+    ]
+    assert [call[2] for call in calls if call[1] == "connect"] == [
+        "127.0.0.1:16384", "127.0.0.1:16385", "127.0.0.1:16386",
+    ]
+
+
+def test_scan_ports_survives_a_missing_adb_and_timeouts():
+    from crkwraith.adb import scan_ports
+
+    def boom(cmd, **kwargs):
+        raise FileNotFoundError(cmd[0])
+
+    import crkwraith.adb as adb_mod
+    original = adb_mod.subprocess.run
+    adb_mod.subprocess.run = boom
+    try:
+        assert scan_ports("nope.exe", ports=(16384, 16385)) == []
+    finally:
+        adb_mod.subprocess.run = original
+
+
+def test_scan_devices_demo_and_endpoint(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from crkwraith.server import create_app
+    from crkwraith.state import AppState
+
+    state = AppState(tmp_path, demo=True)
+    rows = state.scan_devices()
+    assert rows and rows[0]["state"] == "device" and rows[0]["port"] == 16384
+    with TestClient(create_app(state)) as client:
+        res = client.get("/api/devices")
+        assert res.status_code == 200
+        assert res.json()["devices"][0]["serial"] == "127.0.0.1:16384"
+
+
+def test_scan_devices_without_adb_is_a_400(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from crkwraith.server import create_app
+    from crkwraith.state import AppState
+
+    state = AppState(tmp_path, demo=False)
+    monkeypatch.setattr("crkwraith.state.detect_adb", lambda: None)
+    with TestClient(create_app(state)) as client:
+        res = client.get("/api/devices")
+        assert res.status_code == 400 and "adb not found" in res.json()["detail"]

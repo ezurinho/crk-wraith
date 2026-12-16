@@ -771,6 +771,35 @@
   });
 
   /* ── device + engine controls ────────────────────────────────── */
+  $('#btnScanPorts').addEventListener('click', async () => {
+    const btn = $('#btnScanPorts');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    const hint = $('#scanHint');
+    btn.disabled = true;
+    hint.hidden = false;
+    hint.textContent = 'scanning ports 16384-16415, 7555, 5555, 21503…';
+    try {
+      const data = await api('/api/devices');
+      const rows = data.devices || [];
+      if (!rows.length) {
+        hint.textContent = 'no emulator answered — start MuMu and enable ADB debugging';
+        toast('no emulator found', 'err');
+        return;
+      }
+      const first = rows[0];
+      $('#portInput').value = String(first.port);
+      hint.textContent = `found ${rows.length} emulator(s): ` + rows.map((row) => `${row.port} (${row.state})`).join(', ');
+      toast(`found emulator on port ${first.port}`, 'ok');
+    } catch (err) {
+      hint.textContent = `scan failed: ${err.message}`;
+      toast(`scan failed: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+      btn.disabled = false;
+    }
+  });
+
   $('#btnConnect').addEventListener('click', async () => {
     const raw = $('#portInput').value.trim();
     const port = raw ? Number(raw) : null;

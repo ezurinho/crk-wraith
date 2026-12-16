@@ -145,6 +145,13 @@ def create_app(state: AppState) -> FastAPI:
         )
 
     # -- probe ---------------------------------------------------------
+    @app.get("/api/devices")
+    def api_devices() -> dict:
+        try:
+            return {"devices": state.scan_devices()}
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.post("/api/probe")
     def api_probe() -> dict:
         try:

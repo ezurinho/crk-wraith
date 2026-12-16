@@ -266,6 +266,17 @@ def main() -> int:
                       "connect button shows the server error and returns to idle")
                 page.unroute("**/api/device/connect")
 
+                # ── scan ports: the demo endpoint names the device, fills the port and toasts ──
+                page.fill("#portInput", "")
+                page.click("#btnScanPorts")
+                wait_until(page, "() => !document.querySelector('#scanHint').hidden"
+                                 " && document.querySelector('#scanHint').textContent.includes('found 1 emulator')")
+                check(page.input_value("#portInput") == "16384", "scan ports fills the port that answered")
+                check("16384 (device)" in page.inner_text("#scanHint"), "scan hint names the port and its adb state")
+                check(page.is_enabled("#btnScanPorts"), "scan ports button re-enables after the scan")
+                check(any("found emulator on port 16384" in s for s in page.locator(".toast.ok").all_inner_texts()),
+                      "scan ports toasts the emulator it found")
+
                 # ── routine card: clear error when the setup is not a routine ──
                 check(page.locator("#btnRunRoutine").count() == 1 and page.locator("#routineTimeline").count() == 1
                       and page.locator("#runsBody").count() == 1, "routine card sits in the control column")
