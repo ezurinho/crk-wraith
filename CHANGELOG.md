@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.58.0 — 2026-12-16
+
+### Added
+
+- **Copy report** — Log card button `#btnCopyReport` next to run report: fetches `/api/report?format=md` and puts the same markdown on the clipboard (`navigator.clipboard` when secure, hidden-textarea fallback otherwise), toasting `report copied (N chars)` or `clipboard blocked — use run report to download`.
+
+### Tests
+
+- `tools/ui_check.py` 237 → 238 (copy report toasts the copied size ≥ the downloaded markdown; auto connect and scan port checks now wait for the button to re-enable). No backend change; 453 unit tests unchanged.
+
 ## 1.57.0 — 2026-12-16
 
 ### Added

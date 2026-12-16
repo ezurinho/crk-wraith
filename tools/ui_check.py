@@ -66,6 +66,7 @@ def main() -> int:
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(headless=True)
                 context = browser.new_context(viewport={"width": 1600, "height": 1000}, accept_downloads=True)
+                context.grant_permissions(["clipboard-read", "clipboard-write"])
                 page = context.new_page()
                 errors: list[str] = []
                 expected_400: list[str] = []
@@ -297,7 +298,8 @@ def main() -> int:
                 page.fill("#portInput", "")
                 page.click("#btnScanPorts")
                 wait_until(page, "() => !document.querySelector('#scanHint').hidden"
-                                 " && document.querySelector('#scanHint').textContent.includes('found 1 emulator')")
+                                 " && document.querySelector('#scanHint').textContent.includes('found 1 emulator')"
+                                 " && !document.querySelector('#btnScanPorts').disabled")
                 check(page.input_value("#portInput") == "16384", "scan ports fills the port that answered")
                 check("16384 (device)" in page.inner_text("#scanHint"), "scan hint names the port and its adb state")
                 check(page.is_enabled("#btnScanPorts"), "scan ports button re-enables after the scan")
@@ -307,7 +309,8 @@ def main() -> int:
                 # ── auto connect: scans the ports and connects to the first emulator that answers ──
                 page.fill("#portInput", "")
                 page.click("#btnAutoConnect")
-                wait_until(page, "() => document.querySelector('#scanHint').textContent.includes('connected to port 16384')")
+                wait_until(page, "() => document.querySelector('#scanHint').textContent.includes('connected to port 16384')"
+                                 " && !document.querySelector('#btnAutoConnect').disabled")
                 check(page.input_value("#portInput") == "16384", "auto connect fills the port it connected to")
                 check(page.is_enabled("#btnAutoConnect"), "auto connect button re-enables after the attempt")
                 check(any("connected" in s for s in page.locator(".toast.ok").all_inner_texts()),
@@ -510,6 +513,15 @@ def main() -> int:
                 check("# CRK Wraith run report" in report_text and "## Engine" in report_text
                       and "## Actions" in report_text and "## Config" in report_text,
                       "report markdown carries the header, engine, actions and config sections")
+                # copy report: the clipboard gets the same markdown the download carries
+                page.click("#btnCopyReport")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('report copied'))")
+                copy_toast = next(s for s in page.locator(".toast.ok").all_inner_texts() if "report copied" in s)
+                copied_chars = int(copy_toast.split("(")[1].split(" ")[0])
+                check(copied_chars >= len(report_text),
+                      f"copy report copies the whole markdown report ({copied_chars} chars)")
+                check(page.is_enabled("#btnCopyReport"), "copy report button returns to idle")
                 check("## Recoveries" in report_text,
                       "report markdown carries the recoveries section")
                 report_json = get_json(base, "/api/report")

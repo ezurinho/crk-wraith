@@ -2004,6 +2004,32 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (err) {
+        // fall through to the textarea path when the browser denies the clipboard API
+      }
+    }
+    const holder = document.createElement('textarea');
+    holder.value = text;
+    holder.setAttribute('readonly', '');
+    holder.style.position = 'fixed';
+    holder.style.opacity = '0';
+    document.body.appendChild(holder);
+    holder.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch (err) {
+      ok = false;
+    }
+    holder.remove();
+    return ok;
+  }
+
   function todayStamp() {
     const d = new Date();
     const p = (n) => String(n).padStart(2, '0');
@@ -2101,6 +2127,24 @@
       toast('report saved', 'ok');
     } catch (err) {
       toast(`report failed: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+    }
+  });
+
+  $('#btnCopyReport').addEventListener('click', async () => {
+    const btn = $('#btnCopyReport');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    try {
+      const res = await fetch('/api/report?format=md');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      const ok = await copyText(text);
+      toast(ok ? `report copied (${text.length} chars)` : 'clipboard blocked — use run report to download',
+            ok ? 'ok' : 'err');
+    } catch (err) {
+      toast(`copy failed: ${err.message}`, 'err');
     } finally {
       delete btn.dataset.busy;
     }
