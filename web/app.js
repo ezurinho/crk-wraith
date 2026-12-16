@@ -1151,6 +1151,7 @@
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
       if (!$('#updatePanel').hidden) setUpdateOpen(false);
+      if (!$('#shortcutPanel').hidden) setShortcutOpen(false);
       if (state.cropMode) {
         const wasRoi = !!state.roiDraw;
         exitCrop();
@@ -1162,6 +1163,26 @@
     if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
       ev.preventDefault();
       toggleEngine();
+      return;
+    }
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key === '?') {
+      ev.preventDefault();
+      setShortcutOpen($('#shortcutPanel').hidden);
+      return;
+    }
+    if (ev.key === 'u') {
+      setUpdateOpen($('#updatePanel').hidden);
+      return;
+    }
+    if (ev.key === 'r') {
+      const run = $('#btnRunRoutine');
+      if (run && !run.disabled && run.offsetParent) run.click();
+      return;
+    }
+    if (ev.key === 's') {
+      if (!(state.snapshot && state.snapshot.engine && state.snapshot.engine.running)) return;
+      $('#btnStop').click();
       return;
     }
     if (!ev.ctrlKey && !ev.metaKey && !ev.altKey) {
@@ -2333,10 +2354,36 @@
     }
   }
 
+  const SHORTCUTS = [
+    ['ctrl + enter', 'start or stop the engine'],
+    ['r', 'run the routine once'],
+    ['s', 'stop all actions'],
+    ['u', 'toggle the update panel'],
+    ['?', 'toggle this list'],
+    ['esc', 'close panels, cancel crop / roi draw'],
+  ];
+
+  function renderShortcuts() {
+    $('#shortcutList').innerHTML = SHORTCUTS
+      .map(([keys, what]) => `<div class="shortcut-row"><kbd>${esc(keys)}</kbd><span>${esc(what)}</span></div>`)
+      .join('');
+  }
+
+  function setShortcutOpen(open) {
+    $('#shortcutPanel').hidden = !open;
+    $('#btnShortcuts').setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
   function setUpdateOpen(open) {
     $('#updatePanel').hidden = !open;
     $('#btnUpdate').setAttribute('aria-expanded', open ? 'true' : 'false');
   }
+
+  $('#btnShortcuts').addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    setShortcutOpen($('#shortcutPanel').hidden);
+  });
+  renderShortcuts();
 
   $('#btnUpdate').addEventListener('click', (ev) => {
     ev.stopPropagation();
@@ -2362,7 +2409,10 @@
   });
 
   $('#updatePanel').addEventListener('click', (ev) => ev.stopPropagation());
-  document.addEventListener('click', () => setUpdateOpen(false));
+  document.addEventListener('click', () => {
+    setUpdateOpen(false);
+    setShortcutOpen(false);
+  });
 
   /* ── boot ────────────────────────────────────────────────────── */
   initTheme();

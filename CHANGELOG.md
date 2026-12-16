@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.54.0 — 2026-12-16
+
+### Added
+
+- **Keyboard shortcuts** — `?` or the header `?` button (`#btnShortcuts`) opens the shortcut list (`#shortcutList`, rows `ctrl + enter`, `r`, `s`, `u`, `?`, `esc` with what each does); `r` clicks Run routine when it is on screen, `s` stops the engine only while it runs, `u` toggles the update panel, `?` toggles the list. Esc and outside clicks close it, typing in any input/select skips them.
+
+### Tests
+
+- `tools/ui_check.py` 214 → 221 (shortcut rows in order, actions text, aria-expanded, Esc, the `?` key, outside click, the `u` key opens the update panel). No backend change; 445 unit tests unchanged.
+
 ## 1.53.0 — 2026-12-16
 
 ### Added

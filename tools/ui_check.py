@@ -253,6 +253,32 @@ def main() -> int:
                 page.click(".topbar-title h1")
                 check(page.evaluate("() => document.querySelector('#updatePanel').hidden"), "outside click closes the panel")
 
+                # ── keyboard shortcuts: the ? button and key open the list, Esc and outside click close it ──
+                page.click(".topbar-title h1")
+                page.click("#btnShortcuts")
+                wait_until(page, "() => !document.querySelector('#shortcutPanel').hidden")
+                rows = page.evaluate("() => [...document.querySelectorAll('#shortcutList .shortcut-row')]"
+                                     ".map(r => r.querySelector('kbd').textContent)")
+                check(rows == ["ctrl + enter", "r", "s", "u", "?", "esc"],
+                      f"shortcut panel lists every hotkey in order ({rows})")
+                check("run the routine once" in page.inner_text("#shortcutList"),
+                      "shortcut rows say what each key does")
+                check(page.get_attribute("#btnShortcuts", "aria-expanded") == "true",
+                      "shortcut button flags the open panel with aria-expanded")
+                page.keyboard.press("Escape")
+                check(page.evaluate("() => document.querySelector('#shortcutPanel').hidden"), "Esc closes the shortcut panel")
+                page.keyboard.press("?")
+                wait_until(page, "() => !document.querySelector('#shortcutPanel').hidden")
+                check(page.evaluate("() => document.querySelector('#shortcutPanel').hidden") is False,
+                      "the ? key opens the shortcut list")
+                page.click(".topbar-title h1")
+                check(page.evaluate("() => document.querySelector('#shortcutPanel').hidden"),
+                      "outside click closes the shortcut panel")
+                page.keyboard.press("u")
+                wait_until(page, "() => !document.querySelector('#updatePanel').hidden")
+                check(True, "the u key opens the update panel")
+                page.keyboard.press("Escape")
+
                 # ── connect button: a server 400 shows the real reason in a toast ──
                 def connect_route(route):
                     route.fulfill(status=400, content_type="application/json",
