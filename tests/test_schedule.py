@@ -132,6 +132,41 @@ def test_auto_toggle_off_clears_the_timer(tmp_path):
     assert len(calls) == 1
 
 
+def test_max_runs_disarms_the_schedule_after_the_cap(tmp_path):
+    state, fake, calls = make_state(tmp_path, schedule_enabled=True, schedule_every_min=5,
+                                    schedule_max_runs=2)
+    t0 = state._next_run_at
+    assert state._schedule_json()["max_runs"] == 2 and state._schedule_json()["runs_done"] == 0
+    assert state.schedule_tick(t0 + 1)["runs_done"] == 1
+    assert len(calls) == 1
+    fake.running_flag = False
+    state.schedule_tick(t0 + 10)
+    assert state.schedule_tick(t0 + 500)["runs_done"] == 2
+    assert len(calls) == 2
+    fake.running_flag = False
+    res = state.schedule_tick(t0 + 1000)
+    assert res["runs_done"] == 2 and res["cap_reached"] is True
+    assert res["next_run_at"] is None and res["next_run_in_s"] is None
+    assert len(calls) == 2, "the cap must hold the schedule until it is re-armed"
+    events = [ev["text"] for ev in state.log.since(0)[1]]
+    assert any("schedule: max runs reached (2) — disarmed" in text for text in events), events
+
+
+def test_cap_resets_when_the_schedule_is_rearmed(tmp_path):
+    state, fake, calls = make_state(tmp_path, schedule_enabled=True, schedule_every_min=5,
+                                    schedule_max_runs=1)
+    t0 = state._next_run_at
+    state.schedule_tick(t0 + 1)
+    fake.running_flag = False
+    assert state.schedule_tick(t0 + 500)["cap_reached"] is True
+    state.set_config({**state.config_json(), "schedule_enabled": False})
+    state.set_config({**state.config_json(), "schedule_enabled": True})
+    res = state._schedule_json()
+    assert res["runs_done"] == 0 and res["cap_reached"] is False
+    assert state.schedule_tick(state._next_run_at + 1)["runs_done"] == 1
+    assert len(calls) == 2
+
+
 def test_stop_resets_the_timer_to_a_full_interval(tmp_path):
     state, fake, calls = make_state(tmp_path, schedule_enabled=True, schedule_every_min=5)
     t0 = state._next_run_at

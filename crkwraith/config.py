@@ -251,6 +251,7 @@ class Config:
     save_stop_frame: bool = True          # keep the last frame as reports/stop-<stamp>.png on a natural stop
     schedule_enabled: bool = False        # run routine automatically every schedule_every_min minutes
     schedule_every_min: int = 60          # 5..1440 minutes between automatic routine runs
+    schedule_max_runs: int = 0            # 0 = unlimited; disarm the schedule after N automatic runs
     schedule_window_start: str = ""       # "HH:MM"; blank = any time (window needs both ends)
     schedule_window_end: str = ""
     webhook_url: str = ""                 # http(s) URL for run events; blank = off
@@ -345,6 +346,7 @@ class Config:
             save_stop_frame=_as_bool(self.save_stop_frame),
             schedule_enabled=_as_bool(self.schedule_enabled),
             schedule_every_min=int(clamp(_as_int_default(self.schedule_every_min, 60), 5, 1440)),
+            schedule_max_runs=int(clamp(_as_int_default(self.schedule_max_runs, 0), 0, 10000)),
             schedule_window_start=window_start,
             schedule_window_end=window_end,
             webhook_url=webhook_url,
@@ -382,6 +384,7 @@ class Config:
             "save_stop_frame": self.save_stop_frame,
             "schedule_enabled": self.schedule_enabled,
             "schedule_every_min": self.schedule_every_min,
+            "schedule_max_runs": self.schedule_max_runs,
             "schedule_window_start": self.schedule_window_start,
             "schedule_window_end": self.schedule_window_end,
             "webhook_url": self.webhook_url,
@@ -425,6 +428,7 @@ class Config:
             save_stop_frame=_as_bool(raw.get("save_stop_frame", True)),
             schedule_enabled=_as_bool(raw.get("schedule_enabled", False)),
             schedule_every_min=_as_int_default(raw.get("schedule_every_min"), 60),
+            schedule_max_runs=_as_int_default(raw.get("schedule_max_runs", 0), 0),
             schedule_window_start=str(raw.get("schedule_window_start") or ""),
             schedule_window_end=str(raw.get("schedule_window_end") or ""),
             webhook_url=str(raw.get("webhook_url") or ""),

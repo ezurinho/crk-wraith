@@ -53,6 +53,7 @@ class AppState:
         self._next_run_at: float | None = None
         self._seen_running = False
         self._schedule_warned = ""
+        self._scheduled_runs = 0        # automatic runs started since the schedule was armed
         self._schedule_stop = threading.Event()
         self._scheduler_thread: threading.Thread | None = None
         self.device: Device | None = None
@@ -362,10 +363,12 @@ class AppState:
             if not new.schedule_enabled:
                 self._next_run_at = None
                 self._schedule_warned = ""
+                self._scheduled_runs = 0
                 return
             if not old.schedule_enabled:
                 engine_running = bool(self.engine is not None and self.engine.running)
                 self._seen_running = engine_running
+                self._scheduled_runs = 0
                 # first automatic run is due now when the loop is idle; a running loop arms N min after it ends
                 self._next_run_at = None if engine_running else time.time()
                 self._schedule_warned = ""
@@ -376,6 +379,10 @@ class AppState:
             cfg = self.config
         with self._sched_lock:
             next_at = self._next_run_at
+            runs_done = self._scheduled_runs
+        cap_reached = cfg.schedule_max_runs > 0 and runs_done >= cfg.schedule_max_runs
+        if cap_reached:
+            next_at = None
         eligible = None
         if cfg.schedule_enabled and next_at is not None:
             eligible = next_eligible_at(next_at, cfg.schedule_window_start, cfg.schedule_window_end)
@@ -387,6 +394,9 @@ class AppState:
             "in_window": in_window(moment, cfg.schedule_window_start, cfg.schedule_window_end),
             "next_run_at": round(eligible, 3) if eligible is not None else None,
             "next_run_in_s": max(0, round(eligible - moment)) if eligible is not None else None,
+            "runs_done": int(runs_done),
+            "max_runs": int(cfg.schedule_max_runs),
+            "cap_reached": bool(cap_reached),
         }
 
     def schedule_tick(self, now: float | None = None) -> dict:
@@ -415,7 +425,10 @@ class AppState:
                         self._schedule_warned = ""
                     elif self._next_run_at is None:
                         self._next_run_at = moment
-                    if (self._next_run_at is not None and moment >= self._next_run_at
+                    capped = cfg.schedule_max_runs > 0 and self._scheduled_runs >= cfg.schedule_max_runs
+                    if capped:
+                        self._next_run_at = None
+                    if (not capped and self._next_run_at is not None and moment >= self._next_run_at
                             and in_window(moment, cfg.schedule_window_start, cfg.schedule_window_end)):
                         if engine is not None and device is not None and getattr(device, "connected", False):
                             should_start = True
@@ -426,7 +439,12 @@ class AppState:
                     self._next_run_at = None
                     self._seen_running = True
                     self._schedule_warned = ""
+                    self._scheduled_runs += 1
+                    done = self._scheduled_runs
                 self.log.info("schedule: routine started")
+                cap = self.config.schedule_max_runs
+                if cap > 0 and done >= cap:
+                    self.log.info(f"schedule: max runs reached ({cap}) — disarmed")
             except StateError as exc:
                 blocked = str(exc)
                 with self._sched_lock:

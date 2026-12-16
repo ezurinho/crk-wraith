@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.23.0 — 2026-12-15
+
+### Added
+
+- **Max scheduled runs** — `schedule_max_runs` (0..10000, default 0 = unlimited): the auto routine scheduler counts the automatic runs it starts since the schedule was armed and stops arming once the count reaches the cap. `/api/state` `schedule` gains `runs_done`, `max_runs` and `cap_reached`; the Routine card row appends `· runs_done/max_runs` and reads `auto off · max runs reached · N/N` at the cap. The decoder log prints `schedule: max runs reached (N) — disarmed` once. Switching the schedule off resets the counter, so arming it again starts from zero. Settings → schedule has a **Max runs (0 = unlimited)** field.
+
+### Tests
+
+- 386 unit tests (new: `test_max_runs_disarms_the_schedule_after_the_cap`, `test_cap_resets_when_the_schedule_is_rearmed`); `tools/ui_check.py` 147 → 148 (the schedule row names the cap, the max-runs field saves and reloads).
+
 ## 1.22.0 — 2026-12-15
 
 ### Added

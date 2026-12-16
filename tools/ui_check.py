@@ -602,6 +602,7 @@ def main() -> int:
                           ("#cfgWebhookStopped", "#cfgWebhookFailureLimit", "#cfgWebhookAutoRestart")),
                       "all three webhook events start checked")
                 page.fill("#cfgScheduleEvery", "15")
+                page.fill("#cfgScheduleMax", "3")
                 page.fill("#cfgScheduleStart", "08:00")
                 page.fill("#cfgScheduleEnd", "23:00")
                 page.fill("#cfgWebhookUrl", "http://127.0.0.1:9/hook")
@@ -615,6 +616,7 @@ def main() -> int:
                                  f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
                 wait_json(base, "/api/config",
                           lambda c: c.get("schedule_enabled") is True and c.get("schedule_every_min") == 15
+                          and c.get("schedule_max_runs") == 3
                           and c.get("schedule_window_start") == "08:00" and c.get("schedule_window_end") == "23:00"
                           and c.get("webhook_url") == "http://127.0.0.1:9/hook"
                           and c.get("webhook_events") == ["stopped", "failure_limit"])
@@ -623,6 +625,7 @@ def main() -> int:
                     "() => document.querySelector('#cfgScheduleEvery').value === '15'"
                     " && document.querySelector('#cfgScheduleStart').value === '08:00'"
                     " && document.querySelector('#cfgScheduleEnd').value === '23:00'"
+                    " && document.querySelector('#cfgScheduleMax').value === '3'"
                     " && document.querySelector('#cfgWebhookUrl').value === 'http://127.0.0.1:9/hook'"
                     " && document.querySelector('#cfgScheduleEnabled').checked === true"),
                     "saved schedule and webhook values come back into the inputs")
@@ -631,6 +634,8 @@ def main() -> int:
                 check("window 08:00–23:00" in page.inner_text("#routineSchedule")
                       and page.is_checked("#routineAuto"),
                       f"routine card shows the schedule row and auto toggle ({page.inner_text('#routineSchedule')})")
+                check("/3" in page.inner_text("#routineSchedule"),
+                      f"schedule row names the max-run cap ({page.inner_text('#routineSchedule')})")
                 payloads = iter([
                     {"ok": True, "detail": "HTTP 204", "url": "http://127.0.0.1:9/hook", "status": 200},
                     {"ok": False, "detail": "HTTP 500", "url": "http://127.0.0.1:9/hook", "status": 200},

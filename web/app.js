@@ -356,12 +356,14 @@
     const every = Number(s.every_min) || 60;
     if (!s.enabled) return 'auto off';
     const windowText = s.window_start && s.window_end ? ` · window ${s.window_start}–${s.window_end}` : '';
-    if (running) return `auto every ${every} min${windowText} · running now`;
-    if (s.next_run_in_s === null || s.next_run_in_s === undefined) return `auto every ${every} min${windowText} · next —`;
+    const cap = Number(s.max_runs) > 0 ? ` · ${Number(s.runs_done) || 0}/${Number(s.max_runs)}` : '';
+    if (s.cap_reached) return `auto off · max runs reached${cap}`;
+    if (running) return `auto every ${every} min${windowText}${cap} · running now`;
+    if (s.next_run_in_s === null || s.next_run_in_s === undefined) return `auto every ${every} min${windowText}${cap} · next —`;
     const when = s.in_window === false
       ? `window opens in ${formatCountdown(s.next_run_in_s)}`
       : `next ${formatCountdown(s.next_run_in_s)}`;
-    return `auto every ${every} min${windowText} · ${when}`;
+    return `auto every ${every} min${windowText}${cap} · ${when}`;
   }
 
   function renderSchedule(snap) {
@@ -1157,6 +1159,7 @@
     $('#cfgAutoRestartWait').value = cfg.auto_restart_wait_s ?? 0;
     $('#cfgScheduleEnabled').checked = cfg.schedule_enabled ?? false;
     $('#cfgScheduleEvery').value = cfg.schedule_every_min ?? 60;
+    $('#cfgScheduleMax').value = cfg.schedule_max_runs ?? 0;
     $('#cfgScheduleStart').value = cfg.schedule_window_start ?? '';
     $('#cfgScheduleEnd').value = cfg.schedule_window_end ?? '';
     $('#cfgSaveStopFrame').checked = cfg.save_stop_frame ?? true;
@@ -1243,6 +1246,12 @@
     if (!state.draft) return;
     const n = Math.round(Number(ev.target.value || 60));
     state.draft.schedule_every_min = Math.max(5, Math.min(1440, n));
+    markDirty();
+  });
+  $('#cfgScheduleMax').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.schedule_max_runs = Math.max(0, Math.min(10000, n));
     markDirty();
   });
   $('#cfgScheduleStart').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.schedule_window_start = ev.target.value.trim(); markDirty(); });

@@ -20,6 +20,13 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.23.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "schedule_max_runs: the auto routine scheduler disarms itself after N automatic runs",
+        ],
+    },
+    {
         "version": "1.22.0",
         "date": "2026-12-15",
         "bullets": [

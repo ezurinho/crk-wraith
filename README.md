@@ -9,12 +9,12 @@
   <img alt="tests" src="https://img.shields.io/badge/tests-312%20passing-47d98a">
   <img alt="version" src="https://img.shields.io/badge/version-1.15.0-ffb347">
   <img alt="tests" src="https://img.shields.io/badge/tests-384%20passing-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.22.0-ffb347">
+  <img alt="version" src="https://img.shields.io/badge/version-1.23.0-ffb347">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.22.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.23.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -67,7 +67,7 @@ cropped PNGs need refreshing, never the engine.
 - **Update button** — `update v1.14.0` opens a short changelog (newest four versions, max three bullets each) and **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
 - **Routine demo** — `--routine` runs a complete farm loop on the synthetic device: three reward tiles cleared in one `tap_all` tick, play, a two-capture battle (the `quiet_template`), a `confirm_ticks: 2` ready gate, claim, confirm with one lagged capture held by `require_gone`, an unknown event popup closed by one bounded stuck-recovery tap, a mail popup claimed once and closed once, and an out-of-tickets dialog that ends the run through `stop_template` with no tap. Templates and config are seeded on first start, so the dashboard's Start button runs the whole routine; **run routine once** resets the scene and runs it again. `python tools/routine_check.py` proves it headlessly in a few seconds with a timestamped tap timeline (19 taps, 27 proof points).
-- **Auto routine scheduler** — `schedule_enabled`, `schedule_every_min` (5–1440, default 60) and optional `schedule_window_start` / `schedule_window_end` (`HH:MM`, both or neither; a window past midnight wraps). The Routine card's **auto** toggle arms it and the row below shows `auto every N min · next mm:ss` (or `window opens in mm:ss` outside hours, `running now` during a run). After each run ends — stop template, failure limit or manual **Stop** — the next one is due a full interval later; Stop while idle resets the timer too. A routine that cannot start is logged once and retried after 30 s. `/api/state` exposes `schedule{enabled, every_min, window_start, window_end, in_window, next_run_at, next_run_in_s}`.
+- **Auto routine scheduler** — `schedule_enabled`, `schedule_every_min` (5–1440, default 60) and optional `schedule_window_start` / `schedule_window_end` (`HH:MM`, both or neither; a window past midnight wraps). The Routine card's **auto** toggle arms it and the row below shows `auto every N min · next mm:ss` (or `window opens in mm:ss` outside hours, `running now` during a run). After each run ends — stop template, failure limit or manual **Stop** — the next one is due a full interval later; Stop while idle resets the timer too. A routine that cannot start is logged once and retried after 30 s. `/api/state` exposes `schedule{enabled, every_min, window_start, window_end, in_window, next_run_at, next_run_in_s, runs_done, max_runs, cap_reached}`. `schedule_max_runs` (0..10000, default 0 = unlimited) caps the automatic runs since the schedule was armed: at the cap the scheduler stops arming (`cap_reached`), the Routine row reads `auto off · max runs reached · N/N`, and the log prints `schedule: max runs reached (N) — disarmed`; switching the schedule off resets the counter.
 - **Webhook notifications** — `webhook_url` (http/https, blank = off) and `webhook_events` (any of `stopped`, `failure_limit`, `auto_restart`; missing = all three). One compact JSON POST off the engine thread with a 3 s timeout: `{content, event, reason, taps, runtime_s, dry}` — `content` is the line Discord reads (`crk-wraith · stopped — …`, prefix `dry run · ` for a dry run). A `max_failures` stop sends `failure_limit`; an auto-restart sends `auto_restart` and no `stopped`; manual Stop sends nothing. Failures are logged once per event/reason and never raise. Actions → **send test** (`POST /api/webhook/test`, body `{url?}`) shows ok / failed in the toast and status line.
 - **Stop-frame snapshot** — `save_stop_frame` (default on): when a run ends on its own the engine saves its last captured colour frame to `reports/stop-<stamp>.png`, keeps the newest 10 and logs `stop frame saved: …`. `GET /api/report/frames` lists them newest first, `GET /api/report/frames/latest` serves the newest PNG (404 when none), `GET /api/report/frames/{name}` serves a name-checked frame. The Routine card shows a **last stop frame** thumbnail; the JSON report and markdown sheet (`last stop frame` row, `## Stop frames` section) list them.
 - **Today strip** — three header cells (`runs today`, `taps today`, `failures today`) from `/api/state` `today{date, runs, taps, failures}`: finished runs in `engine.history` ended today plus the live run when the engine is running (no double count; a run that began yesterday stays out).
@@ -621,7 +621,7 @@ python -m pytest -q   # 384 tests
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
 python tools/ui_check.py          # 90 end-to-end checks in headless Chromium, no window
-python tools/ui_check.py          # 147 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 148 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 

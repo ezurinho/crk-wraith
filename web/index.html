@@ -366,6 +366,11 @@
               <span class="muted">wait between automatic routine runs</span>
             </label>
             <label class="field">
+              <span>Max runs (0 = unlimited)</span>
+              <input class="input sm" id="cfgScheduleMax" type="number" min="0" max="10000" step="1">
+              <span class="muted">disarms the schedule after this many automatic runs</span>
+            </label>
+            <label class="field">
               <span>Window start (HH:MM · blank = any)</span>
               <input class="input sm" id="cfgScheduleStart" type="text" placeholder="08:00" spellcheck="false" autocomplete="off">
             </label>
