@@ -53,7 +53,8 @@ class AppState:
         self._next_run_at: float | None = None
         self._seen_running = False
         self._schedule_warned = ""
-        self._scheduled_runs = 0        # automatic runs started since the schedule was armed
+        self._schedule_state_path = self.reports_dir / "schedule.json"
+        self._scheduled_runs = self._load_scheduled_runs()   # survives a restart, so a cap always holds
         self._schedule_stop = threading.Event()
         self._scheduler_thread: threading.Thread | None = None
         self.device: Device | None = None
@@ -83,6 +84,31 @@ class AppState:
                 self.log.warn("adb not found — set CRK_WRAITH_ADB or point the dashboard at it")
         if self.engine is not None and self.config.schedule_enabled:
             self._next_run_at = time.time()      # schedule was on: resume it as soon as the server is up
+
+    # -- scheduler counter on disk --------------------------------------
+    def _load_scheduled_runs(self) -> int:
+        """Read reports/schedule.json: automatic runs already started against the current cap."""
+        path = self._schedule_state_path
+        if not path.is_file():
+            return 0
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            self.log.warn(f"schedule counter unreadable ({exc}) — starting from zero")
+            return 0
+        try:
+            return max(0, int(raw.get("runs_done", 0))) if isinstance(raw, dict) else 0
+        except (TypeError, ValueError):
+            return 0
+
+    def _save_scheduled_runs(self) -> None:
+        """Persist the automatic-run counter so the max-runs cap holds across restarts."""
+        path = self._schedule_state_path
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"runs_done": int(self._scheduled_runs)}), encoding="utf-8")
+        except OSError as exc:
+            self.log.warn(f"schedule counter not saved ({exc})")
 
     # -- config --------------------------------------------------------
     def _make_hub(self, device) -> FrameHub:
@@ -374,11 +400,13 @@ class AppState:
                 self._next_run_at = None
                 self._schedule_warned = ""
                 self._scheduled_runs = 0
+                self._save_scheduled_runs()
                 return
             if not old.schedule_enabled:
                 engine_running = bool(self.engine is not None and self.engine.running)
                 self._seen_running = engine_running
                 self._scheduled_runs = 0
+                self._save_scheduled_runs()
                 # first automatic run is due now when the loop is idle; a running loop arms N min after it ends
                 self._next_run_at = None if engine_running else time.time()
                 self._schedule_warned = ""
@@ -451,6 +479,7 @@ class AppState:
                     self._schedule_warned = ""
                     self._scheduled_runs += 1
                     done = self._scheduled_runs
+                    self._save_scheduled_runs()
                 self.log.info("schedule: routine started")
                 cap = self.config.schedule_max_runs
                 if cap > 0 and done >= cap:

@@ -271,3 +271,31 @@ def test_http_schedule_toggle_runs_the_routine_and_arms_the_next(tmp_path):
         frame_res = client.get("/api/report/frames/latest")
         assert frame_res.status_code == 200
         assert frame_res.headers["content-type"] == "image/png"
+
+
+def test_cap_counter_survives_a_restart(tmp_path):
+    state, fake, calls = make_state(tmp_path, schedule_enabled=True, schedule_every_min=5,
+                                    schedule_max_runs=1)
+    state.schedule_tick(state._next_run_at + 1)
+    assert len(calls) == 1 and state._scheduled_runs == 1
+    assert (tmp_path / "reports" / "schedule.json").is_file()
+    again = AppState(tmp_path, demo=True)
+    again.scheduler_stop()
+    assert again._scheduled_runs == 1, "the automatic-run counter is read back from reports/schedule.json"
+    sched = again._schedule_json()
+    assert sched["runs_done"] == 1 and sched["max_runs"] == 1 and sched["cap_reached"] is True
+    again.engine = FakeEngine()
+    again.engine_run_routine = lambda: calls.append(time.time())
+    res = again.schedule_tick(time.time() + 10_000)
+    assert res["cap_reached"] is True and len(calls) == 1, "the cap holds across the restart"
+
+
+def test_schedule_counter_file_falls_back_to_zero_when_unreadable(tmp_path):
+    reports = tmp_path / "reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    (reports / "schedule.json").write_text("{not json", encoding="utf-8")
+    state = AppState(tmp_path, demo=True)
+    state.scheduler_stop()
+    assert state._scheduled_runs == 0
+    events = [ev["text"] for ev in state.log.since(0)[1]]
+    assert any("schedule counter unreadable" in text for text in events), events

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.31.0 — 2026-12-15
+
+### Added
+
+- **Max-runs counter on disk** — the automatic-run counter now lives in `reports/schedule.json` (`{"runs_done": N}`): it is written when the schedule arms, on every automatic start and when the schedule is switched off, and read back when `AppState` starts. A schedule capped at N runs therefore stays capped after a restart instead of starting a fresh batch. An unreadable counter file logs `schedule counter unreadable (…)` and falls back to zero; a failed write logs `schedule counter not saved (…)` and never blocks the run.
+
+### Tests
+
+- 402 unit tests (+2 in `tests/test_schedule.py`: the counter is read back and the cap holds across a restart; a corrupt counter file falls back to zero with a log line).
+
 ## 1.30.0 — 2026-12-16
 
 ### Added
