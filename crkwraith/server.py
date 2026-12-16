@@ -288,6 +288,12 @@ def create_app(state: AppState) -> FastAPI:
         body = {"frames": frames, "count": len(frames), "latest": frames[0]["name"] if frames else None}
         return JSONResponse(content=body, headers={"Cache-Control": "no-store"})
 
+    @app.delete("/api/report/frames")
+    def api_report_frames_clear() -> Response:
+        """Delete every saved stop frame; the report frame list is empty afterwards."""
+        removed = state.clear_stop_frames()
+        return JSONResponse(content={"removed": removed, "count": 0}, headers={"Cache-Control": "no-store"})
+
     @app.get("/api/report/frames/latest")
     def api_report_frame_latest() -> Response:
         path = state.latest_stop_frame_path()

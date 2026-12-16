@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.28.0 — 2026-12-15
+
+### Added
+
+- **Clear stop frames** — `DELETE /api/report/frames` deletes every saved `reports/stop-*.png` and answers `{removed, count: 0}`; the Routine card gains a **clear frames** button next to the thumbnail that calls it, toasts `stop frames cleared (N)` or `no stop frames to clear` and hides the thumbnail once the list is empty. The log prints `stop frames cleared (N)`.
+
+### Tests
+
+- 397 unit tests (+1 in `tests/test_frames.py`: the DELETE endpoint clears every PNG, then latest is 404 and the log names the count); `tools/ui_check.py` 148 → 150 (button deletes the frames, toast and thumbnail follow).
+
 ## 1.27.0 — 2026-12-15
 
 ### Added

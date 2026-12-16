@@ -800,6 +800,13 @@ def main() -> int:
                 with urllib.request.urlopen(base + "/api/report/frames/latest", timeout=10) as res:
                     check(res.status == 200 and res.headers.get("content-type") == "image/png" and len(res.read()) > 100,
                           "latest stop frame endpoint serves a PNG")
+                # clear frames: the button deletes the saved PNGs, toasts the count and hides the thumb
+                page.click("#btnClearFrames")
+                wait_until(page, "() => document.querySelector('#routineFrame').hidden")
+                check(get_json(base, "/api/report/frames")["count"] == 0,
+                      "clear frames deletes every saved stop frame")
+                check(any("stop frames cleared" in text for text in page.locator(".toast").all_inner_texts()),
+                      "clear frames toasts how many stop frames were removed")
                 # today strip counts the finished routine run from the server summary
                 wait_until(page, "() => document.querySelector('#todayRuns').textContent === '1'")
                 check(page.inner_text("#todayTaps") == "19" and page.inner_text("#todayFailures") == "0",

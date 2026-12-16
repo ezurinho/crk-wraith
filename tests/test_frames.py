@@ -235,3 +235,20 @@ def test_state_snapshot_exposes_today_and_schedule_defaults(tmp_path):
         "runs_done": 0, "max_runs": 0, "cap_reached": False,
     }
     assert snap["stop_frames"] == []
+
+
+def test_clear_stop_frames_endpoint_removes_every_png(tmp_path):
+    state = AppState(tmp_path, demo=True)
+    with TestClient(create_app(state)) as client:
+        assert client.delete("/api/report/frames").json() == {"removed": 0, "count": 0}
+        when = datetime(2026, 12, 15, 10, 0, 0).timestamp()
+        state.save_stop_frame(sample_frame(colour=(10, 20, 240)), "stop template matched", now=when)
+        state.save_stop_frame(sample_frame(colour=(240, 20, 10)), "idle limit reached", now=when + 60)
+        assert state.list_stop_frames() and len(state.list_stop_frames()) == 2
+        cleared = client.delete("/api/report/frames")
+        assert cleared.status_code == 200 and cleared.headers["cache-control"] == "no-store"
+        assert cleared.json() == {"removed": 2, "count": 0}
+        assert client.get("/api/report/frames").json() == {"frames": [], "count": 0, "latest": None}
+        assert client.get("/api/report/frames/latest").status_code == 404
+        events = [ev["text"] for ev in state.log.since(0)[1]]
+        assert any("stop frames cleared (2)" in text for text in events), events

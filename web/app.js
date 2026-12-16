@@ -424,6 +424,16 @@
     $('#stopFrameThumb').src = src;
   }
 
+  $('#btnClearFrames').addEventListener('click', async () => {
+    try {
+      const res = await api('/api/report/frames', { method: 'DELETE' });
+      toast(res.removed ? `stop frames cleared (${res.removed})` : 'no stop frames to clear', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
   $('#btnRunRoutine').addEventListener('click', async () => {
     if (state.routineBusy) return;
     state.routineBusy = true;

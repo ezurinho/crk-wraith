@@ -534,6 +534,21 @@ class AppState:
             except OSError:
                 pass
 
+    def clear_stop_frames(self) -> int:
+        """Delete every saved stop frame; returns how many PNGs were removed."""
+        removed = 0
+        with self._frame_lock:
+            if self.reports_dir.is_dir():
+                for path in self.reports_dir.glob("stop-*.png"):
+                    try:
+                        path.unlink()
+                        removed += 1
+                    except OSError:
+                        pass
+        if removed:
+            self.log.info(f"stop frames cleared ({removed})")
+        return removed
+
     def list_stop_frames(self) -> list[dict]:
         """Saved stop frames, newest first (bounded to the last 10)."""
         with self._frame_lock:
