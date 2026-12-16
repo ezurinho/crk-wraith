@@ -2157,3 +2157,36 @@ def test_today_counts_survive_a_state_restart(tmp_path):
     assert again.snapshot()["today"]["runs"] == 1
     assert again.snapshot()["today"]["taps"] == 2
 
+
+def test_clear_history_forgets_runs_and_deletes_the_file(tmp_path):
+    cfg = Config(actions=[])
+    path = tmp_path / "reports" / "runs.jsonl"
+    engine = Engine(FrameHub(FakeDevice()), make_store(tmp_path), EventLog(), lambda: cfg, history_path=path)
+    engine.stats = EngineStats(running=True, started_at=1.0, ticks=2, taps=1)
+    engine._archive_run(ended_at=60.0)
+    assert path.is_file() and engine.clear_history() == 1
+    assert not path.exists() and engine.history() == []
+    again = Engine(FrameHub(FakeDevice()), make_store(tmp_path), EventLog(), lambda: cfg, history_path=path)
+    assert again.history() == []
+
+
+def test_delete_history_endpoint_clears_memory_and_file(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from crkwraith.server import create_app
+    from crkwraith.state import AppState
+
+    state = AppState(tmp_path, demo=True)
+    with TestClient(create_app(state)) as client:
+        assert client.delete("/api/history").json() == {"removed": 0, "count": 0}
+        engine = state.engine
+        assert engine is not None
+        engine.stats = EngineStats(running=True, started_at=1.0, ticks=2, taps=1)
+        engine._archive_run(ended_at=60.0)
+        runs_file = tmp_path / "reports" / "runs.jsonl"
+        assert runs_file.is_file()
+        cleared = client.delete("/api/history")
+        assert cleared.status_code == 200 and cleared.headers["cache-control"] == "no-store"
+        assert cleared.json() == {"removed": 1, "count": 0}
+        assert not runs_file.exists()
+        assert client.get("/api/state").json()["engine"]["history"] == []

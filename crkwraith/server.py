@@ -281,6 +281,12 @@ def create_app(state: AppState) -> FastAPI:
     def api_doctor() -> dict:
         return state.doctor()
 
+    @app.delete("/api/history")
+    def api_history_clear() -> Response:
+        """Forget the finished-run history and delete reports/runs.jsonl."""
+        removed = state.clear_run_history()
+        return JSONResponse(content={"removed": removed, "count": 0}, headers={"Cache-Control": "no-store"})
+
     @app.get("/api/report/frames")
     def api_report_frames() -> Response:
         """Saved stop frames, newest first (bounded to the last 10)."""

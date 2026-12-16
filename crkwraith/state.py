@@ -348,6 +348,15 @@ class AppState:
                 engine.resume()
         return self.snapshot()["engine"]
 
+    def clear_run_history(self) -> int:
+        """Drop the finished-run history from memory and from reports/runs.jsonl."""
+        engine = self.engine
+        with self._lock:
+            removed = engine.clear_history() if engine is not None else 0
+        if removed:
+            self.log.info(f"run history cleared ({removed})")
+        return removed
+
     def engine_reset(self) -> dict:
         """Replace the engine's counters with a fresh EngineStats (running/dry kept)."""
         with self._lock:

@@ -843,6 +843,15 @@ def main() -> int:
                     ".every(b => /width:\\s*\\d+%/.test(b.getAttribute('style') || ''))"),
                     "scene timing bars have a width")
 
+                # clear history: the button drops the finished runs from memory and disk
+                page.click("#btnClearHistory")
+                wait_until(page, "() => document.querySelector('#runsBody').textContent.includes('no finished runs yet')")
+                check(get_json(base, "/api/state")["engine"]["history"] == []
+                      and not (Path(rtmp) / "reports" / "runs.jsonl").exists(),
+                      "clear history empties the run list and deletes reports/runs.jsonl")
+                check(any("run history cleared" in text for text in page.locator(".toast").all_inner_texts()),
+                      "clear history toasts how many finished runs were removed")
+
                 # ── log filter: only the chosen kind of line stays visible ──
                 log_counts = get_json(base, "/api/events?since=0")["events"]
                 kinds = {ev["level"] for ev in log_counts}

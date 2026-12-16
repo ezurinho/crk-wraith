@@ -424,6 +424,16 @@
     $('#stopFrameThumb').src = src;
   }
 
+  $('#btnClearHistory').addEventListener('click', async () => {
+    try {
+      const res = await api('/api/history', { method: 'DELETE' });
+      toast(res.removed ? `run history cleared (${res.removed})` : 'no finished runs to clear', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
   $('#btnClearFrames').addEventListener('click', async () => {
     try {
       const res = await api('/api/report/frames', { method: 'DELETE' });

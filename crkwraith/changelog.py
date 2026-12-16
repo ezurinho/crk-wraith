@@ -20,6 +20,13 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.29.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "clear history: DELETE /api/history drops the finished runs and removes reports/runs.jsonl",
+        ],
+    },
+    {
         "version": "1.28.0",
         "date": "2026-12-15",
         "bullets": [

@@ -245,6 +245,19 @@ class Engine:
                 loaded.append(item)
         self._history = loaded
 
+    def clear_history(self) -> int:
+        """Forget every finished run and remove the history file; returns how many rows went away."""
+        with self._lock:
+            removed = len(self._history)
+            self._history.clear()
+            path = self._history_path
+            if path is not None:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError as exc:
+                    self._log.warn(f"run history not cleared ({exc})")
+        return removed
+
     def _persist_history(self) -> None:
         """Append the newest run to the history file; rewrite it trimmed when it grows past the cap."""
         path = self._history_path

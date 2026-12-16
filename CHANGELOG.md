@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.29.0 — 2026-12-15
+
+### Added
+
+- **Clear history** — `DELETE /api/history` forgets the finished-run history in memory and deletes `reports/runs.jsonl`, answering `{removed, count: 0}`; the Routine card's **finished runs** header gains a **clear history** button that calls it, toasts `run history cleared (N)` or `no finished runs to clear`, and repaints the list to `no finished runs yet`. The log prints `run history cleared (N)`. A failed unlink logs `run history not cleared (…)` and the in-memory list still clears.
+
+### Tests
+
+- 399 unit tests (+2 in `tests/test_engine.py`: engine `clear_history` deletes the file and a restart loads nothing, the DELETE endpoint clears memory and disk); `tools/ui_check.py` 150 → 152 (button empties the list, deletes the file, toasts the count).
+
 ## 1.28.0 — 2026-12-15
 
 ### Added
