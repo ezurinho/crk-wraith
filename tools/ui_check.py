@@ -444,6 +444,16 @@ def main() -> int:
                 check(page.locator("#actionsBody tr:last-child .a-hold").input_value() == "0"
                       and page.get_attribute("#actionsBody tr:last-child .a-hold", "max") == "3000",
                       "new action row starts with hold 0 in a 0-3000 input")
+                page.locator("#actionsBody tr:last-child .a-dup").click()
+                wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 6")
+                check(page.locator("#actionsBody tr:last-child .a-name").input_value() == "action-5-copy"
+                      and page.locator("#actionsBody tr:last-child .a-template").input_value()
+                      == page.locator("#actionsBody tr:nth-child(5) .a-template").input_value(),
+                      "duplicate action appends a copy right below with the same template")
+                page.locator("#actionsBody tr:last-child .a-del").click()
+                wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 5")
+                check(page.locator("#actionsBody tr:last-child .a-name").input_value() == "action-5",
+                      "deleting the duplicate leaves the original action in place")
                 check(page.evaluate(
                     "() => { const s = document.querySelector('#actionsBody tr:last-child .a-gate');"
                     " return s.value === '' && s.selectedOptions[0].textContent.trim() === '(none)'; }"),

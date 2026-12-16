@@ -20,6 +20,13 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.39.0",
+        "date": "2026-12-16",
+        "bullets": [
+            "duplicate action button: copy an action right below with a unique name",
+        ],
+    },
+    {
         "version": "1.38.0",
         "date": "2026-12-16",
         "bullets": [

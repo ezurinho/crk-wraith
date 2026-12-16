@@ -1068,6 +1068,7 @@
         <div class="order-btns">
           <button class="btn sm icon ghost a-up" title="Move up" ${index === 0 ? 'disabled' : ''}>↑</button>
           <button class="btn sm icon ghost a-down" title="Move down" ${index === total - 1 ? 'disabled' : ''}>↓</button>
+          <button class="btn sm icon ghost a-dup" title="Duplicate this action">⧉</button>
           <button class="btn sm icon ghost danger a-del" title="Delete">✕</button>
         </div>
       </td>`;
@@ -1154,6 +1155,18 @@
         [list[index + 1], list[index]] = [list[index], list[index + 1]];
         markDirty(); refresh();
       }
+    });
+    tr.querySelector('.a-dup').addEventListener('click', () => {
+      const list = state.draft.actions;
+      const copy = JSON.parse(JSON.stringify(list[index]));
+      const taken = new Set(list.map((a) => a.name));
+      let name = `${copy.name}-copy`;
+      let n = 2;
+      while (taken.has(name)) { name = `${copy.name}-copy-${n}`; n += 1; }
+      copy.name = name;
+      list.splice(index + 1, 0, copy);
+      markDirty(); refresh();
+      toast(`duplicated ${list[index].name} → ${name}`, 'ok');
     });
     tr.querySelector('.a-del').addEventListener('click', () => {
       exitCrop();

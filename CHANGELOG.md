@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.39.0 — 2026-12-16
+
+### Added
+
+- **Duplicate action** — every actions-editor row now has a **⧉** button that clones the action (all settings, gate, hold, roi, offset) right below the original with a unique name (`<name>-copy`, then `-copy-2`, …) and toasts `duplicated <name> → <copy>`; nothing is saved until Save like any other edit.
+
+### Tests
+
+- 413 unit tests unchanged; `tools/ui_check.py` 176 → 178 (duplicate appends a copy with the same template right beneath, deleting it leaves the original in place).
+
 ## 1.38.0 — 2026-12-16
 
 ### Added
