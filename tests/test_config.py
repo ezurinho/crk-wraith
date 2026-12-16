@@ -976,3 +976,11 @@ def test_schedule_days_normalises_to_sorted_unique_digits():
     assert cfg.schedule_days == "17"
     assert Config.from_json({**Config().to_json(), "schedule_days": "xx"}).schedule_days == "1234567"
     assert Config.from_json({k: v for k, v in Config().to_json().items() if k != "schedule_days"}).schedule_days == "1234567"
+
+
+def test_auto_restart_max_clamps_and_survives_json(tmp_path):
+    cfg = Config(auto_restart_max=5).normalised()
+    assert cfg.auto_restart_max == 5 and cfg.to_json()["auto_restart_max"] == 5
+    assert Config.from_json({**cfg.to_json(), "auto_restart_max": -3}).normalised().auto_restart_max == 0
+    assert Config.from_json({**cfg.to_json(), "auto_restart_max": 5000}).normalised().auto_restart_max == 1000
+    assert Config.from_json({k: v for k, v in cfg.to_json().items() if k != "auto_restart_max"}).auto_restart_max == 0

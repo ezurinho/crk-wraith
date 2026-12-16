@@ -2273,3 +2273,19 @@ def test_merge_history_adds_only_new_runs_and_rewrites_the_file(tmp_path):
     assert engine.merge_history(many) == len(many)
     assert len(engine.history()) == 200 and engine.history()[0]["started_at"] == 399.0
     assert len(path.read_text(encoding="utf-8").splitlines()) == 200
+
+
+def test_auto_restart_max_stops_the_loop_and_names_the_limit(tmp_path):
+    with_stop, _ = stop_template_frames()
+    store = stop_template_store(tmp_path, with_stop)
+    log = EventLog()
+    cfg = auto_restart_config(stop_template="tickets-out", auto_restart_max=2)
+    engine = Engine(FrameHub(SmallDevice(with_stop)), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: not engine.running, timeout=8.0), "the loop never stopped at the cap"
+    finally:
+        engine.stop()
+    assert engine.stats.restarts == 2, engine.stats.restarts
+    assert engine.stats.stop_reason == "auto-restart limit reached (2)"
+    assert any("auto-restart limit reached (2)" in event["text"] for event in log.since(0)[1])

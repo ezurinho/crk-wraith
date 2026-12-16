@@ -645,6 +645,7 @@ def main() -> int:
                     ".map(t => Number(t.dataset.seq || 0)))")
                 page.locator("label:has(#cfgAutoRestart)").click()
                 page.fill("#cfgAutoRestartWait", "0")
+                page.fill("#cfgAutoRestartMax", "0")
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
                                  f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
@@ -761,6 +762,14 @@ def main() -> int:
                 check(True, "schedule, window, webhook url and events save to the config")
                 check(get_json(base, "/api/config").get("tap_hold_ms") == 250,
                       "tap hold ms saves to the config")
+                check(page.locator("#cfgAutoRestartMax").input_value() == "0"
+                      and page.get_attribute("#cfgAutoRestartMax", "max") == "1000",
+                      "max restarts field starts at 0 in a 0-1000 input")
+                page.fill("#cfgAutoRestartMax", "4")
+                page.click("#btnSaveConfig")
+                wait_json(base, "/api/config", lambda c: c.get("auto_restart_max") == 4)
+                check(page.locator("#cfgAutoRestartMax").input_value() == "4",
+                      "max restarts saves to the config")
                 check(page.evaluate(
                     "() => document.querySelector('#cfgScheduleEvery').value === '15'"
                     " && document.querySelector('#cfgScheduleStart').value === '08:00'"

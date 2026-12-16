@@ -1290,6 +1290,7 @@
     $('#cfgRecoverWaitMax').value = cfg.recover_wait_max_ms ?? 8000;
     $('#cfgAutoRestart').checked = cfg.auto_restart ?? false;
     $('#cfgAutoRestartWait').value = cfg.auto_restart_wait_s ?? 0;
+    $('#cfgAutoRestartMax').value = cfg.auto_restart_max ?? 0;
     $('#cfgScheduleEnabled').checked = cfg.schedule_enabled ?? false;
     $('#cfgScheduleEvery').value = cfg.schedule_every_min ?? 60;
     $('#cfgScheduleMax').value = cfg.schedule_max_runs ?? 0;
@@ -1385,6 +1386,12 @@
     if (!state.draft) return;
     const n = Math.round(Number(ev.target.value || 0));
     state.draft.auto_restart_wait_s = Math.max(0, Math.min(3600, n));
+    markDirty();
+  });
+  $('#cfgAutoRestartMax').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.auto_restart_max = Math.max(0, Math.min(1000, n));
     markDirty();
   });
   $('#cfgScheduleEnabled').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.schedule_enabled = ev.target.checked; markDirty(); });

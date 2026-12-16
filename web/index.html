@@ -380,6 +380,11 @@
               <input class="input sm" id="cfgAutoRestartWait" type="number" min="0" max="3600" step="1">
               <span class="muted">pause before the fresh run starts</span>
             </label>
+            <label class="field">
+              <span>Max restarts (0 = unlimited)</span>
+              <input class="input sm" id="cfgAutoRestartMax" type="number" min="0" max="1000" step="1">
+              <span class="muted">stop the loop after this many automatic restarts</span>
+            </label>
             <div class="field">
               <span>Auto routine</span>
               <label class="toggle field-toggle" title="run the routine automatically every N minutes inside the window">

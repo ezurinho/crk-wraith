@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.46.0 — 2026-12-16
+
+### Added
+
+- **`auto_restart_max` cap** — new config key (`0` = unlimited, clamped 0–1000). When the automatic restarts already used up the cap, `Engine._restart_after` logs `stopping — auto-restart limit reached (N)`, sets `stop_reason = "auto-restart limit reached (N)"` and lets the run end, so a stop condition that keeps coming back cannot spin the loop forever; the stop frame and the `stopped` webhook still fire with that reason. Settings has a **Max restarts** field (`#cfgAutoRestartMax`, 0–1000) beside the restart wait.
+
+### Tests
+
+- 423 → 425 unit tests (+1 in `tests/test_engine.py`: a stop-template loop ends after exactly two restarts with the limit reason in the log and on the stats; +1 in `tests/test_config.py`: clamp, missing-key default and JSON round trip); `tools/ui_check.py` 193 → 195 (field starts at 0 in a 0–1000 input; saving 4 stores `auto_restart_max: 4`).
+
 ## 1.45.0 — 2026-12-16
 
 ### Added

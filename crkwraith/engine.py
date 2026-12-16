@@ -865,6 +865,12 @@ class Engine:
         `streak` is the consecutive restart count: the log announces the first restart and every 20th after
         it, so an idle loop that restarts forever does not flood the event ring.
         """
+        limit = int(cfg.auto_restart_max)
+        if limit > 0 and self.stats.restarts >= limit:
+            reason_text = f"auto-restart limit reached ({limit})"
+            self._log.info(f"stopping — {reason_text}")
+            self.stats.stop_reason = reason_text
+            return False
         wait_s = max(0, cfg.auto_restart_wait_s)
         announce = streak == 1 or streak % 20 == 0
         if announce:

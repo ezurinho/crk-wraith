@@ -261,6 +261,7 @@ class Config:
     quiet_template: str = ""              # expected idle screen (battle): holds off stuck recovery
     auto_restart: bool = False            # a stop condition starts a fresh run instead of ending the loop
     auto_restart_wait_s: int = 0          # pause before that fresh run
+    auto_restart_max: int = 0             # 0 = unlimited; stop after N automatic restarts
     save_stop_frame: bool = True          # keep the last frame as reports/stop-<stamp>.png on a natural stop
     stop_frame_keep: int = 10             # 1..50 stop frames kept under reports/
     schedule_enabled: bool = False        # run routine automatically every schedule_every_min minutes
@@ -359,6 +360,7 @@ class Config:
             quiet_template=quiet_template,
             auto_restart=bool(self.auto_restart),
             auto_restart_wait_s=int(clamp(_as_int_default(self.auto_restart_wait_s, 0), 0, 3600)),
+            auto_restart_max=int(clamp(_as_int_default(self.auto_restart_max, 0), 0, 1000)),
             save_stop_frame=_as_bool(self.save_stop_frame),
             stop_frame_keep=int(clamp(_as_int_default(self.stop_frame_keep, 10), 1, 50)),
             schedule_enabled=_as_bool(self.schedule_enabled),
@@ -400,6 +402,7 @@ class Config:
             "quiet_template": self.quiet_template,
             "auto_restart": self.auto_restart,
             "auto_restart_wait_s": self.auto_restart_wait_s,
+            "auto_restart_max": self.auto_restart_max,
             "save_stop_frame": self.save_stop_frame,
             "stop_frame_keep": self.stop_frame_keep,
             "schedule_enabled": self.schedule_enabled,
@@ -447,6 +450,7 @@ class Config:
             quiet_template=str(raw.get("quiet_template") or ""),
             auto_restart=_as_bool(raw.get("auto_restart", False)),
             auto_restart_wait_s=_as_int_default(raw.get("auto_restart_wait_s"), 0),
+            auto_restart_max=_as_int_default(raw.get("auto_restart_max"), 0),
             save_stop_frame=_as_bool(raw.get("save_stop_frame", True)),
             stop_frame_keep=_as_int_default(raw.get("stop_frame_keep", 10), 10),
             schedule_enabled=_as_bool(raw.get("schedule_enabled", False)),

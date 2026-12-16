@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.45.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-423%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.46.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-425%20passing-47d98a">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.45.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.46.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -304,6 +304,7 @@ helper.
 | `max_failures` | 0 – 10 000 | 0 | Stop after this many consecutive failed ticks with `failure limit reached (N failed ticks)` (`stop_kind: failure_limit`). 0 = retry forever. With `auto_restart` on, the fresh run starts instead. A successful reconnect resets the streak. |
 | `idle_limit_ticks` | 0 – 1000000 | 0 | Stop the engine after this many consecutive ticks with no match. 0 = never stop on misses. |
 | `auto_restart` | bool | `false` | A stop condition starts a fresh run instead of ending the loop: wait `auto_restart_wait_s`, clear the stop reason, reset uptime, bump the epoch. **Stop** during the wait still ends the run. |
+| `auto_restart_max` | 0 – 1000 | 0 | Stop the loop after this many automatic restarts (`stop_reason: auto-restart limit reached (N)`). 0 = restart forever. |
 | `auto_restart_wait_s` | 0 – 3600 | 0 | Seconds to wait on the stop event before the fresh run starts. Clamped 0 – 3600. |
 | `save_stop_frame` | bool | `true` | Save the last captured frame as `reports/stop-<stamp>.png` when a run ends on its own (manual Stop saves nothing); newest 10 kept. |
 | `schedule_enabled` | bool | `false` | Auto-run the routine every `schedule_every_min` minutes inside the window. Same switch as the Routine card **auto** toggle. |
@@ -633,7 +634,7 @@ python -m pytest -q   # 402 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 193 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 195 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 
