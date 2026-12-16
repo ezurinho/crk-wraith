@@ -12,18 +12,20 @@ match → `input tap`, with a FastAPI + vanilla JS dashboard. Version lives in
 | `crkwraith/matcher.py` | `_correlate`, `best_score(..., roi)`, `best_match(..., roi)`, `resize_template` |
 | `crkwraith/config.py` | `ActionSpec`, `Config` validation/clamping, atomic save, `DEFAULT_ACTIONS`, `default_home` |
 | `crkwraith/templates.py` | `TemplateStore`: `templates/*.png`, mtime hot reload, `scaled()` cache, 4 MB guard, atomic writes |
-| `crkwraith/engine.py` | `FrameHub` (one capture at a time, cache, tap/focus passthrough) and `Engine` thread + `EngineStats` |
-| `crkwraith/probe.py` | `probe_actions` — score every action on one frame, predicted tap point |
-| `crkwraith/state.py` | `AppState` composition root + `StateError` |
+| `crkwraith/engine.py` | `FrameHub` (one capture at a time, cache, tap/focus passthrough) and `Engine` thread + `EngineStats`; `on_event` (webhook events) and `on_stop_frame` (last colour frame on a natural stop) callbacks |
+| `crkwraith/probe.py` | `probe_actions` — score every action on one frame, predicted tap point; `check_templates` — score every template PNG, best first (`GET /api/templates/check`) |
+| `crkwraith/state.py` | `AppState` composition root + `StateError`: scheduler thread (`schedule_tick`, `scheduler_start/stop`), webhook notifier + `webhook_test`, stop-frame save/list/name-check, today summary |
+| `crkwraith/scheduler.py` | pure clock helpers: `parse_hhmm`, `in_window`, `seconds_to_window`, `next_eligible_at` |
+| `crkwraith/webhook.py` | `webhook_payload`, `post_webhook` (3 s timeout, never raises), `WebhookNotifier` (off-thread delivery, log-once failures, `test`) |
 | `crkwraith/changelog.py` | short changelog parser, bundled fallback, optional GitHub latest-release check |
 | `crkwraith/server.py` | FastAPI app, routes (`/api/update`), MJPEG generator, lifespan shutdown |
 | `crkwraith/events.py` | `EventLog` ring buffer |
 | `crkwraith/demo.py` | `DemoDevice` 1280×720 synthetic screen, package `com.devsisters.ck` |
 | `crkwraith/cli.py` | entry point (port 8791) |
-| `web/` | `index.html`, `style.css`, `app.js` — no build step |
+| `web/` | `index.html`, `style.css`, `app.js` — no build step; Control column carries the Routine card (run routine once, step timeline, stop reason, run history) |
 | `tools/crk_speed.lua` | GameGuardian 2.5× speed script |
 | `tools/ui_check.py`, `render_dashboard.py`, `demo_server.py`, `seed_demo.py` | headless Chromium e2e checks and 1920/1366 renders against a throwaway `--demo` server |
-| `tests/` | pytest suite (218 tests) |
+| `tests/` | pytest suite (371 tests across sixteen files) |
 | `docs/` | `ARCHITECTURE.md`, `TEMPLATE_GUIDE.md`, `renders/` |
 | `config/`, `templates/` | runtime state, gitignored |
 
@@ -34,8 +36,8 @@ pip install -r requirements.txt
 python -m crkwraith --autoconnect            # dashboard on http://127.0.0.1:8791/
 python -m crkwraith --demo                   # synthetic device, no emulator
 python -m crkwraith --demo --no-browser --port 8792
-python -m pytest -q                          # 218 tests
-python tools/ui_check.py                     # headless end-to-end dashboard check (53 checks)
+python -m pytest -q                          # 371 tests
+python tools/ui_check.py                     # headless end-to-end dashboard check (141 checks)
 python tools/render_dashboard.py             # dark renders at 1920x1080 and 1366x768
 ```
 
@@ -52,7 +54,9 @@ with Playwright and runs `python tools/ui_check.py`.
 - **Atomic writes.** Config saves via `tmp` + `replace`; template PNGs write to a hidden tmp file + `os.replace`. Do not write directly to the live path.
 - **Thread safety.** `FrameHub._lock` is held across an adb capture and serialises engine + preview + probe. `TemplateStore._lock` and `AppState._lock` are `RLock`; `EventLog._lock` and `Engine._lock` are `Lock`. Never capture a frame while holding `AppState._lock`. The engine thread reads config through the callable every tick; it must never hold a lock while sleeping (`_stop.wait(period)`). `state.connect()` stops the engine before swapping device/hub/engine.
 - **Error surfaces.** `AdbError` (adb/device failure) → HTTP 502; `StateError` (user-fixable) → HTTP 400; in the engine loop both `AdbError` and generic exceptions are logged, the loop waits 1 s and continues. A missing template is logged once per run and reported in `stats.missing`.
-- **Engine semantics.** First enabled action in config order that matches above its threshold and is off cooldown wins the tick. A matched-but-cooling action counts as activity (not idle). Target = `tap` override, else centre + `offset`, then ±`tap_jitter_px`. Stop reasons are strings in `stats.stop_reason` and surface in `/api/state`.
+- **Scheduler.** `schedule_enabled` arms `AppState._next_run_at`; the `crk-scheduler` daemon thread (0.25 s, started in the FastAPI lifespan) calls `schedule_tick()`: due + idle + device connected + inside the window -> `engine_run_routine()`. Enabling while idle is due now; a run that ends (or Stop) arms the next one a full `schedule_every_min` later; a blocked start logs once and retries in 30 s. `schedule_tick(now)` takes an explicit clock for tests. Never hold `_sched_lock` while calling `_schedule_json()` or `engine_run_routine()` (lock order is `_lock` then `_sched_lock`).
+- **Webhooks and stop frames.** Engine events: natural stop -> `stopped`, `stop_kind == failure_limit` -> `failure_limit`, `_restart_after` -> `auto_restart` (no `stopped`), manual Stop -> nothing. `Config.webhook_url` blank or event not in `webhook_events` -> no POST. Stop frames: `reports/stop-<YYYYMMDD-HHMMSS-mmm>.png` (atomic write, `-2` suffix on collisions, newest 10 kept, name regex `STOP_FRAME_RE`), only when `save_stop_frame` is on and the run ended on its own. `today{date, runs, taps, failures}` = history runs ended today + the live run when `engine.running` (never double-count a finished run).
+- **Engine semantics.** First enabled action in config order that matches above its threshold and is off cooldown wins the tick. A matched-but-cooling action counts as activity (not idle). Target = `tap` override, else centre + `offset`, then ± `tap_jitter_px`. Stop reasons are strings in `stats.stop_reason` and surface in `/api/state`. Stuck recovery (`stuck_after_ticks`, `recover_max`, `recover_tap` / `recover_taps` sequence) taps a blind point after N idle ticks, bounded per run; `quiet_template` marks an expected idle screen (battle) so it never trips. `max_failures` caps consecutive failed ticks; per-action `settle_ms` overrides `post_tap_ms`; `stats.stop_kind` names how the run ended. `stats.recent` keeps the last 12 steps and `Engine.history()` the last 20 finished runs; `/api/routine/run` resets the scene when the device has `reset_scene()` and fails closed when the routine cannot end.
 - **Probe must agree with the engine.** It uses the same `best_score`, the same scale, the same ROI, and returns the predicted tap point (tap override, else centre + offset). Adding a match feature means routing it through `matcher.py` so both get it.
 - **Web has no build step.** `web/index.html` loads `/assets/style.css` and `/assets/app.js`. Escape anything inserted via `innerHTML` with the `esc()` helper. State polls every 600 ms, events every 800 ms, cursor-based. No frameworks, no bundler.
 - **Visual rules.** Dark by default; RGB is an optional skin through `:root[data-theme="rgb"]` and the animated `--crk-hue` (static under reduce-motion, saved in `localStorage` `crk-theme`). No gradients, no box-shadow/text-shadow accents. Labels are lowercase through CSS `text-transform`, numbers use `tabular-nums`. Transitions touch only `transform`/`opacity` at 120–220 ms; `prefers-reduced-motion: reduce` disables animation and transitions. `tools/ui_check.py` asserts these rules, keep it passing.

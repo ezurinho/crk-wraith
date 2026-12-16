@@ -20,19 +20,47 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
-        "version": "1.16.0",
+        "version": "1.20.0",
         "date": "2026-12-15",
         "bullets": [
             "per-action cooldown_jitter_pct: the cooldown after each fire varies +- that percent",
-            "cooldown jitter field in the actions table",
+            "cooldown jitter column in the actions table",
         ],
     },
     {
-        "version": "1.15.0",
+        "version": "1.19.0",
         "date": "2026-12-15",
         "bullets": [
-            "auto_restart: a stop condition starts a fresh run instead of ending the loop",
-            "auto_restart_wait_s pause before restarting, cut short by Stop",
+            "recovery backoff: wait doubles before each retry up to a cap, a real match resets it, Stop cuts it",
+            "synthetic scenes for popup, connection lost, mailbox and battle, with a headless stuck-recovery proof",
+            "recovery backoff fields in settings and an end-to-end popup + disconnect recovery test",
+        ],
+    },
+    {
+        "version": "1.18.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "auto routine scheduler: every N min inside an optional HH:MM window, Routine card toggle and countdown",
+            "webhook events (stopped, failure_limit, auto_restart) with a send test button, and stop-frame snapshots",
+            "today strip in the header (runs, taps, failures) and a crk-daily preset",
+        ],
+    },
+    {
+        "version": "1.17.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "retry cap: max_failures stops a run after N failed ticks with a clear reason",
+            "recovery sequence: up to 4 close points tried in order, one per recovery",
+            "per-action settle_ms, stop_kind taxonomy, check templates button, log filter and scene timing bars",
+        ],
+    },
+    {
+        "version": "1.16.0",
+        "date": "2026-12-15",
+        "bullets": [
+            "stuck recovery: bounded blind taps on an unknown screen, quiet template for battles",
+            "routine card: run routine once, step timeline with ms, stop reason, run history",
+            "routine demo: popup recovery and mail popup scenes, 19 taps per two rounds",
         ],
     },
     {

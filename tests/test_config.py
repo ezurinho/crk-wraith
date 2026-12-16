@@ -736,3 +736,211 @@ def test_cooldown_jitter_defaults_parses_clamps_and_roundtrips(tmp_path):
     cfg.save(tmp_path / "config.json")
     loaded = Config.load(tmp_path / "config.json")
     assert loaded.actions[0].cooldown_jitter_pct == 30
+def test_stuck_recovery_defaults_and_roundtrip(tmp_path):
+    cfg = Config.from_json({"actions": []})
+    assert cfg.stuck_after_ticks == 0
+    assert cfg.recover_max == 3
+    assert cfg.recover_tap is None
+    payload = cfg.to_json()
+    assert payload["stuck_after_ticks"] == 0
+    assert payload["recover_max"] == 3
+    assert payload["recover_tap"] is None
+
+    raw = {"stuck_after_ticks": 2, "recover_max": 2, "recover_tap": "1120,640", "actions": []}
+    cfg = Config.from_json(raw)
+    assert cfg.stuck_after_ticks == 2 and cfg.recover_max == 2
+    assert cfg.recover_tap == [1120, 640]
+    again = Config.from_json(cfg.to_json())
+    assert again.to_json() == cfg.to_json()
+
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    loaded = Config.load(path)
+    assert loaded.recover_tap == [1120, 640]
+    assert loaded.to_json() == cfg.to_json()
+
+
+def test_stuck_recovery_is_clamped_and_rejects_bad_points():
+    assert Config(stuck_after_ticks=-3, actions=[]).normalised().stuck_after_ticks == 0
+    assert Config(stuck_after_ticks=5000, actions=[]).normalised().stuck_after_ticks == 1000
+    assert Config(recover_max=-1, actions=[]).normalised().recover_max == 0
+    assert Config(recover_max=999, actions=[]).normalised().recover_max == 100
+    assert Config.from_json({"stuck_after_ticks": "garbage", "recover_max": None, "actions": []}).recover_max == 3
+    for bad in ([1, 2, 3], "10", "a,b"):
+        try:
+            Config(recover_tap=bad, actions=[]).normalised()
+            raise AssertionError(f"expected ValueError for {bad!r}")
+        except ValueError:
+            pass
+    assert Config(recover_tap="", actions=[]).normalised().recover_tap is None
+    assert Config(recover_tap=" 640 , 360 ", actions=[]).normalised().recover_tap == [640, 360]
+
+
+def test_quiet_template_is_sanitised_and_optional(tmp_path):
+    assert Config.from_json({"actions": []}).quiet_template == ""
+    assert Config.from_json({"quiet_template": "Battle Screen!", "actions": []}).quiet_template == "battle-screen"
+    assert Config.from_json({"quiet_template": "...", "actions": []}).quiet_template == ""
+    assert Config.from_json({"quiet_template": None, "actions": []}).quiet_template == ""
+    cfg = Config(quiet_template="battle", actions=[]).normalised()
+    assert cfg.to_json()["quiet_template"] == "battle"
+    assert Config.from_json(cfg.to_json()).quiet_template == "battle"
+    legacy = {"actions": [{"name": "play", "template": "play"}]}
+    assert Config.from_json(legacy).quiet_template == ""
+
+
+def test_settle_ms_roundtrip_and_clamp(tmp_path):
+    assert ActionSpec(name="play", template="play").normalised().settle_ms == 0
+    assert ActionSpec(name="play", template="play", settle_ms=250).normalised().to_json()["settle_ms"] == 250
+    raw = {"name": "play", "template": "play", "settle_ms": 99999}
+    assert ActionSpec.from_json(raw).normalised().settle_ms == 10_000
+    assert ActionSpec.from_json({"name": "play", "template": "play", "settle_ms": -5}).normalised().settle_ms == 0
+    assert ActionSpec.from_json({"name": "play", "template": "play", "settle_ms": None}).normalised().settle_ms == 0
+    cfg = Config(actions=[ActionSpec(name="play", template="play", settle_ms=180)]).normalised()
+    again = Config.from_json(cfg.to_json())
+    assert again.to_json() == cfg.to_json()
+    assert again.actions[0].settle_ms == 180
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    assert Config.load(path).actions[0].settle_ms == 180
+
+
+def test_max_failures_roundtrip_and_clamp(tmp_path):
+    cfg = Config.from_json({"actions": []})
+    assert cfg.max_failures == 0
+    assert cfg.to_json()["max_failures"] == 0
+    assert Config(max_failures=-4, actions=[]).normalised().max_failures == 0
+    assert Config(max_failures=99999, actions=[]).normalised().max_failures == 10_000
+    assert Config.from_json({"max_failures": "garbage", "actions": []}).max_failures == 0
+    raw = {"max_failures": 5, "actions": []}
+    cfg = Config.from_json(raw)
+    assert cfg.max_failures == 5
+    assert Config.from_json(cfg.to_json()).to_json() == cfg.to_json()
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    assert Config.load(path).max_failures == 5
+
+
+def test_recover_taps_sequence_roundtrip_and_limits(tmp_path):
+    cfg = Config.from_json({"actions": []})
+    assert cfg.recover_taps == []
+    assert cfg.recovery_points() == []
+    assert cfg.to_json()["recover_taps"] == []
+
+    raw = {"recover_taps": ["1120,640", [1090, 620], {"x": 1}], "actions": []}
+    try:
+        Config.from_json(raw)
+        raise AssertionError("expected ValueError for a bad point")
+    except ValueError:
+        pass
+
+    raw = {"recover_tap": "1120,640", "recover_taps": ["1120,640", [1090, 620], "1240,660"], "actions": []}
+    cfg = Config.from_json(raw)
+    assert cfg.recover_taps == [[1120, 640], [1090, 620], [1240, 660]]
+    assert cfg.recover_tap == [1120, 640]
+    # the sequence wins over the single point; the single point still works when no sequence is set
+    assert cfg.recovery_points() == [[1120, 640], [1090, 620], [1240, 660]]
+    single = Config.from_json({"recover_tap": "1120,640", "actions": []})
+    assert single.recovery_points() == [[1120, 640]]
+    # a fifth point is dropped
+    five = Config(recover_taps=[[1, 1], [2, 2], [3, 3], [4, 4], [5, 5]], actions=[]).normalised()
+    assert five.recover_taps == [[1, 1], [2, 2], [3, 3], [4, 4]]
+    # blank entries are ignored, a non-list is rejected
+    blank = Config(recover_taps=["", "1090,620"], actions=[]).normalised()
+    assert blank.recover_taps == [[1090, 620]]
+    try:
+        Config(recover_taps="1120,640", actions=[]).normalised()
+        raise AssertionError("expected ValueError for a bare string")
+    except ValueError:
+        pass
+    assert Config.from_json(cfg.to_json()).to_json() == cfg.to_json()
+    path = tmp_path / "config" / "crk_config.json"
+    cfg.save(path)
+    assert Config.load(path).recover_taps == [[1120, 640], [1090, 620], [1240, 660]]
+
+
+# -- scheduler, stop frame, webhook settings (1.18.0) ----------------------
+
+
+def test_schedule_frame_and_webhook_defaults():
+    cfg = Config().normalised()
+    assert cfg.save_stop_frame is True
+    assert cfg.schedule_enabled is False
+    assert cfg.schedule_every_min == 60
+    assert cfg.schedule_window_start == "" and cfg.schedule_window_end == ""
+    assert cfg.webhook_url == ""
+    assert cfg.webhook_events == ["stopped", "failure_limit", "auto_restart"]
+    raw = cfg.to_json()
+    assert raw["schedule_enabled"] is False and raw["schedule_every_min"] == 60
+    assert raw["webhook_events"] == ["stopped", "failure_limit", "auto_restart"]
+    assert raw["save_stop_frame"] is True
+
+
+def test_schedule_frame_and_webhook_roundtrip_through_json_and_disk(tmp_path):
+    cfg = Config(
+        schedule_enabled=True, schedule_every_min=15, schedule_window_start="08:00", schedule_window_end="23:30",
+        save_stop_frame=False, webhook_url=" https://discord.com/api/webhooks/123/abc ",
+        webhook_events=["auto_restart", "stopped", "stopped"],
+    ).normalised()
+    assert cfg.schedule_every_min == 15
+    assert cfg.schedule_window_start == "08:00" and cfg.schedule_window_end == "23:30"
+    assert cfg.save_stop_frame is False
+    assert cfg.webhook_url == "https://discord.com/api/webhooks/123/abc"
+    assert cfg.webhook_events == ["stopped", "auto_restart"]      # deduped, canonical order
+    again = Config.from_json(cfg.to_json())
+    assert again == cfg
+    path = tmp_path / "cfg.json"
+    cfg.save(path)
+    assert Config.load(path) == cfg
+
+
+def test_schedule_fields_clamp_and_accept_strings():
+    low = Config(schedule_every_min=-10, schedule_enabled="false", save_stop_frame="0").normalised()
+    assert low.schedule_every_min == 5 and low.schedule_enabled is False and low.save_stop_frame is False
+    high = Config(schedule_every_min=99_999, schedule_enabled="yes", save_stop_frame="true").normalised()
+    assert high.schedule_every_min == 1440 and high.schedule_enabled is True and high.save_stop_frame is True
+    assert Config(schedule_every_min=None).normalised().schedule_every_min == 60
+    assert Config(schedule_every_min="30").normalised().schedule_every_min == 30
+
+
+def test_schedule_window_validation():
+    cfg = Config(schedule_window_start="08:00", schedule_window_end="23:00").normalised()
+    assert (cfg.schedule_window_start, cfg.schedule_window_end) == ("08:00", "23:00")
+    cfg = Config(schedule_window_start="22:00", schedule_window_end="06:00").normalised()
+    assert cfg.schedule_window_end == "06:00"
+    for bad in ("8:00", "24:00", "12:60", "noon", "08:00:00"):
+        with pytest.raises(ValueError, match="HH:MM"):
+            Config(schedule_window_start=bad, schedule_window_end="23:00").normalised()
+    with pytest.raises(ValueError, match="both schedule_window_start and schedule_window_end"):
+        Config(schedule_window_start="08:00").normalised()
+    with pytest.raises(ValueError, match="both schedule_window_start and schedule_window_end"):
+        Config(schedule_window_end="23:00").normalised()
+    with pytest.raises(ValueError, match="cannot be the same"):
+        Config(schedule_window_start="08:00", schedule_window_end="08:00").normalised()
+
+
+def test_webhook_url_and_events_validation():
+    assert Config(webhook_url="  ").normalised().webhook_url == ""
+    assert Config(webhook_url=None).normalised().webhook_url == ""
+    assert Config(webhook_url="http://127.0.0.1:9000/hook").normalised().webhook_url == "http://127.0.0.1:9000/hook"
+    with pytest.raises(ValueError, match="http"):
+        Config(webhook_url="ftp://example.test/hook").normalised()
+    with pytest.raises(ValueError, match="http"):
+        Config(webhook_url="discord.com/api/webhooks/x").normalised()
+    with pytest.raises(ValueError, match="http"):
+        Config(webhook_url="https://").normalised()
+    with pytest.raises(ValueError, match="too long"):
+        Config(webhook_url="https://example.test/" + "a" * 3000).normalised()
+    assert Config(webhook_events=[]).normalised().webhook_events == []
+    assert Config(webhook_events="failure_limit").normalised().webhook_events == ["failure_limit"]
+    with pytest.raises(ValueError, match="unknown webhook event"):
+        Config(webhook_events=["stopped", "exploded"]).normalised()
+    with pytest.raises(ValueError, match="webhook_events must be a list"):
+        Config(webhook_events=123).normalised()
+
+
+def test_old_config_without_new_keys_loads_with_defaults():
+    cfg = Config.from_json({"tick_ms": 500, "actions": []})
+    assert cfg.schedule_enabled is False and cfg.schedule_every_min == 60
+    assert cfg.schedule_window_start == "" and cfg.schedule_window_end == ""
+    assert cfg.save_stop_frame is True
+    assert cfg.webhook_url == "" and cfg.webhook_events == ["stopped", "failure_limit", "auto_restart"]

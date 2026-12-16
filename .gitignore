@@ -11,5 +11,7 @@ build/
 config/crk_config.json
 templates/*.png
 !templates/.gitkeep
+profiles/
+reports/
 shots/
 debug/

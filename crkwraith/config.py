@@ -5,10 +5,14 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 NAME_RE = re.compile(r"[^a-z0-9_-]+")
 TAP_RE = re.compile(r"^\s*(-?\d+)\s*,\s*(-?\d+)\s*$")
+HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 DEFAULT_PORT = 16384
+WEBHOOK_EVENTS: tuple[str, ...] = ("stopped", "failure_limit", "auto_restart")
+MAX_WEBHOOK_URL = 2048
 # Windows device names: a template called "con" would open the console device, not a file
 RESERVED_NAMES = frozenset(
     {"con", "prn", "aux", "nul"}
@@ -55,6 +59,64 @@ def _as_bool(value: object) -> bool:
 PACKAGE_RE = re.compile(r"^[a-z0-9][a-z0-9._]*$")
 
 
+def clean_webhook_url(raw: object) -> str:
+    """Blank turns webhooks off; anything else must be an http(s) URL with a host."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    if len(text) > MAX_WEBHOOK_URL:
+        raise ValueError("webhook_url is too long")
+    parts = urlsplit(text)
+    if parts.scheme.lower() not in {"http", "https"} or not parts.netloc:
+        raise ValueError("webhook_url must start with http:// or https://")
+    return text
+
+
+def clean_webhook_events(raw: object) -> list[str]:
+    """Known event names only, deduped, canonical order; None/missing means all three."""
+    if raw is None:
+        return list(WEBHOOK_EVENTS)
+    if isinstance(raw, str):
+        items: list = [raw]
+    elif isinstance(raw, (list, tuple)):
+        items = list(raw)
+    else:
+        raise ValueError("webhook_events must be a list of event names")
+    chosen: set[str] = set()
+    for item in items:
+        name = str(item).strip().lower()
+        if not name:
+            continue
+        if name not in WEBHOOK_EVENTS:
+            raise ValueError(f"unknown webhook event: {name!r} (use {', '.join(WEBHOOK_EVENTS)})")
+        chosen.add(name)
+    return [event for event in WEBHOOK_EVENTS if event in chosen]
+
+
+def clean_hhmm(raw: object, label: str) -> str:
+    """Optional clock time HH:MM (00:00-23:59); blank stays blank."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    if not HHMM_RE.match(text):
+        raise ValueError(f"{label} must look like HH:MM (00:00-23:59) — got {text!r}")
+    return text
+
+
+def parse_point(raw: object, label: str) -> list[int] | None:
+    """[x, y] or 'x,y' -> [int, int]; null/blank -> None; anything else raises ValueError."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    if isinstance(raw, str):
+        match = TAP_RE.match(raw)
+        if not match:
+            raise ValueError(f"{label} must look like '640,360' — got {raw!r}")
+        return [int(match.group(1)), int(match.group(2))]
+    if isinstance(raw, (list, tuple)) and len(raw) == 2:
+        return [int(raw[0]), int(raw[1])]
+    raise ValueError(f"{label} must be [x, y] or null")
+
+
 @dataclass
 class ActionSpec:
     name: str
@@ -70,6 +132,7 @@ class ActionSpec:
     confirm_ticks: int = 1                # consecutive matching ticks required before firing
     max_fires: int = 0                    # fire at most N times per run (counted per fire, not per hit); 0 = unlimited
     gate_template: str | None = None      # only fire while this template is on screen (whole frame, same threshold)
+    settle_ms: int = 0                    # wait after this action's tap; 0 = use the global post_tap_ms
     enabled: bool = True
 
     def normalised(self) -> ActionSpec:
@@ -104,6 +167,7 @@ class ActionSpec:
             confirm_ticks=int(clamp(int(self.confirm_ticks), 1, 10)),
             max_fires=int(clamp(_as_int_default(self.max_fires, 0), 0, 1_000_000)),
             gate_template=sanitize_name(self.gate_template) if str(self.gate_template or "").strip() else None,
+            settle_ms=int(clamp(_as_int_default(self.settle_ms, 0), 0, 10_000)),
             enabled=bool(self.enabled),
         )
 
@@ -122,6 +186,7 @@ class ActionSpec:
             "confirm_ticks": self.confirm_ticks,
             "max_fires": self.max_fires,
             "gate_template": self.gate_template,
+            "settle_ms": self.settle_ms,
             "enabled": self.enabled,
         }
 
@@ -155,6 +220,7 @@ class ActionSpec:
                 confirm_ticks=int(raw.get("confirm_ticks") or 1),
                 max_fires=_as_int_default(raw.get("max_fires"), 0),
                 gate_template=raw.get("gate_template") or None,
+                settle_ms=_as_int_default(raw.get("settle_ms"), 0),
                 enabled=_as_bool(raw.get("enabled", True)),
             )
         except KeyError as exc:
@@ -177,10 +243,33 @@ class Config:
     retry_base_ms: int = 1000             # first wait after a failed tick; doubles each failure
     retry_max_ms: int = 15000             # cap on the failure backoff
     reconnect_after: int = 3              # try device.connect() every N consecutive failures; 0 = never
+    max_failures: int = 0                 # 0 = unlimited; consecutive failed ticks before the run stops
     stop_template: str = ""               # stop when this template matches at `confidence`
+    quiet_template: str = ""              # expected idle screen (battle): holds off stuck recovery
     auto_restart: bool = False            # a stop condition starts a fresh run instead of ending the loop
     auto_restart_wait_s: int = 0          # pause before that fresh run
+    save_stop_frame: bool = True          # keep the last frame as reports/stop-<stamp>.png on a natural stop
+    schedule_enabled: bool = False        # run routine automatically every schedule_every_min minutes
+    schedule_every_min: int = 60          # 5..1440 minutes between automatic routine runs
+    schedule_window_start: str = ""       # "HH:MM"; blank = any time (window needs both ends)
+    schedule_window_end: str = ""
+    webhook_url: str = ""                 # http(s) URL for run events; blank = off
+    webhook_events: list[str] = field(default_factory=lambda: list(WEBHOOK_EVENTS))
+    stuck_after_ticks: int = 0            # 0 = off; consecutive idle ticks before a blind recovery tap
+    recover_max: int = 3                  # ceiling on recovery taps per run before the engine stops
+    recover_tap: list[int] | None = None  # blind tap point [x, y] used when nothing matches
+    recover_taps: list[list[int]] = field(default_factory=list)  # close-tap sequence tried in order (max 4)
+    recover_wait_ms: int = 0              # wait before the first recovery tap; doubles per attempt
+    recover_wait_max_ms: int = 8000       # cap on that exponential recovery backoff
     actions: list[ActionSpec] = field(default_factory=list)
+
+    def recovery_points(self) -> list[list[int]]:
+        """Recovery tap sequence, oldest single-point config included."""
+        if self.recover_taps:
+            return [list(point) for point in self.recover_taps]
+        if self.recover_tap:
+            return [list(self.recover_tap)]
+        return []
 
     def normalised(self) -> Config:
         actions = [action.normalised() for action in self.actions]
@@ -198,10 +287,41 @@ class Config:
                 stop_template = sanitize_name(stop_template)
             except ValueError:
                 stop_template = ""      # punctuation only / empty slug: treat as no stop gate
+        quiet_template = str(self.quiet_template or "").strip()
+        if quiet_template:
+            try:
+                quiet_template = sanitize_name(quiet_template)
+            except ValueError:
+                quiet_template = ""
+        recover_point = parse_point(self.recover_tap, "recover_tap") if self.recover_tap is not None else None
+        if self.recover_taps is None:
+            raw_taps: list = []
+        elif isinstance(self.recover_taps, (list, tuple)):
+            raw_taps = list(self.recover_taps)
+        else:
+            raise ValueError("recover_taps must be a list of [x, y] points")
+        recover_points: list[list[int]] = []
+        for item in raw_taps:
+            point = parse_point(item, "recover_taps")
+            if point is not None:
+                recover_points.append(point)
+        recover_points = recover_points[:4]
+        window_start = clean_hhmm(self.schedule_window_start, "schedule_window_start")
+        window_end = clean_hhmm(self.schedule_window_end, "schedule_window_end")
+        if bool(window_start) != bool(window_end):
+            raise ValueError("schedule window needs both schedule_window_start and schedule_window_end")
+        if window_start and window_start == window_end:
+            raise ValueError("schedule window start and end cannot be the same time")
+        webhook_url = clean_webhook_url(self.webhook_url)
+        webhook_events = clean_webhook_events(self.webhook_events)
         retry_base = int(clamp(int(self.retry_base_ms), 200, 60_000))
         retry_max = int(clamp(int(self.retry_max_ms), 1_000, 120_000))
         if retry_max < retry_base:
             retry_max = retry_base
+        recover_wait = int(clamp(int(self.recover_wait_ms), 0, 30_000))
+        recover_wait_max = int(clamp(int(self.recover_wait_max_ms), 0, 120_000))
+        if recover_wait_max < recover_wait:
+            recover_wait_max = recover_wait
         return Config(
             confidence=round(clamp(float(self.confidence), 0.05, 0.999), 3),
             tick_ms=int(clamp(int(self.tick_ms), 150, 10_000)),
@@ -217,9 +337,24 @@ class Config:
             retry_base_ms=retry_base,
             retry_max_ms=retry_max,
             reconnect_after=int(clamp(int(self.reconnect_after), 0, 100)),
+            max_failures=int(clamp(_as_int_default(self.max_failures, 0), 0, 10_000)),
             stop_template=stop_template,
+            quiet_template=quiet_template,
             auto_restart=bool(self.auto_restart),
             auto_restart_wait_s=int(clamp(_as_int_default(self.auto_restart_wait_s, 0), 0, 3600)),
+            save_stop_frame=_as_bool(self.save_stop_frame),
+            schedule_enabled=_as_bool(self.schedule_enabled),
+            schedule_every_min=int(clamp(_as_int_default(self.schedule_every_min, 60), 5, 1440)),
+            schedule_window_start=window_start,
+            schedule_window_end=window_end,
+            webhook_url=webhook_url,
+            webhook_events=webhook_events,
+            stuck_after_ticks=int(clamp(_as_int_default(self.stuck_after_ticks, 0), 0, 1000)),
+            recover_max=int(clamp(_as_int_default(self.recover_max, 3), 0, 100)),
+            recover_tap=recover_point,
+            recover_taps=recover_points,
+            recover_wait_ms=recover_wait,
+            recover_wait_max_ms=max(recover_wait, recover_wait_max),
             actions=actions,
         )
 
@@ -239,9 +374,24 @@ class Config:
             "retry_base_ms": self.retry_base_ms,
             "retry_max_ms": self.retry_max_ms,
             "reconnect_after": self.reconnect_after,
+            "max_failures": self.max_failures,
             "stop_template": self.stop_template,
+            "quiet_template": self.quiet_template,
             "auto_restart": self.auto_restart,
             "auto_restart_wait_s": self.auto_restart_wait_s,
+            "save_stop_frame": self.save_stop_frame,
+            "schedule_enabled": self.schedule_enabled,
+            "schedule_every_min": self.schedule_every_min,
+            "schedule_window_start": self.schedule_window_start,
+            "schedule_window_end": self.schedule_window_end,
+            "webhook_url": self.webhook_url,
+            "webhook_events": list(self.webhook_events),
+            "stuck_after_ticks": self.stuck_after_ticks,
+            "recover_max": self.recover_max,
+            "recover_tap": list(self.recover_tap) if self.recover_tap else None,
+            "recover_taps": [list(point) for point in self.recover_taps],
+            "recover_wait_ms": self.recover_wait_ms,
+            "recover_wait_max_ms": self.recover_wait_max_ms,
             "actions": [action.to_json() for action in self.actions],
         }
 
@@ -267,9 +417,24 @@ class Config:
             retry_base_ms=int(raw.get("retry_base_ms") or 1000),
             retry_max_ms=int(raw.get("retry_max_ms") or 15000),
             reconnect_after=_as_int_default(raw.get("reconnect_after"), 3),
+            max_failures=_as_int_default(raw.get("max_failures"), 0),
             stop_template=str(raw.get("stop_template") or ""),
+            quiet_template=str(raw.get("quiet_template") or ""),
             auto_restart=_as_bool(raw.get("auto_restart", False)),
             auto_restart_wait_s=_as_int_default(raw.get("auto_restart_wait_s"), 0),
+            save_stop_frame=_as_bool(raw.get("save_stop_frame", True)),
+            schedule_enabled=_as_bool(raw.get("schedule_enabled", False)),
+            schedule_every_min=_as_int_default(raw.get("schedule_every_min"), 60),
+            schedule_window_start=str(raw.get("schedule_window_start") or ""),
+            schedule_window_end=str(raw.get("schedule_window_end") or ""),
+            webhook_url=str(raw.get("webhook_url") or ""),
+            webhook_events=(raw["webhook_events"] if "webhook_events" in raw else list(WEBHOOK_EVENTS)),
+            stuck_after_ticks=_as_int_default(raw.get("stuck_after_ticks"), 0),
+            recover_max=_as_int_default(raw.get("recover_max"), 3),
+            recover_tap=parse_point(raw.get("recover_tap"), "recover_tap"),
+            recover_taps=raw.get("recover_taps") or [],
+            recover_wait_ms=_as_int_default(raw.get("recover_wait_ms"), 0),
+            recover_wait_max_ms=_as_int_default(raw.get("recover_wait_max_ms"), 8000),
             actions=[ActionSpec.from_json(item) for item in actions_raw],
         ).normalised()
 

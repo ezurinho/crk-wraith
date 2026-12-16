@@ -29,6 +29,10 @@
     probeBusy: false,
     resetBusy: false,
     pauseBusy: false,
+    routineBusy: false,
+    routineKey: '',
+    scheduleBusy: false,
+    tplCheckBusy: false,
     update: null,
     updateBusy: false,
   };
@@ -167,6 +171,10 @@
       errEl.textContent = errText;
       setStopReason(eng.stop_reason);
     }
+    renderRoutine(eng, dev);
+    renderToday(snap.today);
+    renderSchedule(snap);
+    renderStopFrames(snap.stop_frames);
     $('#btnStart').disabled = !!(eng && eng.running) || !dev.connected;
     $('#btnStop').disabled = !(eng && eng.running);
     // pause only applies to a live engine; the label flips to Resume while held
@@ -197,6 +205,7 @@
 
     // probe (manual only — never polled)
     $('#btnProbe').disabled = !dev.connected || state.probeBusy;
+    $('#btnCheckTpl').disabled = !dev.connected || state.tplCheckBusy;
     if (!dev.connected && state.probe) resetProbe();
 
     // config draft (first load or after an external change when clean)
@@ -247,6 +256,226 @@
     el.hidden = !text;
     el.textContent = text ? `stopped — ${text}` : '';
   }
+
+  /* ── routine card: step timeline, per-step timing, stop reason, run history ── */
+  function clockText(epoch) {
+    const date = new Date((Number(epoch) || 0) * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
+
+  function stepChipHtml(step) {
+    const recovery = step.action === 'stuck-recovery';
+    const gap = Number(step.gap_ms) || 0;
+    const timing = gap > 0 ? `+${gap} ms` : 'start';
+    const detail = `score ${Number(step.score || 0).toFixed(2)} · ${step.taps} tap(s) at ${clockText(step.at)}`;
+    return `<span class="step-chip${recovery ? ' recovery' : ''}" title="${esc(detail)}">`
+      + `<b>${esc(step.action)}</b><i>${esc(timing)}</i></span>`;
+  }
+
+  function runRowHtml(run) {
+    const reason = String(run.stop_reason || '').trim() || 'stopped by hand';
+    const seconds = Number(run.duration_s || 0);
+    const rec = Number(run.recoveries) || 0;
+    return `<div class="run-row" title="${esc(clockText(run.started_at))} → ${esc(clockText(run.ended_at))}">`
+      + `<span class="run-time">${esc(clockText(run.ended_at))}</span>`
+      + `<span class="run-meta">${seconds.toFixed(1)}s · ${Number(run.taps) || 0} taps · ${Number(run.failures) || 0} fail${rec ? ` · ${rec} rec` : ''}</span>`
+      + `<span class="run-reason">${esc(reason)}</span></div>`;
+  }
+
+  function renderRoutine(eng, dev) {
+    const pill = $('#routinePill');
+    const runBtn = $('#btnRunRoutine');
+    const stopEl = $('#routineStop');
+    const stepsEl = $('#routineTimeline');
+    const runsEl = $('#runsBody');
+    const running = !!(eng && eng.running);
+    pill.textContent = running ? (eng.paused ? 'paused' : 'running') : (eng && eng.taps > 0 ? 'finished' : 'idle');
+    pill.className = `pill${running && !eng.paused ? ' run' : eng && eng.taps > 0 && !running ? ' ok' : running ? ' warn' : ''}`;
+    runBtn.disabled = !dev.connected || running || state.routineBusy;
+    const reason = String((eng && eng.stop_reason) || '').trim();
+    stopEl.textContent = running
+      ? 'running — waiting for the stop template'
+      : reason
+        ? `stopped — ${reason}`
+        : (eng && eng.ended_at ? 'stopped by hand' : 'idle — no stop reason yet');
+    stopEl.classList.toggle('done', !running && !!reason);
+    const recent = (eng && eng.recent) || [];
+    const history = (eng && eng.history) || [];
+    const key = JSON.stringify([recent, history, running, reason, eng && eng.ended_at]);
+    if (key === state.routineKey) return;
+    state.routineKey = key;
+    stepsEl.innerHTML = recent.length
+      ? [...recent].reverse().map(stepChipHtml).join('')
+      : '<div class="routine-empty">no steps yet — start the engine or run routine once</div>';
+    const timingEl = $('#routineTiming');
+    const byAction = new Map();
+    for (const step of recent) {
+      const gap = Number(step.gap_ms) || 0;
+      if (!gap) continue;
+      const row = byAction.get(step.action) || { total: 0, n: 0 };
+      row.total += gap;
+      row.n += 1;
+      byAction.set(step.action, row);
+    }
+    const timing = [...byAction.entries()]
+      .map(([action, row]) => ({ action, avg: Math.round(row.total / row.n) }))
+      .sort((a, b) => b.avg - a.avg);
+    const maxAvg = Math.max(1, ...timing.map((row) => row.avg));
+    timingEl.innerHTML = timing.length
+      ? '<div class="routine-history-title">scene timing · average gap between steps</div>'
+        + timing.map((row) => `<div class="timing-row"><span class="timing-name">${esc(row.action)}</span>`
+          + `<span class="timing-bar"><i style="width:${Math.max(6, Math.round((row.avg / maxAvg) * 100))}%"></i></span>`
+          + `<span class="timing-val">${row.avg} ms</span></div>`).join('')
+      : '';
+    runsEl.innerHTML = history.length
+      ? history.slice(0, 6).map(runRowHtml).join('')
+      : '<div class="routine-empty">no finished runs yet</div>';
+  }
+
+  /* ── today summary strip ─────────────────────────────────────── */
+  function renderToday(today) {
+    const t = today || {};
+    $('#todayRuns').textContent = String(Number(t.runs) || 0);
+    $('#todayTaps').textContent = String(Number(t.taps) || 0);
+    const failures = Number(t.failures) || 0;
+    $('#todayFailures').textContent = String(failures);
+    $('#todayFailuresCell').classList.toggle('bad', failures > 0);
+  }
+
+  /* ── routine scheduler row + auto toggle ─────────────────────── */
+  function formatCountdown(seconds) {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function scheduleLine(sched, running) {
+    const s = sched || {};
+    const every = Number(s.every_min) || 60;
+    if (!s.enabled) return 'auto off';
+    const windowText = s.window_start && s.window_end ? ` · window ${s.window_start}–${s.window_end}` : '';
+    if (running) return `auto every ${every} min${windowText} · running now`;
+    if (s.next_run_in_s === null || s.next_run_in_s === undefined) return `auto every ${every} min${windowText} · next —`;
+    const when = s.in_window === false
+      ? `window opens in ${formatCountdown(s.next_run_in_s)}`
+      : `next ${formatCountdown(s.next_run_in_s)}`;
+    return `auto every ${every} min${windowText} · ${when}`;
+  }
+
+  function renderSchedule(snap) {
+    const sched = snap.schedule || {};
+    const running = !!(snap.engine && snap.engine.running);
+    const row = $('#routineSchedule');
+    row.textContent = scheduleLine(sched, running);
+    row.classList.toggle('on', !!sched.enabled);
+    const toggle = $('#routineAuto');
+    if (document.activeElement !== toggle) toggle.checked = !!sched.enabled;
+    toggle.disabled = !(snap.device && snap.device.connected) || state.scheduleBusy;
+  }
+
+  async function setScheduleEnabled(enabled) {
+    if (state.scheduleBusy) return;
+    state.scheduleBusy = true;
+    const toggle = $('#routineAuto');
+    toggle.disabled = true;
+    try {
+      const cfg = await api('/api/config');
+      cfg.schedule_enabled = !!enabled;
+      await api('/api/config', { method: 'PUT', body: cfg });
+      toast(enabled ? 'auto schedule on' : 'auto schedule off', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+      toggle.checked = !enabled;
+    } finally {
+      state.scheduleBusy = false;
+      if (state.snapshot) renderSnapshot();
+      else toggle.disabled = false;
+    }
+  }
+
+  $('#routineAuto').addEventListener('change', (ev) => {
+    setScheduleEnabled(ev.target.checked);
+  });
+
+  /* ── last stop frame thumbnail ───────────────────────────────── */
+  let stopFrameKey = '';
+
+  function renderStopFrames(frames) {
+    const list = Array.isArray(frames) ? frames : [];
+    const box = $('#routineFrame');
+    if (!list.length) {
+      box.hidden = true;
+      stopFrameKey = '';
+      return;
+    }
+    const latest = list[0];
+    const key = `${latest.name}:${latest.saved_at}`;
+    box.hidden = false;
+    if (key === stopFrameKey) return;
+    stopFrameKey = key;
+    $('#stopFrameName').textContent = latest.name;
+    const src = `/api/report/frames/latest?t=${encodeURIComponent(latest.saved_at || '')}`;
+    $('#stopFrameLink').href = src;
+    $('#stopFrameThumb').src = src;
+  }
+
+  $('#btnRunRoutine').addEventListener('click', async () => {
+    if (state.routineBusy) return;
+    state.routineBusy = true;
+    const btn = $('#btnRunRoutine');
+    btn.disabled = true;
+    try {
+      await api('/api/routine/run', { method: 'POST' });
+      toast('routine run started', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      state.routineBusy = false;
+      if (state.snapshot) renderSnapshot();
+      else btn.disabled = false;
+    }
+  });
+
+  /* ── check templates: score every template on the current frame ── */
+  function renderTplCheck(res) {
+    const box = $('#tplCheck');
+    const rows = (res && res.templates) || [];
+    box.hidden = false;
+    if (!rows.length) {
+      box.innerHTML = '<div class="routine-empty">no templates saved yet — capture one from the live screen</div>';
+      return;
+    }
+    const confidence = Number(res.confidence) || 0;
+    box.innerHTML = '<div class="tpl-check-head"><span>templates on this frame</span>'
+      + `<span class="muted">${rows.length} scored · ok ≥ ${confidence.toFixed(2)}</span></div>`
+      + rows.map((r) => {
+        const score = Number(r.score) || 0;
+        const pct = Math.max(0, Math.min(100, score * 100)).toFixed(1);
+        return `<div class="tpl-check-row"><span class="tpl-check-name" title="${esc(r.name)}">${esc(r.name)}</span>`
+          + `<span class="tpl-check-bar"><i class="${r.ok ? 'ok' : 'miss'}" style="width:${pct}%"></i></span>`
+          + `<span class="tpl-check-score">${score.toFixed(2)}</span>`
+          + `<span class="pill ${r.ok ? 'ok' : 'err'}">${r.ok ? 'ok' : 'below'}</span></div>`;
+      }).join('');
+  }
+
+  $('#btnCheckTpl').addEventListener('click', async () => {
+    if (state.tplCheckBusy) return;
+    state.tplCheckBusy = true;
+    $('#btnCheckTpl').disabled = true;
+    try {
+      renderTplCheck(await api('/api/templates/check'));
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      state.tplCheckBusy = false;
+      if (state.snapshot) renderSnapshot();
+      else $('#btnCheckTpl').disabled = false;
+    }
+  });
 
   /* ── probe panel ─────────────────────────────────────────────── */
   function resetProbe() {
@@ -315,6 +544,23 @@
     while (box.children.length > 400) box.firstElementChild.remove();
     if (stick) box.scrollTop = box.scrollHeight;
   }
+
+  const LOG_FILTERS = ['all', 'info', 'tap', 'warn', 'error'];
+
+  function applyLogFilter(filter) {
+    const value = LOG_FILTERS.includes(filter) ? filter : 'all';
+    $('#log').dataset.filter = value;
+    $$('#logFilters .filter-btn').forEach((btn) => {
+      const active = btn.dataset.filter === value;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  $('#logFilters').addEventListener('click', (event) => {
+    const btn = event.target.closest('.filter-btn');
+    if (btn) applyLogFilter(btn.dataset.filter);
+  });
 
   async function pollEvents() {
     try {
@@ -771,6 +1017,7 @@
       </td>
       <td class="c-cd"><input class="input sm a-cd" type="number" min="0" max="600000" step="50" value="${Number(action.cooldown_ms)}"></td>
       <td class="c-jit"><input class="input sm a-jit" type="number" min="0" max="100" step="5" value="${Number(action.cooldown_jitter_pct ?? 0)}" title="vary this action's cooldown by +- this percent after each fire (0 = exact)"></td>
+      <td class="c-settle"><input class="input sm a-settle" type="number" min="0" max="10000" step="50" value="${Number(action.settle_ms ?? 0)}" title="wait after this action's tap; 0 = global post-tap settle"></td>
       <td class="c-confirm"><input class="input sm a-confirm" type="number" min="1" max="10" step="1" value="${Number(action.confirm_ticks ?? 1)}" title="consecutive matching ticks before firing"></td>
       <td class="c-max"><input class="input sm a-max" type="number" min="0" max="1000000" step="1" value="${Number(action.max_fires ?? 0)}" title="fire at most N times per run (0 = unlimited)"></td>
       <td class="c-gone"><input type="checkbox" class="chk a-gone" title="wait until the template leaves the screen before firing again" ${action.require_gone ? 'checked' : ''}></td>
@@ -805,6 +1052,11 @@
       markDirty();
     });
     tr.querySelector('.a-cd').addEventListener('input', (ev) => { action.cooldown_ms = Number(ev.target.value || 0); markDirty(); });
+    tr.querySelector('.a-settle').addEventListener('input', (ev) => {
+      const n = Number(ev.target.value);
+      action.settle_ms = Number.isFinite(n) ? Math.max(0, Math.min(10000, Math.trunc(n))) : 0;
+      markDirty();
+    });
     tr.querySelector('.a-confirm').addEventListener('input', (ev) => {
       const n = Number(ev.target.value);
       action.confirm_ticks = Number.isFinite(n) ? Math.max(1, Math.min(10, n)) : 1;
@@ -890,8 +1142,29 @@
     $('#cfgReconnect').value = cfg.reconnect_after ?? 3;
     $('#cfgStopTemplate').innerHTML = stopTemplateOptions(cfg.stop_template ?? '');
     $('#cfgStopTemplate').value = cfg.stop_template ?? '';
+    $('#cfgQuietTemplate').innerHTML = stopTemplateOptions(cfg.quiet_template ?? '');
+    $('#cfgQuietTemplate').value = cfg.quiet_template ?? '';
+    $('#cfgStuckAfter').value = cfg.stuck_after_ticks ?? 0;
+    $('#cfgRecoverMax').value = cfg.recover_max ?? 3;
+    $('#cfgRecoverTap').value = Array.isArray(cfg.recover_tap) ? cfg.recover_tap.join(',') : (cfg.recover_tap ?? '');
+    $('#cfgMaxFailures').value = cfg.max_failures ?? 0;
+    $('#cfgRecoverTaps').value = Array.isArray(cfg.recover_taps)
+      ? cfg.recover_taps.map((point) => (Array.isArray(point) ? point.join(',') : String(point))).join('; ')
+      : '';
+    $('#cfgRecoverWait').value = cfg.recover_wait_ms ?? 0;
+    $('#cfgRecoverWaitMax').value = cfg.recover_wait_max_ms ?? 8000;
     $('#cfgAutoRestart').checked = cfg.auto_restart ?? false;
     $('#cfgAutoRestartWait').value = cfg.auto_restart_wait_s ?? 0;
+    $('#cfgScheduleEnabled').checked = cfg.schedule_enabled ?? false;
+    $('#cfgScheduleEvery').value = cfg.schedule_every_min ?? 60;
+    $('#cfgScheduleStart').value = cfg.schedule_window_start ?? '';
+    $('#cfgScheduleEnd').value = cfg.schedule_window_end ?? '';
+    $('#cfgSaveStopFrame').checked = cfg.save_stop_frame ?? true;
+    $('#cfgWebhookUrl').value = cfg.webhook_url ?? '';
+    const hookEvents = Array.isArray(cfg.webhook_events) ? cfg.webhook_events : ['stopped', 'failure_limit', 'auto_restart'];
+    $('#cfgWebhookStopped').checked = hookEvents.includes('stopped');
+    $('#cfgWebhookFailureLimit').checked = hookEvents.includes('failure_limit');
+    $('#cfgWebhookAutoRestart').checked = hookEvents.includes('auto_restart');
 
     const body = $('#actionsBody');
     body.innerHTML = '';
@@ -915,13 +1188,106 @@
   $('#cfgRetryBase').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.retry_base_ms = Number(ev.target.value || 1000); markDirty(); });
   $('#cfgRetryMax').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.retry_max_ms = Number(ev.target.value || 15000); markDirty(); });
   $('#cfgReconnect').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.reconnect_after = Number(ev.target.value || 3); markDirty(); });
+  $('#cfgMaxFailures').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.max_failures = Math.max(0, Math.min(10000, n));
+    markDirty();
+  });
   $('#cfgStopTemplate').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.stop_template = ev.target.value; markDirty(); });
+  $('#cfgQuietTemplate').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.quiet_template = ev.target.value; markDirty(); });
+  $('#cfgStuckAfter').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.stuck_after_ticks = Math.max(0, Math.min(1000, n));
+    markDirty();
+  });
+  $('#cfgRecoverMax').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.recover_max = Math.max(0, Math.min(100, n));
+    markDirty();
+  });
+  $('#cfgRecoverTap').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const raw = ev.target.value.trim();
+    state.draft.recover_tap = raw || null;
+    markDirty();
+  });
+  $('#cfgRecoverTaps').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    state.draft.recover_taps = ev.target.value.split(';').map((part) => part.trim()).filter(Boolean);
+    markDirty();
+  });
+  $('#cfgRecoverWait').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.recover_wait_ms = Math.max(0, Math.min(30000, n));
+    markDirty();
+  });
+  $('#cfgRecoverWaitMax').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 0));
+    state.draft.recover_wait_max_ms = Math.max(0, Math.min(120000, n));
+    markDirty();
+  });
   $('#cfgAutoRestart').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.auto_restart = ev.target.checked; markDirty(); });
   $('#cfgAutoRestartWait').addEventListener('input', (ev) => {
     if (!state.draft) return;
     const n = Math.round(Number(ev.target.value || 0));
     state.draft.auto_restart_wait_s = Math.max(0, Math.min(3600, n));
     markDirty();
+  });
+  $('#cfgScheduleEnabled').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.schedule_enabled = ev.target.checked; markDirty(); });
+  $('#cfgScheduleEvery').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    const n = Math.round(Number(ev.target.value || 60));
+    state.draft.schedule_every_min = Math.max(5, Math.min(1440, n));
+    markDirty();
+  });
+  $('#cfgScheduleStart').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.schedule_window_start = ev.target.value.trim(); markDirty(); });
+  $('#cfgScheduleEnd').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.schedule_window_end = ev.target.value.trim(); markDirty(); });
+  $('#cfgSaveStopFrame').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.save_stop_frame = ev.target.checked; markDirty(); });
+  $('#cfgWebhookUrl').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.webhook_url = ev.target.value.trim(); markDirty(); });
+
+  function syncWebhookEvents() {
+    if (!state.draft) return;
+    const list = [];
+    if ($('#cfgWebhookStopped').checked) list.push('stopped');
+    if ($('#cfgWebhookFailureLimit').checked) list.push('failure_limit');
+    if ($('#cfgWebhookAutoRestart').checked) list.push('auto_restart');
+    state.draft.webhook_events = list;
+    markDirty();
+  }
+  ['#cfgWebhookStopped', '#cfgWebhookFailureLimit', '#cfgWebhookAutoRestart'].forEach((sel) => {
+    $(sel).addEventListener('change', syncWebhookEvents);
+  });
+
+  $('#btnWebhookTest').addEventListener('click', async () => {
+    const btn = $('#btnWebhookTest');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    const out = $('#webhookTestOut');
+    out.textContent = 'sending…';
+    try {
+      const url = state.draft ? String(state.draft.webhook_url || '').trim() : '';
+      const res = await api('/api/webhook/test', { method: 'POST', body: { url } });
+      if (res && res.ok) {
+        toast('webhook test ok', 'ok');
+        out.textContent = `ok · ${res.detail || ''}`;
+      } else {
+        const detail = (res && res.detail) || 'unknown error';
+        toast(`webhook test failed: ${detail}`, 'err');
+        out.textContent = `failed · ${detail}`;
+      }
+    } catch (err) {
+      toast(`webhook test failed: ${err.message}`, 'err');
+      out.textContent = `failed · ${err.message}`;
+    } finally {
+      delete btn.dataset.busy;
+      btn.disabled = false;
+    }
   });
 
   $('#btnAddAction').addEventListener('click', () => {

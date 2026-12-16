@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from crkwraith.config import ActionSpec, Config
 from crkwraith.demo import BUTTONS
-from crkwraith.probe import probe_actions
+from crkwraith.probe import check_templates, probe_actions
 from crkwraith.server import create_app
 from crkwraith.state import AppState
 from crkwraith.templates import TemplateStore
@@ -289,3 +289,47 @@ def test_probe_actions_grayscale_uses_luminance_only(tmp_path):
     assert colour_entry["score"] < colour_cfg.actions[0].threshold
     assert colour_entry["score"] < gray_entry["score"]
     assert colour_entry["missing"] is False
+
+
+# -- check_templates: score every stored template on one frame -------------
+
+def test_check_templates_scores_every_template_best_first(tmp_path):
+    screen, store = synthetic(tmp_path)
+    cfg = Config(confidence=0.95, actions=[]).normalised()
+    # a second template that is not on the screen at all
+    other = np.random.default_rng(22).integers(0, 255, (30, 40, 3), dtype=np.uint8)
+    ok, buf = cv2.imencode(".png", other)
+    assert ok
+    store.save_png("ghost", buf.tobytes())
+    rows = check_templates(screen, cfg, store)
+    assert [r["name"] for r in rows] == ["button", "ghost"]
+    button, ghost = rows
+    assert set(button) == {"name", "score", "ok", "point"}
+    assert button["score"] > 0.99 and button["ok"] is True
+    assert button["point"] == [560, 424]
+    assert ghost["ok"] is False and ghost["score"] < 0.95
+    assert rows == sorted(rows, key=lambda r: (-r["score"], r["name"]))
+
+
+def test_check_templates_uses_confidence_threshold_and_grayscale(tmp_path):
+    screen, store = synthetic(tmp_path)
+    # a slightly damaged copy of the patch: high score, but below a strict threshold
+    noisy = screen[400:448, 500:620].copy()
+    noisy[::4, :, :] = 0
+    ok, buf = cv2.imencode(".png", noisy)
+    assert ok
+    store.save_png("almost", buf.tobytes())
+    strict = Config(confidence=0.999, match_grayscale=True, actions=[]).normalised()
+    rows = {r["name"]: r for r in check_templates(screen, strict, store)}
+    assert set(rows) == {"button", "almost"}
+    assert rows["button"]["score"] > 0.99 and rows["button"]["ok"] is True
+    assert rows["almost"]["ok"] is False and rows["almost"]["score"] > 0.5
+    loose = Config(confidence=0.4, match_grayscale=True, actions=[]).normalised()
+    rows = {r["name"]: r for r in check_templates(screen, loose, store)}
+    assert rows["almost"]["ok"] is True and rows["button"]["ok"] is True
+
+
+def test_check_templates_is_empty_without_templates(tmp_path):
+    empty = TemplateStore(tmp_path / "templates")
+    rows = check_templates(np.zeros((180, 320, 3), np.uint8), Config(actions=[]).normalised(), empty)
+    assert rows == []

@@ -111,6 +111,9 @@ def main() -> int:
                       stat: g('.stat span', 'textTransform'),
                       title: g('.card-title', 'textTransform'),
                       field: g('.field > span', 'textTransform'),
+                      today: g('.today-cell span', 'textTransform'),
+                      schedule: g('.routine-schedule', 'textTransform'),
+                      frame: g('.routine-frame-label', 'textTransform'),
                     },
                     btnDur: secs(g('.btn', 'transitionDuration')),
                     navDur: secs(g('.nav-btn', 'transitionDuration')),
@@ -185,6 +188,8 @@ def main() -> int:
                 page.click("#btnUpdateCheck")
                 wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('v9.9.9 is out')")
                 check(page.get_attribute("#updStatus", "class") == "update-status new", "newer release is reported")
+                check(page.locator("#todayStrip .today-cell").count() == 3, "today strip has three header cells")
+                check(page.inner_text("#todayStrip").count("today") == 3, "today cells are labelled runs, taps and failures")
                 page.click("#btnUpdateCheck")
                 wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('could not reach github')")
                 check(page.get_attribute("#updStatus", "class") == "update-status err", "update check error is shown")
@@ -208,6 +213,22 @@ def main() -> int:
                 check(page.inner_text("#btnConnect") == "connect" and page.is_enabled("#btnConnect"),
                       "connect button shows the server error and returns to idle")
                 page.unroute("**/api/device/connect")
+
+                # ── routine card: clear error when the setup is not a routine ──
+                check(page.locator("#btnRunRoutine").count() == 1 and page.locator("#routineTimeline").count() == 1
+                      and page.locator("#runsBody").count() == 1, "routine card sits in the control column")
+
+                def routine_route(route):
+                    route.fulfill(status=400, content_type="application/json",
+                                  body=json.dumps({"detail": "routine is not set up — set a stop template so the run can end on its own"}))
+
+                page.route("**/api/routine/run", routine_route)
+                page.click("#btnRunRoutine")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.err')]"
+                                 ".some(t => t.textContent.includes('routine is not set up'))")
+                wait_until(page, "() => !document.querySelector('#btnRunRoutine').disabled")
+                check(True, "run routine once shows the clear error and comes back enabled")
+                page.unroute("**/api/routine/run")
 
                 # ── probe + engine start/stop + fires + log export ──
                 page.click("#btnProbe")
@@ -275,6 +296,20 @@ def main() -> int:
                 check(get_json(base, "/api/state")["engine"]["running"] is False,
                       "stop after pause/resume stops the engine")
 
+                # ── routine card shows the live step timeline, per-step timing and run history ──
+                wait_until(page, "() => document.querySelectorAll('#routineTimeline .step-chip').length >= 1")
+                wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
+                chips = page.evaluate("() => [...document.querySelectorAll('#routineTimeline .step-chip')].map(c => c.textContent)")
+                check(any("ms" in c or "start" in c for c in chips), f"step timeline carries per-step timing ({chips[:3]})")
+                row_text = page.inner_text("#runsBody .run-row")
+                check("taps" in row_text and "fail" in row_text, f"run history row carries taps and failures ({row_text})")
+                state_hist = get_json(base, "/api/state")["engine"]
+                check(len(state_hist["history"]) >= 1 and len(state_hist["recent"]) >= 1,
+                      "engine state exposes recent steps and finished-run history")
+                wait_until(page, "() => Number(document.querySelector('#todayRuns').textContent) >= 1")
+                check(int(page.inner_text("#todayTaps")) >= 1,
+                      "header today strip counts runs and taps from finished runs")
+
                 # ── copy log: the clipboard stub receives the formatted event text ──
                 page.evaluate("""() => {
                   window.__copied = null;
@@ -325,14 +360,17 @@ def main() -> int:
                 # ── actions editor: add, validation error, save, export, import ──
                 page.click('.nav-btn[data-view="actions"]')
                 wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 4")
-                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 14
+                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 15
                       and page.locator("#actionsTable thead th.c-max").inner_text().strip() == "max",
-                      "action table header carries the max column (14 columns)")
+                      "action table header carries the max, settle and jitter columns (15 columns)")
+                check(page.locator("#actionsTable thead th.c-settle").inner_text().strip() == "settle ms",
+                      "action table header carries the settle column")
                 check(page.locator("#actionsTable thead th.c-jit").inner_text().strip() == "±%"
                       and page.evaluate(
                           "() => { const h = [...document.querySelectorAll('#actionsTable thead th')]"
-                          ".map(t => t.textContent.trim()); return h.indexOf('±%') === h.indexOf('cooldown ms') + 1; }"),
-                      "cooldown jitter column sits right after the cooldown column")
+                          ".map(t => t.textContent.trim()); return h.indexOf('±%') === h.indexOf('cooldown ms') + 1"
+                          " && h.indexOf('settle ms') === h.indexOf('±%') + 1; }"),
+                      "cooldown jitter column sits right after the cooldown column, settle after it")
                 check(page.locator("#actionsTable thead th.c-gate").inner_text().strip() == "gate",
                       "action table header carries the gate column")
                 check(page.evaluate(
@@ -349,6 +387,8 @@ def main() -> int:
                       and page.get_attribute("#actionsBody tr:last-child .a-jit", "min") == "0"
                       and page.get_attribute("#actionsBody tr:last-child .a-jit", "max") == "100",
                       "new action row starts with cooldown jitter 0 in a 0-100 input")
+                check(page.locator("#actionsBody tr:last-child .a-settle").input_value() == "0",
+                      "new action row starts with settle 0")
                 check(page.evaluate(
                     "() => { const s = document.querySelector('#actionsBody tr:last-child .a-gate');"
                     " return s.value === '' && s.selectedOptions[0].textContent.trim() === '(none)'; }"),
@@ -366,6 +406,7 @@ def main() -> int:
                 page.locator("#actionsBody tr:last-child .a-template").select_option("play")
                 page.locator("#actionsBody tr:last-child .a-max").fill("2")
                 page.locator("#actionsBody tr:last-child .a-jit").fill("25")
+                page.locator("#actionsBody tr:last-child .a-settle").fill("150")
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')].some(t => t.textContent.includes('config saved'))")
                 check(len(get_json(base, "/api/config")["actions"]) == 5, "save config stores the new action")
@@ -373,6 +414,8 @@ def main() -> int:
                       "max fires input saves max_fires to the config")
                 check(get_json(base, "/api/config")["actions"][-1].get("cooldown_jitter_pct") == 25,
                       "cooldown jitter input saves cooldown_jitter_pct to the config")
+                check(get_json(base, "/api/config")["actions"][-1]["settle_ms"] == 150,
+                      "per-action settle input saves settle_ms to the config")
                 toast_seq = page.evaluate(
                     "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
                     ".map(t => Number(t.dataset.seq || 0)))")
@@ -484,6 +527,168 @@ def main() -> int:
                           lambda c: c.get("auto_restart") is False and c.get("auto_restart_wait_s") == 0)
                 check(True, "auto restart off and wait 0 save back to the config")
 
+                # ── stuck recovery settings: quiet template + blind point save through the config ──
+                page.wait_for_timeout(900)   # let the previous save's pollState settle before editing again
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.select_option("#cfgQuietTemplate", "play")
+                page.fill("#cfgStuckAfter", "2")
+                page.fill("#cfgRecoverMax", "2")
+                page.fill("#cfgRecoverTap", "1120,640")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("quiet_template") == "play" and c.get("stuck_after_ticks") == 2
+                          and c.get("recover_max") == 2 and c.get("recover_tap") == [1120, 640])
+                check(True, "quiet template and stuck recovery settings save to the config")
+                check(page.evaluate("() => document.querySelector('#cfgRecoverTap').value === '1120,640'"),
+                      "recovery tap comes back into the settings input")
+
+                # ── retry cap + recovery sequence: new engine settings save and come back ──
+                page.wait_for_timeout(900)
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.fill("#cfgMaxFailures", "3")
+                page.fill("#cfgRecoverTaps", "1120,640; 1090,620")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("max_failures") == 3
+                          and c.get("recover_taps") == [[1120, 640], [1090, 620]])
+                check(True, "max failures and recovery sequence save to the config")
+                check(page.evaluate(
+                    "() => document.querySelector('#cfgMaxFailures').value === '3'"
+                    " && document.querySelector('#cfgRecoverTaps').value === '1120,640; 1090,620'"),
+                    "max failures and recovery sequence come back into the inputs")
+                check(page.input_value("#cfgRecoverWait") == "0" and page.input_value("#cfgRecoverWaitMax") == "8000",
+                      "recovery backoff starts at 0 / 8000 ms")
+                page.fill("#cfgRecoverWait", "250")
+                page.fill("#cfgRecoverWaitMax", "4000")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("recover_wait_ms") == 250 and c.get("recover_wait_max_ms") == 4000)
+                check(page.evaluate(
+                    "() => document.querySelector('#cfgRecoverWait').value === '250'"
+                    " && document.querySelector('#cfgRecoverWaitMax').value === '4000'"),
+                    "recovery backoff fields save and come back")
+                page.wait_for_timeout(900)
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.fill("#cfgMaxFailures", "0")
+                page.fill("#cfgRecoverTaps", "")
+                page.fill("#cfgRecoverWait", "0")
+                page.fill("#cfgRecoverWaitMax", "8000")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("max_failures") == 0 and c.get("recover_taps") == []
+                          and c.get("recover_wait_ms") == 0 and c.get("recover_wait_max_ms") == 8000)
+                check(True, "clearing max failures, recovery sequence and backoff saves back")
+
+                # ── scheduler, stop frame and webhook settings: save, come back, send test ──
+                page.wait_for_timeout(600)
+                check(page.is_checked("#cfgSaveStopFrame"), "save stop frame toggle defaults on")
+                check(not page.is_checked("#cfgScheduleEnabled") and page.input_value("#cfgScheduleEvery") == "60",
+                      "schedule settings start off with 60 min")
+                check(all(page.is_checked(sel) for sel in
+                          ("#cfgWebhookStopped", "#cfgWebhookFailureLimit", "#cfgWebhookAutoRestart")),
+                      "all three webhook events start checked")
+                page.fill("#cfgScheduleEvery", "15")
+                page.fill("#cfgScheduleStart", "08:00")
+                page.fill("#cfgScheduleEnd", "23:00")
+                page.fill("#cfgWebhookUrl", "http://127.0.0.1:9/hook")
+                page.locator("label:has(#cfgWebhookAutoRestart)").click()
+                page.locator("label:has(#cfgScheduleEnabled)").click()
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("schedule_enabled") is True and c.get("schedule_every_min") == 15
+                          and c.get("schedule_window_start") == "08:00" and c.get("schedule_window_end") == "23:00"
+                          and c.get("webhook_url") == "http://127.0.0.1:9/hook"
+                          and c.get("webhook_events") == ["stopped", "failure_limit"])
+                check(True, "schedule, window, webhook url and events save to the config")
+                check(page.evaluate(
+                    "() => document.querySelector('#cfgScheduleEvery').value === '15'"
+                    " && document.querySelector('#cfgScheduleStart').value === '08:00'"
+                    " && document.querySelector('#cfgScheduleEnd').value === '23:00'"
+                    " && document.querySelector('#cfgWebhookUrl').value === 'http://127.0.0.1:9/hook'"
+                    " && document.querySelector('#cfgScheduleEnabled').checked === true"),
+                    "saved schedule and webhook values come back into the inputs")
+                page.click('.nav-btn[data-view="control"]')
+                wait_until(page, "() => document.querySelector('#routineSchedule').textContent.includes('auto every 15 min')")
+                check("window 08:00–23:00" in page.inner_text("#routineSchedule")
+                      and page.is_checked("#routineAuto"),
+                      f"routine card shows the schedule row and auto toggle ({page.inner_text('#routineSchedule')})")
+                payloads = iter([
+                    {"ok": True, "detail": "HTTP 204", "url": "http://127.0.0.1:9/hook", "status": 200},
+                    {"ok": False, "detail": "HTTP 500", "url": "http://127.0.0.1:9/hook", "status": 200},
+                ])
+                seen_bodies: list[dict] = []
+
+                def webhook_test_route(route):
+                    seen_bodies.append(route.request.post_data_json)
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps(next(payloads)))
+
+                page.route("**/api/webhook/test", webhook_test_route)
+                page.click('.nav-btn[data-view="actions"]')
+                wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length >= 1")
+                check(page.inner_text("#btnWebhookTest") == "send test", "send test button is in the webhook settings")
+                page.click("#btnWebhookTest")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('webhook test ok'))")
+                wait_until(page, "() => document.querySelector('#webhookTestOut').textContent.includes('ok')")
+                check(seen_bodies[-1] == {"url": "http://127.0.0.1:9/hook"},
+                      "send test posts the draft webhook url")
+                page.click("#btnWebhookTest")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.err')]"
+                                 ".some(t => t.textContent.includes('webhook test failed'))")
+                wait_until(page, "() => document.querySelector('#webhookTestOut').textContent.includes('failed')")
+                check(True, "webhook test failure shows a failed toast and status line")
+                page.unroute("**/api/webhook/test")
+                # the auto toggle in the Routine card flips the same saved setting off
+                page.click('.nav-btn[data-view="control"]')
+                wait_until(page, "() => document.querySelector('#routineAuto').checked === true")
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.locator("label:has(#routineAuto)").click()
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config", lambda c: c.get("schedule_enabled") is False)
+                wait_until(page, "() => document.querySelector('#routineSchedule').textContent === 'auto off'")
+                check(not page.is_checked("#routineAuto"), "routine card auto toggle turns the schedule off")
+                # turn the saved settings back to defaults for the rest of the run
+                page.click('.nav-btn[data-view="actions"]')
+                wait_until(page, "() => document.querySelector('#cfgTick').value === '555'")
+                page.fill("#cfgScheduleEvery", "60")
+                page.fill("#cfgScheduleStart", "")
+                page.fill("#cfgScheduleEnd", "")
+                page.fill("#cfgWebhookUrl", "")
+                page.locator("label:has(#cfgWebhookAutoRestart)").click()
+                page.wait_for_timeout(700)
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("schedule_every_min") == 60 and c.get("webhook_url") == ""
+                          and c.get("webhook_events") == ["stopped", "failure_limit", "auto_restart"])
+                check(True, "schedule and webhook settings clear back to defaults")
+
                 # ── templates view: grid + delete ──
                 page.click('.nav-btn[data-view="templates"]')
                 wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 4")
@@ -516,8 +721,131 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
                 wait_until(page, "() => document.querySelector('#stream').naturalWidth > 0", timeout=12000)
                 check(True, "mjpeg live feed paints in the preview")
-                check(len(expected_400) == 2, f"only the two intended 400s hit the console ({len(expected_400)})")
+                # three intended 400s: duplicate action name, connect error stub, routine-not-set-up stub
+                check(len(expected_400) == 3, f"only the three intended 400s hit the console ({len(expected_400)})")
                 check(not errors, f"no console or page errors ({errors})")
+                browser.close()
+
+    # ── full routine dashboard: run routine once, timeline, stop reason, history, rerun ──
+    with tempfile.TemporaryDirectory(prefix="crk-ui-routine-") as rtmp:
+        with demo_server(Path(rtmp), routine=True) as base:
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1600, "height": 1000})
+                errors: list[str] = []
+                page.on("pageerror", lambda exc: errors.append(f"pageerror: {exc}"))
+                page.goto(base + "/", wait_until="domcontentloaded")
+                wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
+                wait_until(page, "() => !document.querySelector('#btnRunRoutine').disabled")
+
+                # ── check templates: score every template on the live frame ──
+                total_tpl = len(get_json(base, "/api/templates"))
+                page.click("#btnCheckTpl")
+                wait_until(page, f"() => document.querySelectorAll('#tplCheck .tpl-check-row').length === {total_tpl}")
+                check(page.evaluate("() => !document.querySelector('#tplCheck').hidden"),
+                      "check templates button shows the score panel")
+                first_row = page.inner_text("#tplCheck .tpl-check-row")
+                check("ok" in first_row and "1.00" in first_row, f"best template scores 1.00 on its own scene ({first_row})")
+                check(page.evaluate(
+                    "() => [...document.querySelectorAll('#tplCheck .tpl-check-score')]"
+                    ".map(e => Number(e.textContent)).every((v, i, a) => i === 0 || a[i - 1] >= v)"),
+                    "template scores are sorted best first")
+                check(page.locator("#tplCheck .tpl-check-bar i").first.get_attribute("style").find("width:") >= 0,
+                      "template scores draw a bar")
+                check(page.evaluate(
+                    "() => [...document.querySelectorAll('#tplCheck .tpl-check-row .pill')]"
+                    ".every(p => ['ok', 'below'].includes(p.textContent.trim()))"),
+                    "every template row has an ok or below badge")
+
+                page.click("#btnRunRoutine")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('routine run started'))")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                wait_until(page, "() => document.querySelectorAll('#routineTimeline .step-chip').length >= 2", timeout=10000)
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'"
+                                 " && document.querySelector('#routineStop').textContent.startsWith('stopped — stop template matched')",
+                           timeout=30000)
+                check(True, "run routine once runs to the stop template and shows the stop reason")
+                check(len(get_json(base, "/api/state")["engine"]["history"]) == 1,
+                      "first routine run is archived in the run history")
+                # stop-frame snapshot: saved by the engine, listed over HTTP and shown in the Routine card
+                wait_until(page, "() => !document.querySelector('#routineFrame').hidden")
+                wait_until(page, "() => document.querySelector('#stopFrameThumb').naturalWidth > 0", timeout=8000)
+                frame_src = page.get_attribute("#stopFrameThumb", "src")
+                check("/api/report/frames/latest" in frame_src, "routine card shows the last stop frame thumb")
+                check(page.inner_text("#stopFrameName").endswith(".png"),
+                      "stop frame thumb names the saved snapshot")
+                frame_state = get_json(base, "/api/state")
+                frame_list = get_json(base, "/api/report/frames")
+                check(frame_list["count"] >= 1 and frame_list["latest"] == frame_state["stop_frames"][0]["name"],
+                      "stop frame endpoint lists the snapshot saved by the routine stop")
+                with urllib.request.urlopen(base + "/api/report/frames/latest", timeout=10) as res:
+                    check(res.status == 200 and res.headers.get("content-type") == "image/png" and len(res.read()) > 100,
+                          "latest stop frame endpoint serves a PNG")
+                # today strip counts the finished routine run from the server summary
+                wait_until(page, "() => document.querySelector('#todayRuns').textContent === '1'")
+                check(page.inner_text("#todayTaps") == "19" and page.inner_text("#todayFailures") == "0",
+                      "header today strip shows runs, taps and failures for the day")
+                check(page.inner_text("#routineSchedule") == "auto off", "routine schedule row starts off")
+                steps = page.evaluate("() => [...document.querySelectorAll('#routineTimeline .step-chip')].map(c => c.textContent)")
+                check(any("rewards" in s for s in steps) and any("stuck-recovery" in s for s in steps),
+                      f"step timeline lists the routine steps incl the popup recovery ({steps[:3]})")
+                check(any("ms" in s for s in steps), "step chips show per-step timing in ms")
+                wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
+                row_text = page.inner_text("#runsBody .run-row")
+                check("taps" in row_text and "stop template matched" in row_text,
+                      f"run history row shows taps and the stop reason ({row_text})")
+                page.click("#btnRunRoutine")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'"
+                                 " && document.querySelectorAll('#runsBody .run-row').length >= 2", timeout=30000)
+                after = get_json(base, "/api/state")["engine"]
+                check(len(after["history"]) == 2 and after["taps"] == 19,
+                      f"run routine once resets the scene and taps the whole routine again ({after['taps']} taps)")
+                wait_until(page, "() => document.querySelector('#todayRuns').textContent === '2'")
+                check(page.inner_text("#todayTaps") == "38",
+                      "today strip adds each finished run to the day totals")
+                timeline = page.evaluate("() => document.querySelectorAll('#routineTimeline .step-chip').length")
+                check(2 <= timeline <= 12, f"step timeline stays bounded ({timeline} chips)")
+                check(after.get("stop_kind") == "stop_template",
+                      f"engine state carries the stop kind ({after.get('stop_kind')!r})")
+                timing_rows = page.evaluate(
+                    "() => [...document.querySelectorAll('#routineTiming .timing-row')].map(r => r.textContent)")
+                check(len(timing_rows) >= 2 and all("ms" in t for t in timing_rows),
+                      f"scene timing bars show average gap in ms ({timing_rows[:3]})")
+                check(page.evaluate(
+                    "() => [...document.querySelectorAll('#routineTiming .timing-bar i')]"
+                    ".every(b => /width:\\s*\\d+%/.test(b.getAttribute('style') || ''))"),
+                    "scene timing bars have a width")
+
+                # ── log filter: only the chosen kind of line stays visible ──
+                log_counts = get_json(base, "/api/events?since=0")["events"]
+                kinds = {ev["level"] for ev in log_counts}
+                check("tap" in kinds and "info" in kinds, f"log has info and tap lines ({sorted(kinds)})")
+                page.click('#logFilters .filter-btn[data-filter="tap"]')
+                check(page.evaluate(
+                    "() => document.querySelector('#log').dataset.filter === 'tap'"
+                    " && document.querySelector('#logFilters .filter-btn[data-filter=\"tap\"]').getAttribute('aria-pressed') === 'true'"),
+                    "log filter tap button is pressed")
+                vis = page.evaluate("""() => {
+                  const shown = (sel) => {
+                    const el = document.querySelector('#log ' + sel);
+                    return el ? getComputedStyle(el).display !== 'none' : false;
+                  };
+                  return {tap: shown('.log-line.tap'), info: shown('.log-line.info')};
+                }""")
+                check(vis["tap"] is True and vis["info"] is False,
+                      f"tap filter keeps tap lines and hides info lines ({vis})")
+                page.click('#logFilters .filter-btn[data-filter="all"]')
+                vis = page.evaluate("""() => {
+                  const shown = (sel) => {
+                    const el = document.querySelector('#log ' + sel);
+                    return el ? getComputedStyle(el).display !== 'none' : false;
+                  };
+                  return {tap: shown('.log-line.tap'), info: shown('.log-line.info')};
+                }""")
+                check(vis["tap"] is True and vis["info"] is True, "all filter shows every log line again")
+                check(not errors, f"no page errors in the routine dashboard ({errors})")
                 browser.close()
 
     print(f"\nui check: {len(PASSES)} checks passed")

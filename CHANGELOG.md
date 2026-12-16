@@ -1,5 +1,66 @@
 # Changelog
 
+## 1.20.0 — 2026-12-15
+
+### Added
+
+- **Per-action cooldown jitter** — `ActionSpec.cooldown_jitter_pct` (`crkwraith/config.py`, int `0..100`, default `0`; `to_json`; `from_json` via `_as_int_default`). After each fire the engine picks the wait that fire will take as `cooldown_ms * (1 ± pct/100)` with the engine's own RNG (`Engine._next_cooldown`, stored in `_cooldown_for` and cleared with `_fired` on reset, epoch change and auto-restart), so repeated taps are not a fixed metronome. `0` keeps the exact `cooldown_ms`. Actions table gains a `±%` column (`.a-jit`, 0–100, `#btnAddAction` default `0`).
+
+### Tests
+
+- 379 → 382 (+3). Per file: adb 20, changelog 11, config 81 (+1), doctor 28, engine 85 (+2), frames 9, matcher 19, presets 6, probe 12, profiles 28, recovery_scenes 8, report 11, routine 14, schedule 11, server 19, templates 11, webhook 9 = 382. New coverage: `cooldown_jitter_pct` default/null/numeric string/clamp 0..100/round-trip/disk (config); `_next_cooldown` inside `cooldown_ms * (1 ± pct)`, `0` exact, and real fire gaps inside the jitter window (engine). `tools/ui_check.py` 143 → 146 (`±%` header after `cooldown ms` with `settle ms` after it, new row 0 in a 0–100 input, the input saves `cooldown_jitter_pct: 25`).
+
+## 1.19.0 — 2026-12-15
+
+### Added
+
+- **Recovery backoff** — `Config.recover_wait_ms` (0–30 000, default 0 = off) and `Config.recover_wait_max_ms` (0–120 000, default 8000, never below the base). Before each stuck-recovery tap the engine waits `min(max, base * 2 ** consecutive_recoveries)`; the step resets when a real action fires and the wait is sliced so manual Stop or a config swap cuts it short. Logs `stuck recovery · backoff Nms (attempt K)` before the tap. Clamps, JSON round-trip and `crk-daily.json` (300 ms base, 6000 ms cap) included; `#cfgRecoverWait` / `#cfgRecoverWaitMax` added to Settings.
+- **Demo scenes** — `DemoDevice` adds `disconnect` (retry button), `popup` (close corner), `mail` (claim all / close) and `battle` (no buttons); any trap-scene button returns to `resume_scene`. They render and tap headlessly for tests and proofs.
+- **Stuck recovery proof** — `tools/stuck_check.py` (CI `test` job) builds templates from the demo, runs popup + disconnect traps end-to-end with the real engine, then proves the exhausted path stops cleanly. `tests/test_recovery_scenes.py` (+8 tests) covers scene taps, `resume_scene`, backoff config defaults/round-trip/clamps, doubling/cap/exhaustion, trap recovery with reset, quiet battle, Stop cutting a 5 s backoff and mail template isolation. `tools/ui_check.py` 141 → 143 checks (backoff fields default, save and clear).
+
+### Pending on real MuMu
+
+- ADB connection, templates captured from the live game and a real run to confirm the popup/disconnect close points. Everything above is verified only on the synthetic device.
+
+## 1.18.0 — 2026-12-15
+
+### Added
+
+- **Routine scheduler** — `Config.schedule_enabled` (default false), `schedule_every_min` (5–1440, default 60) and optional `schedule_window_start` / `schedule_window_end` (`HH:MM`, both ends or neither, start != end; past-midnight windows wrap, half-open). `crkwraith/scheduler.py` holds the pure clock helpers (`parse_hhmm`, `in_window`, `seconds_to_window`, `next_eligible_at`). `AppState.scheduler_start()` runs the `crk-scheduler` daemon thread (0.25 s tick, started from the FastAPI lifespan) over `AppState.schedule_tick(now)`, which calls `engine_run_routine()` when the schedule is armed, the engine is idle and the clock is inside the window. Enabling arms a run due now when idle; a running loop arms the next run a full interval after it ends; manual **Stop** resets the timer to a full interval from now. A routine that cannot start (no stop template, missing templates, already running) is logged once and retried after 30 s. `/api/state` exposes `schedule{enabled, every_min, window_start, window_end, in_window, next_run_at, next_run_in_s}`. The Routine card adds an **auto** toggle (`#routineAuto`, saves `schedule_enabled` through `/api/config`) and a row (`#routineSchedule`: `auto off` / `auto every N min · window HH:MM–HH:MM · next mm:ss` / `running now` / `window opens in mm:ss`). Settings grid adds `#cfgScheduleEnabled`, `#cfgScheduleEvery`, `#cfgScheduleStart`, `#cfgScheduleEnd`.
+- **Webhook notifications** — `Config.webhook_url` (http/https with host, blank = off, max 2048 chars) and `Config.webhook_events` (subset of `stopped`, `failure_limit`, `auto_restart`; canonical order, deduped; missing/null = all three; unknown names raise). `crkwraith/webhook.py`: `webhook_payload(event, reason, taps, runtime_s, dry)` builds `{content, event, reason, taps, runtime_s, dry}` with the Discord-compatible `content` line `crk-wraith · [dry run · ]<event> — <reason>` (cap 1800); `post_webhook(url, payload, timeout=3.0)` POSTs JSON once and returns `(ok, detail)` without raising; `WebhookNotifier.notify(...)` delivers off the engine thread, skips unsubscribed events, logs `webhook sent · <event>` on success and `webhook failed · <event> · <detail>` once per event/reason; `WebhookNotifier.test(url)` validates and POSTs `{event: "test"}` synchronously. `Engine` takes `on_event(event, reason, taps, runtime_s, dry)`: a natural stop sends `stopped` (`failure_limit` when `stop_kind == failure_limit`), an auto-restart sends `auto_restart` and no `stopped`, manual Stop sends nothing. Settings grid adds `#cfgWebhookUrl`, event toggles `#cfgWebhookStopped` / `#cfgWebhookFailureLimit` / `#cfgWebhookAutoRestart`, and **send test** (`#btnWebhookTest`, `#webhookTestOut`) posting the draft URL to `POST /api/webhook/test` (body `{url?}`; blank uses the saved URL) with `webhook test ok` / `webhook test failed: …` toasts; the route always answers 200 with `{ok, detail, url, status}`.
+- **Stop-frame snapshot** — `Config.save_stop_frame` (default true): on a natural stop the engine passes its last colour capture to `on_stop_frame(frame, reason)`; `AppState.save_stop_frame(frame, reason, now)` writes `reports/stop-<YYYYMMDD-HHMMSS-mmm>.png` atomically (`-2`, `-3` suffix on the same ms), prunes to the newest 10 and logs `stop frame saved: <name> — <reason>`. Manual Stop saves nothing. `GET /api/report/frames` lists `{frames: [{name, url, bytes, saved_at}], count, latest}` newest first; `GET /api/report/frames/latest` returns the newest PNG (404 when none); `GET /api/report/frames/{name}` serves a name-checked PNG. `/api/state` carries `stop_frames`; the report JSON and markdown sheet (row `last stop frame`, section `## Stop frames`) list them; the Routine card shows the `last stop frame` thumbnail (`#routineFrame`, `#stopFrameThumb`, `#stopFrameName`). Settings grid adds `#cfgSaveStopFrame`.
+- **Today strip** — `AppState._today_summary()` sums the local day from `engine.history()` (runs ended today) plus the live run when the engine is running and started today; a finished run is not counted twice and a run that began yesterday does not leak into today. `/api/state` exposes `today{date, runs, taps, failures}`; the header shows `#todayRuns`, `#todayTaps`, `#todayFailures`.
+- **Daily preset** — `presets/crk-daily.json`: schedule on (60 min, 08:00–23:00), webhook placeholder URL with all three events, stop frame on, `max_failures` 5, `recover_taps` `1120,640` then `1090,620`, `quiet_template` battle, `recover_max` 2, `max_runtime_s` 600, same eight template names as the farm preset. Replace the placeholder URL before use.
+
+### Fixed
+
+- `save_stop_frame` and `schedule_enabled` normalise through `_as_bool` so `"false"` / `"0"` strings in JSON do not flip on; the markdown report keeps every existing section and appends `## Stop frames`.
+
+### Tests
+
+- 335 → 371 (+36), sixteen files: adb 20, changelog 11, config 80 (+6), doctor 28, engine 83, frames 9 (new), matcher 19, presets 6 (+1), probe 12, profiles 28, report 11, routine 14, schedule 11 (new), server 19, templates 11, webhook 9 (new).
+- `tests/test_schedule.py` (11): clock helpers (day, overnight, half-open, `seconds_to_window`, `next_eligible_at`), fake-clock state machine (due now -> running -> interval after finish -> second run, off clears timer, Stop resets interval, window holds overdue run until it opens, window blocks outside hours, blocked routine retries in 30 s and warns once, enabling while running arms after it ends) and the real routine over HTTP (`PUT /api/config` toggle, scheduler starts routine, history archived, next run armed at 300 s, today 1 run / 19 taps, stop frame saved and served).
+- `tests/test_webhook.py` (9): payload fields/cap, loopback HTTP stub delivery (path, headers, JSON, 200/500, refused connection), notifier subscription and log-once throttle, background delivery, `test()` validation, engine events for `stopped` / `failure_limit` / `auto_restart` (no `stopped` on auto-restart) plus the stop-frame callback, `POST /api/webhook/test` with saved URL fallback and failure replies, state wiring of configured events.
+- `tests/test_frames.py` (9): PNG write, newest-10 prune, same-ms suffix, toggle off, None guard, frames/latest/by-name endpoints, safe-name checks, report JSON/markdown, routine stop saving one 1280x720 frame while manual Stop saves none, today summary (history + live run, yesterday excluded, midnight crossing), snapshot defaults.
+- `tests/test_config.py` (+6) and `tests/test_presets.py` (+1): defaults, disk round-trip, clamps and string booleans, window validation, webhook URL/events validation, legacy defaults; daily preset fields and shared template names.
+- `tools/ui_check.py` 120 → 141 checks: lowercase labels for the new rows, today strip cells and live counts, schedule row + **auto** toggle saving `schedule_enabled` off, schedule/window/webhook fields saving and returning, **send test** ok/failed toasts and status lines, stop-frame thumbnail, frames list/latest PNG, settings reset.
+
+
+## 1.17.0 — 2026-12-15
+
+### Added
+
+- **Retry cap** — `Config.max_failures` (0–10 000, default 0 = unlimited): after this many consecutive failed ticks the loop stops with `failure limit reached (N failed ticks)` and `stop_kind: failure_limit`; with `auto_restart` on, the fresh run starts instead. A successful reconnect resets the streak, and the last failure does not sit out the backoff.
+- **Recovery sequence** — `Config.recover_taps` (up to 4 points, `"x,y"` strings or `[x, y]`): each stuck recovery taps the next point in order, wrapping around, so one popup can try a corner then a second close button before the budget (`recover_max`) runs out. `recover_tap` still works alone and loses only when a sequence is set.
+- **Per-action settle** — `ActionSpec.settle_ms` (0–10 000, default 0): overrides the global `post_tap_ms` for that action's tap, so a slow scene gets a longer wait without slowing the rest. 0 keeps the global settle.
+- **Stop kind** — `EngineStats.to_json()["stop_kind"]` classifies the stop into `stop_template`, `idle_limit`, `max_runtime`, `stuck_exhausted`, `failure_limit`, `manual`, `other` or empty (never stopped). A finished run with failures is now archived in `history` even when it made no tick.
+- **Check templates** — `GET /api/templates/check` scores every saved template PNG on the current frame (best score, ok against `confidence`, predicted point, sorted best first), through the same scaling and grayscale path as the engine. Control → Live screen → **check templates** shows a flat panel with a bar, score and `ok` / `below` pill per template. No taps, nothing saved; 400 with no device, 502 on adb.
+- **Dashboard** — Routine card adds **scene timing** bars (average gap in ms between steps per action, from `recent`); run history rows show recoveries (`N rec`); Log card adds lowercase kind filters (`all` / `info` / `tap` / `warn` / `error`) that hide the other lines; settings expose `max failures`, `recovery sequence` and an action `settle ms` column.
+
+### Tests
+
+- 320 → 335 (+15), thirteen files. Per file: adb 20, changelog 11, config 74 (+3), doctor 28, engine 83 (+6), matcher 19, presets 5, probe 12 (+3), profiles 28, report 11, routine 14, server 19 (+3), templates 11. New coverage: settle/max_failures/recover_taps round-trips, clamps and rejects; stop_kind buckets; failure limit stop and auto-restart; recovery rotation; per-action settle override and fallback; check_templates sorting, threshold, grayscale and empty store; `/api/templates/check` with and without device/templates; config round-trip of the new fields. `tools/routine_check.py` prints 27 proof points (adds stop kind, per-scene timing and limits). `tools/ui_check.py` 102 → 120: settle column, max failures + recovery sequence save/clear, check templates panel, scene timing bars, stop kind, log filters.
+
 ## 1.16.0 — 2026-12-15
 
 ### Added
@@ -13,6 +74,21 @@
 ### Tests
 
 - 309 → 312 (+3). Per file: adb 20, changelog 11, config 69 (+1), doctor 28, engine 76 (+2), matcher 19, presets 5, probe 9, profiles 28, report 11, routine 9, server 16, templates 11 = 312. New coverage: `cooldown_jitter_pct` default/null/numeric string/clamp 0..100/round-trip/disk (config); `_next_cooldown` stays inside `cooldown_ms * (1 ± pct)` and actually varies, `0` returns the exact base, and real fire gaps stay inside the jitter window (engine). `tools/ui_check.py` 87 → 90 (the `±%` header sits after `cooldown ms`, the new row starts at 0 in a 0–100 input, the input saves `cooldown_jitter_pct: 25`).
+- **Stuck recovery** — `Config.stuck_after_ticks` (0–1000, default 0 = off), `recover_max` (0–100, default 3) and `recover_tap` (`[x, y]`, `"x,y"` or null, parsed by `parse_point`). After N consecutive idle ticks with no match the engine taps the blind point, logs `stuck-recovery · tap (x, y)`, bumps `stats.recoveries` and adds a `stuck-recovery` step to the timeline; once the budget is spent it stops with `stuck recovery exhausted (N taps)` instead of tapping forever. Dry runs count the recovery without tapping.
+- **Quiet template** — `Config.quiet_template` (slug or `""`): an expected idle screen (a battle in progress) that holds off stuck recovery and joins `engine.missing` when its PNG is absent.
+- **Routine card** — Control column: **run routine once** (`POST /api/routine/run`), a live step timeline (last 12 fires with the per-step gap in ms), the stop reason and the finished-run history (last 20 runs: time, duration, taps, failures, stop reason). `AppState.engine_run_routine()` resets the scene when the device exposes `reset_scene()` and fails closed with a clear 400 for no stop template, no enabled actions or missing templates.
+- **Step timeline and run history** — `EngineStats.recoveries`, `ended_at` and `recent` (12 entries: action, at, score, taps, dry, gap_ms); `Engine.history()` archives finished runs (20 max) with duration, counters and stop reason; `/api/state` carries `engine.recent` and `engine.history`.
+- **Routine scenes** — the synthetic routine now has eight scenes: the unknown event popup (closed by one bounded recovery tap) and the two-step mail popup (claim all, then close) join home, battle, ready, result, reward and empty. Two rounds = 19 taps, one recovery; `tools/routine_check.py` prints 25 proof points.
+
+### Fixed
+
+- The battle screen no longer trips stuck recovery: `quiet_template` marks it as expected idle.
+- `recover_tap` accepts the same `"x,y"` string form as action taps and rejects malformed points with a clear ValueError.
+- `POST /api/routine/run` refuses to start a loop that cannot end (missing stop template or template PNGs) instead of running until the timeout.
+
+### Tests
+
+- 309 → 320 (+11), thirteen test files. Per file: adb 20, changelog 11, config 71, doctor 28, engine 77, matcher 19, presets 5, probe 9, profiles 28, report 11, routine 14, server 16, templates 11 = 320. New coverage — config (+3): stuck recovery defaults/round-trip, clamps and bad points, quiet template sanitising. Engine (+3): bounded recovery with exhaustion and an archived run, quiet template holding recovery off, finished runs archived with recent gaps. Routine (9 → 14): popup + mail scene walk, two-round proof (19 taps, recovery, mail order, transitions, recent), recovery exhaustion, mail disabled, `/api/routine/run` twice plus its 400 guards. `tools/ui_check.py` 87 → 102: routine card, clear error on a non-routine setup, timeline with per-step timing, run history row, the full routine run twice (19 taps each) and no page errors.
 
 ## 1.15.0 — 2026-12-15
 

@@ -9,6 +9,9 @@ no browser) and checks, from the device's own timestamps and the event log:
   - after the confirm tap one lagged capture still shows the reward screen and
     no second tap lands (require_gone stops it with cooldown 0)
   - every capture after a tap waits at least post_tap_ms
+  - an unknown event popup (no template) is closed by one bounded stuck-recovery
+    tap, and the battle screen (quiet_template) never triggers recovery
+  - the mail popup is claimed once and closed once per round
   - after N rounds the out-of-tickets dialog ends the run via stop_template,
     with no tap on that frame
 
@@ -43,7 +46,24 @@ def summary_lines(report: dict) -> list[str]:
     lines.append("  transitions: " + " -> ".join(["home"] + [tr["to"] for tr in report["transitions"]]))
     stats = report["stats"]
     lines.append(f"  fires: {stats['action_counts']}  taps {stats['taps']}  failures {stats['failures']}")
-    lines.append(f"  stop: {stats['stop_reason']}")
+    lines.append(f"  recoveries: {stats.get('recoveries', 0)} on popup round(s) {report.get('popup_rounds')}"
+                 f" · quiet template {cfg.get('quiet_template') or '-'}")
+    lines.append(f"  stop: {stats['stop_reason']} · kind {stats.get('stop_kind') or '-'}")
+    # per-scene timing: how long each scene lasted between transitions (ms from its first capture)
+    t_of = lambda tr: tr["t"]  # noqa: E731
+    scene_ms: dict[str, list[float]] = {}
+    prev_scene = "home"
+    prev_t = t0
+    for tr in report["transitions"]:
+        scene_ms.setdefault(prev_scene, []).append((t_of(tr) - prev_t) * 1000)
+        prev_scene = tr["to"]
+        prev_t = t_of(tr)
+    if report["captures"]:
+        scene_ms.setdefault(prev_scene, []).append((report["captures"][-1]["t"] - prev_t) * 1000)
+    timing = " · ".join(f"{name} {sum(vals) / len(vals):.0f} ms" for name, vals in scene_ms.items())
+    lines.append(f"  scene timing: {timing}")
+    lines.append(f"  limits: max_failures {cfg.get('max_failures', 0)} · settle {cfg['post_tap_ms']} ms"
+                 f" · recover points {len(cfg.get('recover_taps') or []) or (1 if cfg.get('recover_tap') else 0)}")
     return lines
 
 

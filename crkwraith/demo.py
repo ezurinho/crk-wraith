@@ -20,6 +20,19 @@ BUTTONS: dict[str, tuple[int, int, int, int, str]] = {
     "replay":  (250, 560, 220, 76, "REPLAY"),
     "claim":   (810, 560, 220, 76, "CLAIM"),
     "confirm": (460, 430, 360, 84, "CONFIRM"),
+    "retry":   (460, 430, 360, 84, "RETRY"),
+    "close":   (1040, 110, 120, 72, "CLOSE"),
+    "mail-claim": (330, 520, 260, 76, "CLAIM ALL"),
+    "mail-close": (900, 520, 160, 76, "CLOSE"),
+}
+
+# Extra scenes for stuck-recovery proof: a connection-lost screen, an unknown event popup,
+# the mailbox and an expected-idle battle. Any button on them returns to resume_scene.
+TRAP_SCENES: dict[str, tuple[str, ...]] = {
+    "disconnect": ("retry",),
+    "popup": ("close",),
+    "mail": ("mail-claim", "mail-close"),
+    "battle": (),
 }
 
 # scene -> buttons visible on it
@@ -27,6 +40,7 @@ SCENES: dict[str, tuple[str, ...]] = {
     "home":   ("play",),
     "result": ("replay", "claim"),
     "reward": ("confirm",),
+    **TRAP_SCENES,
 }
 
 # tap on (scene, button) moves to the next scene
@@ -73,8 +87,9 @@ class DemoDevice:
         self.package = package
         self.focused = True
         self.scene = "home"
+        self.resume_scene = "home"
         self.taps: list[tuple[int, int]] = []
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._t0 = time.monotonic()
 
     def connect(self) -> tuple[int, int]:
@@ -98,9 +113,12 @@ class DemoDevice:
             for button in SCENES[self.scene]:
                 bx, by, bw, bh, _ = BUTTONS[button]
                 if bx <= x <= bx + bw and by <= y <= by + bh:
-                    nxt = TRANSITIONS.get((self.scene, button))
-                    if nxt:
-                        self.scene = nxt
+                    if self.scene in TRAP_SCENES:
+                        self.scene = self.resume_scene
+                    else:
+                        nxt = TRANSITIONS.get((self.scene, button))
+                        if nxt:
+                            self.scene = nxt
                     return
 
     def _render(self, scene: str) -> np.ndarray:
@@ -131,6 +149,9 @@ class DemoDevice:
         cv2.rectangle(img, (100, 330), (100 + int((w - 200) * t), 352), (62, 230, 180), -1)
 
         cv2.putText(img, f"scene: {scene}", (40, 690), FONT, 0.7, (120, 130, 140), 1, cv2.LINE_AA)
+        banner = {"disconnect": "CONNECTION LOST", "popup": "EVENT", "mail": "MAILBOX", "battle": "BATTLE"}.get(scene)
+        if banner:
+            cv2.putText(img, banner, (40, 410), FONT, 0.9, (150, 200, 255), 2, cv2.LINE_AA)
 
         for button in SCENES[scene]:
             bx, by, bw, bh, label = BUTTONS[button]
