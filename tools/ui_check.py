@@ -175,6 +175,42 @@ def main() -> int:
                 check(page.evaluate("() => document.documentElement.dataset.theme || ''") == "", "second click returns to dark")
                 check(page.evaluate("() => localStorage.getItem('crk-theme')") == "dark", "dark choice saved")
 
+                # ── themes panel: named accents + rgb swatch, persisted, amber restores dark ──
+                page.click("#btnThemes")
+                wait_until(page, "() => !document.querySelector('#themePanel').hidden")
+                amber_before = page.evaluate(
+                    "() => getComputedStyle(document.documentElement).getPropertyValue('--amber').trim()")
+                check(page.locator("#themePanel .theme-swatch").count() == 6,
+                      "themes panel lists six swatches (five accents plus rgb)")
+                page.click('.theme-swatch[data-accent="teal"]')
+                check(page.evaluate("() => document.documentElement.dataset.accent") == "teal",
+                      "picking teal sets the accent attribute")
+                check(page.evaluate("() => getComputedStyle(document.documentElement)"
+                                    ".getPropertyValue('--amber').trim()") != amber_before,
+                      "teal accent swaps the accent colour")
+                check(page.evaluate("() => localStorage.getItem('crk-theme')") == "teal",
+                      "accent choice is saved")
+                page.reload(wait_until="domcontentloaded")
+                wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
+                check(page.evaluate("() => document.documentElement.dataset.accent") == "teal",
+                      "teal accent survives a reload")
+                page.click("#btnThemes")
+                wait_until(page, "() => !document.querySelector('#themePanel').hidden")
+                page.click('.theme-swatch[data-accent="rgb"]')
+                check(page.evaluate("() => document.documentElement.dataset.theme") == "rgb"
+                      and page.evaluate("() => document.documentElement.dataset.accent || ''") == "",
+                      "rgb swatch turns the hue theme on and clears the named accent")
+                page.click("#btnTheme")
+                check(page.evaluate("() => document.documentElement.dataset.accent") == "teal"
+                      and page.evaluate("() => document.documentElement.dataset.theme || ''") == "",
+                      "rgb toggle returns to the last named accent")
+                page.click('.theme-swatch[data-accent="dark"]')
+                check(page.evaluate("() => document.documentElement.dataset.accent || ''") == ""
+                      and page.evaluate("() => localStorage.getItem('crk-theme')") == "dark",
+                      "amber swatch restores the default dark theme")
+                page.click("#btnThemes")
+                wait_until(page, "() => document.querySelector('#themePanel').hidden")
+
                 # ── update button: short changelog + mocked github check states ──
                 page.click("#btnUpdate")
                 wait_until(page, "() => !document.querySelector('#updatePanel').hidden")

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.36.0 — 2026-12-16
+
+### Added
+
+- **Themes panel** — the topbar gains a **themes** button that opens a panel of six swatches: amber (the default dark shell), teal, lime, sky, rose and rgb. Named accents swap only the accent variables (`data-accent` on the root, same dark surfaces); rgb keeps the animated hue skin (`data-theme="rgb"`, reduced-motion leaves it still). The choice persists in `localStorage` (`crk-theme`), the rgb chip still toggles back to the last named accent, and the amber swatch restores the default.
+
+### Tests
+
+- 411 unit tests unchanged; `tools/ui_check.py` 167 → 175 (panel lists six swatches, teal swaps the accent colour and survives a reload, rgb swatch and rgb toggle hand over, amber restores dark).
+
 ## 1.35.0 — 2026-12-16
 
 ### Added

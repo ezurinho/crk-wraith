@@ -1882,25 +1882,48 @@
   /* ── theme: dark by default, animated rgb hue optional ───────── */
   const THEME_KEY = 'crk-theme';
 
+  const ACCENTS = new Set(['dark', 'teal', 'lime', 'sky', 'rose', 'rgb']);
+  let lastAccent = 'dark';
+
   function applyTheme(theme) {
-    const rgb = theme === 'rgb';
-    if (rgb) document.documentElement.dataset.theme = 'rgb';
-    else delete document.documentElement.dataset.theme;
+    const name = ACCENTS.has(theme) ? theme : 'dark';
+    const rgb = name === 'rgb';
+    const root = document.documentElement;
+    if (rgb) {
+      root.dataset.theme = 'rgb';
+      delete root.dataset.accent;
+    } else {
+      delete root.dataset.theme;
+      if (name === 'dark') delete root.dataset.accent;
+      else root.dataset.accent = name;
+      lastAccent = name;
+    }
     const btn = $('#btnTheme');
     btn.classList.toggle('rgb-on', rgb);
     btn.setAttribute('aria-pressed', rgb ? 'true' : 'false');
     btn.title = rgb ? 'rgb hue theme on — click for dark' : 'rgb hue theme';
-    try { localStorage.setItem(THEME_KEY, rgb ? 'rgb' : 'dark'); } catch (err) { /* storage blocked */ }
+    $$('.theme-swatch').forEach((el) => el.classList.toggle('on', el.dataset.accent === name));
+    try { localStorage.setItem(THEME_KEY, name); } catch (err) { /* storage blocked */ }
   }
 
   function initTheme() {
     let saved = 'dark';
     try { saved = localStorage.getItem(THEME_KEY) || 'dark'; } catch (err) { saved = 'dark'; }
-    applyTheme(saved === 'rgb' ? 'rgb' : 'dark');
+    applyTheme(ACCENTS.has(saved) ? saved : 'dark');
   }
 
   $('#btnTheme').addEventListener('click', () => {
-    applyTheme(document.documentElement.dataset.theme === 'rgb' ? 'dark' : 'rgb');
+    const rgb = document.documentElement.dataset.theme === 'rgb';
+    applyTheme(rgb ? lastAccent : 'rgb');
+  });
+  $('#btnThemes').addEventListener('click', () => {
+    const panel = $('#themePanel');
+    panel.hidden = !panel.hidden;
+    $('#btnThemes').setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+  });
+  $('#themePanel').addEventListener('click', (ev) => {
+    const sw = ev.target.closest('.theme-swatch');
+    if (sw) applyTheme(sw.dataset.accent);
   });
 
   /* ── update button with short changelog ──────────────────────── */

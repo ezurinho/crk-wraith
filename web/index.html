@@ -76,7 +76,21 @@
             <a class="update-link" id="updLink" href="https://github.com/ezurinho/crk-wraith/releases" target="_blank" rel="noopener">releases on github</a>
           </div>
         </div>
-        <button class="btn ghost sm" id="btnTheme" title="rgb hue theme" aria-pressed="false">rgb</button>
+        <div class="theme-wrap">
+          <button class="btn ghost sm" id="btnThemes" title="accent themes" aria-expanded="false">themes</button>
+          <div class="theme-panel" id="themePanel" hidden>
+            <div class="theme-head">accent themes · dark by default</div>
+            <div class="theme-grid">
+              <button class="theme-swatch" data-accent="dark" title="amber (default)"><i class="sw sw-amber"></i>amber</button>
+              <button class="theme-swatch" data-accent="teal" title="teal accent"><i class="sw sw-teal"></i>teal</button>
+              <button class="theme-swatch" data-accent="lime" title="lime accent"><i class="sw sw-lime"></i>lime</button>
+              <button class="theme-swatch" data-accent="sky" title="sky accent"><i class="sw sw-sky"></i>sky</button>
+              <button class="theme-swatch" data-accent="rose" title="rose accent"><i class="sw sw-rose"></i>rose</button>
+              <button class="theme-swatch" data-accent="rgb" title="rgb hue cycles"><i class="sw sw-rgb"></i>rgb</button>
+            </div>
+          </div>
+          <button class="btn ghost sm" id="btnTheme" title="rgb hue theme" aria-pressed="false">rgb</button>
+        </div>
         <label class="toggle" title="Match and log without tapping">
           <input type="checkbox" id="dryToggle">
           <span class="track"></span>
