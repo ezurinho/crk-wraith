@@ -483,3 +483,13 @@ def test_compare_latest_runs_handles_same_and_junk_values():
     assert cmp["ready"] is True
     assert cmp["fields"]["duration_s"]["trend"] == "same"
     assert cmp["fields"]["taps"]["trend"] == "same"
+
+
+def test_cli_report_html_prints_the_standalone_page(tmp_path, capsys):
+    from crkwraith.cli import main
+
+    code = main(["--report-html", "--home", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert out.startswith("<!doctype html>") and out.rstrip().endswith("</html>")
+    assert 'data-theme="dark"' in out and "CRK Wraith report" in out

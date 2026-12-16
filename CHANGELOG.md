@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.49.0 — 2026-12-16
+
+### Added
+
+- **`--report-html` CLI flag** — `python -m crkwraith --report-html --home <dir>` prints the standalone HTML report (same page as `GET /api/report?format=html` and the dashboard button) and exits 0, so a scheduled job can `> report.html` without starting the server. `--report` (markdown) and `--report-json` are unchanged.
+
+### Tests
+
+- 436 → 437 unit tests (+1 in `tests/test_report.py`: the flag prints a `<!doctype html>` page, dark data-theme and the report title); `tools/ui_check.py` stays at 203.
+
 ## 1.48.1 — 2026-12-16
 
 ### Added

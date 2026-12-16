@@ -20,6 +20,13 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.49.0",
+        "date": "2026-12-16",
+        "bullets": [
+            "--report-html prints the standalone html report from the command line",
+        ],
+    },
+    {
         "version": "1.48.1",
         "date": "2026-12-16",
         "bullets": [
