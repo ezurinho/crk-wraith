@@ -1,0 +1,63 @@
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Read the version and cut the source zip
+        run: |
+          version=$(python -c "import crkwraith, sys; sys.stdout.write(crkwraith.__version__)")
+          tag="${GITHUB_REF_NAME#v}"
+          if [ "$version" != "$tag" ]; then
+            echo "tag $tag does not match crkwraith/__init__.py $version" >&2
+            exit 1
+          fi
+          python - <<PY
+          import zipfile
+          from pathlib import Path
+          root = Path(".")
+          members = ["crkwraith", "web", "presets", "docs", "tools", "run.py",
+                     "start.bat", "start.ps1", "start-hidden.vbs",
+                     "requirements.txt", "pyproject.toml", "README.md", "CHANGELOG.md", "LICENSE"]
+          out = Path(f"crk-wraith-${version}.zip")
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+              for member in members:
+                  path = root / member
+                  if path.is_dir():
+                      for item in sorted(path.rglob("*")):
+                          if item.is_file():
+                              zf.write(item, item.as_posix())
+                  elif path.is_file():
+                      zf.write(path, path.as_posix())
+          print(f"{out} {out.stat().st_size} bytes, {len(zipfile.ZipFile(out).namelist())} entries")
+          PY
+      - name: Extract the changelog section
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          python - <<PY > notes.md
+          import re
+          from pathlib import Path
+          text = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          m = re.search(rf"^## {re.escape("${version}")}\b.*?(?=^## |\Z)", text, re.M | re.S)
+          print((m.group(0) if m else "See CHANGELOG.md.").strip())
+          PY
+          printf '\n\nzip: unpack, then `python run.py` (or start.bat / start-hidden.vbs).\n' >> notes.md
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" "crk-wraith-${version}.zip" \
+            --title "CRK Wraith ${version}" --notes-file notes.md
+          gh release view "$GITHUB_REF_NAME" --json tagName,isDraft,assets --jq '{tag: .tagName, draft: .isDraft, assets: [.assets[].name]}'

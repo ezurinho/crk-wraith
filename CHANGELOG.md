@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.47.0 — 2026-12-16
+
+### Added
+
+- **Release workflow** — `.github/workflows/release.yml` runs on `v*.*.*` tags: it refuses a tag that disagrees with `crkwraith/__init__.py`, builds `crk-wraith-<version>.zip` (`crkwraith/`, `web/`, `presets/`, `docs/`, `tools/`, `run.py`, the three launchers, `requirements.txt`, `pyproject.toml`, `README.md`, `CHANGELOG.md`, `LICENSE` — 71 files, ~1.2 MB), cuts the release notes from that version's CHANGELOG section, and publishes with `gh release create` + `gh release view` (permission `contents: write`). Because the dashboard update check reads `releases/latest`, tagging a new version now makes the update pill light up for older copies.
+
+### Tests
+
+- 425 → 428 unit tests (+3 in `tests/test_release.py`: tag trigger, write permission and the create/view calls; the zip member list covers the runnable app; the current version has a CHANGELOG section); `tools/ui_check.py` stays at 195.
+
 ## 1.46.0 — 2026-12-16
 
 ### Added
