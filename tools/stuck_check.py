@@ -2,9 +2,10 @@
 """Headless proof of stuck recovery on a synthetic device (no MuMu, no browser).
 
 Builds templates from the DemoDevice scenes, runs the real engine against a
-scripted demo that swaps the result screen for a popup and then a connection
-lost screen, and checks the engine recovers both traps with backoff and finishes
-the round. Also proves the battle scene is quiet and exhaustion stops clearly.
+scripted demo that swaps the result screen for a popup, a maintenance notice, a
+connection-lost screen and a session-expired login, and checks the engine clears
+known scenes through configured actions while blind recovery clears unknown
+traps with backoff and diagnostics. Also proves exhaustion stops clearly.
 """
 from __future__ import annotations
 
@@ -59,6 +60,8 @@ def build_store(tmp: Path) -> TemplateStore:
     store.save_png("close", crop(device, "popup", BUTTONS["close"][:4]))
     store.save_png("retry", crop(device, "disconnect", BUTTONS["retry"][:4]))
     store.save_png("battle", crop(device, "battle", (450, 478, 420, 62)))
+    store.save_png("ok", crop(device, "maintenance", BUTTONS["ok"][:4]))
+    store.save_png("login", crop(device, "login", BUTTONS["login"][:4]))
     return store
 
 
@@ -80,11 +83,13 @@ def main() -> int:
             recover_taps=[[*POPUP_CLOSE], [*RETRY]], recover_wait_ms=80, recover_wait_max_ms=500,
             actions=[
                 ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0),
+                ActionSpec(name="ok", template="ok", threshold=0.9, cooldown_ms=0, require_gone=True),
+                ActionSpec(name="login", template="login", threshold=0.9, cooldown_ms=0, require_gone=True),
                 ActionSpec(name="claim", template="claim", threshold=0.9, cooldown_ms=0),
                 ActionSpec(name="confirm", template="confirm", threshold=0.9, cooldown_ms=0),
             ],
         ).normalised()
-        device = ScriptedDemo(["popup", "disconnect"])
+        device = ScriptedDemo(["popup", "maintenance", "disconnect", "login"])
         engine = Engine(FrameHub(device), store, log, lambda: cfg)
         engine.start()
         try:
@@ -100,12 +105,22 @@ def main() -> int:
             for line in texts[-12:]:
                 print("  ", line)
             return 1
-        taps = [t for t in texts if t.startswith(("play ·", "claim ·", "confirm ·", "stuck-recovery · tap"))]
+        taps = [t for t in texts if t.startswith(("play ·", "ok ·", "login ·", "claim ·", "confirm ·", "stuck-recovery · tap"))]
         for line in taps:
             print("  ", line)
         waits = [t for t in texts if t.startswith("stuck recovery · backoff ")]
         if engine.stats.recoveries != 2 or device.traps:
             print(f"FAIL: recoveries={engine.stats.recoveries} traps={device.traps}")
+            return 1
+        if not any(t.startswith("ok · score") for t in taps) or not any(t.startswith("login · score") for t in taps):
+            print("FAIL: state-detected scenes (maintenance ok, login) did not fire their actions")
+            return 1
+        rec_log = engine.stats.to_json()["recovery_log"]
+        if len(rec_log) != 2 or not all(item["resolved"] for item in rec_log):
+            print(f"FAIL: recovery_log not resolved: {rec_log}")
+            return 1
+        if "stuck recovery worked after 1 tap(s)" not in texts:
+            print("FAIL: recovery worked line missing")
             return 1
         if waits != ["stuck recovery · backoff 80ms (attempt 1)"] * 2:
             print(f"FAIL: unexpected backoff lines {waits}")
@@ -134,10 +149,11 @@ def main() -> int:
         if "stuck recovery exhausted (2 taps)" not in engine2.stats.stop_reason:
             print(f"FAIL: stop reason {engine2.stats.stop_reason!r}")
             return 1
-        print("ok  popup + disconnect traps recovered, round finished")
+        print("ok  popup + disconnect blind-recovered; maintenance (ok) + login state-detected; round finished")
         print(f"ok  backoff waited 80ms twice (real match resets the step): {waits[0]}")
+        print(f"ok  recovery diagnostics resolved: {rec_log[-1]}")
         print(f"ok  exhaustion stops cleanly: {engine2.stats.stop_reason}")
-        print("pending for real MuMu: adb connect, captured MuMu templates, live game check")
+        print("pending for real MuMu: adb connect, captured MuMu templates (incl ok/update/login/skip), live game check")
     return 0
 
 

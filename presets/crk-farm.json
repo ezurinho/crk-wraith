@@ -11,16 +11,219 @@
   "post_tap_ms": 350,
   "stop_template": "tickets-empty",
   "actions": [
-    { "name": "claim", "template": "claim", "threshold": 0.82, "cooldown_ms": 2500, "tap": null, "offset": [0, 0], "roi": null, "require_gone": true, "tap_all": false, "confirm_ticks": 1, "enabled": true },
-    { "name": "confirm", "template": "confirm", "threshold": 0.82, "cooldown_ms": 1800, "tap": null, "offset": [0, 0], "roi": null, "require_gone": true, "tap_all": false, "confirm_ticks": 1, "enabled": true },
-    { "name": "ok", "template": "ok", "threshold": 0.82, "cooldown_ms": 1500, "tap": null, "offset": [0, 0], "roi": null, "require_gone": true, "tap_all": false, "confirm_ticks": 1, "enabled": true },
-    { "name": "next", "template": "next", "threshold": 0.82, "cooldown_ms": 1500, "tap": null, "offset": [0, 0], "roi": null, "require_gone": false, "tap_all": false, "confirm_ticks": 1, "enabled": true },
-    { "name": "skip", "template": "skip", "threshold": 0.84, "cooldown_ms": 1800, "tap": null, "offset": [0, 0], "roi": null, "require_gone": false, "tap_all": false, "confirm_ticks": 1, "enabled": true },
-    { "name": "replay", "template": "replay", "threshold": 0.84, "cooldown_ms": 2500, "tap": null, "offset": [0, 0], "roi": null, "require_gone": false, "tap_all": false, "confirm_ticks": 2, "enabled": true },
-    { "name": "play", "template": "play", "threshold": 0.84, "cooldown_ms": 2500, "tap": null, "offset": [0, 0], "roi": null, "require_gone": false, "tap_all": false, "confirm_ticks": 2, "enabled": true },
-    { "name": "ready", "template": "ready", "threshold": 0.82, "cooldown_ms": 2000, "tap": null, "offset": [0, 0], "roi": null, "require_gone": false, "tap_all": false, "confirm_ticks": 2, "enabled": true },
-    { "name": "auto", "template": "auto", "threshold": 0.82, "cooldown_ms": 3000, "tap": null, "offset": [0, 0], "roi": null, "require_gone": true, "tap_all": false, "confirm_ticks": 1, "enabled": true },
-    { "name": "rewards", "template": "rewards", "threshold": 0.82, "cooldown_ms": 3000, "tap": null, "offset": [0, 0], "roi": null, "require_gone": false, "tap_all": true, "confirm_ticks": 1, "enabled": true },
-    { "name": "tickets-empty", "template": "tickets-empty", "threshold": 0.84, "cooldown_ms": 2000, "tap": null, "offset": [0, 0], "roi": null, "require_gone": false, "tap_all": false, "confirm_ticks": 1, "enabled": false }
+    {
+      "name": "claim",
+      "template": "claim",
+      "threshold": 0.82,
+      "cooldown_ms": 2500,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": true,
+      "tap_all": false,
+      "confirm_ticks": 1,
+      "enabled": true
+    },
+    {
+      "name": "confirm",
+      "template": "confirm",
+      "threshold": 0.82,
+      "cooldown_ms": 1800,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": true,
+      "tap_all": false,
+      "confirm_ticks": 1,
+      "enabled": true
+    },
+    {
+      "name": "ok",
+      "template": "ok",
+      "threshold": 0.82,
+      "cooldown_ms": 1500,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": true,
+      "tap_all": false,
+      "confirm_ticks": 1,
+      "enabled": true
+    },
+    {
+      "name": "next",
+      "template": "next",
+      "threshold": 0.82,
+      "cooldown_ms": 1500,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": false,
+      "tap_all": false,
+      "confirm_ticks": 1,
+      "enabled": true
+    },
+    {
+      "name": "skip",
+      "template": "skip",
+      "threshold": 0.84,
+      "cooldown_ms": 1800,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": true,
+      "tap_all": false,
+      "confirm_ticks": 2,
+      "enabled": true
+    },
+    {
+      "name": "replay",
+      "template": "replay",
+      "threshold": 0.84,
+      "cooldown_ms": 2500,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": false,
+      "tap_all": false,
+      "confirm_ticks": 2,
+      "enabled": true
+    },
+    {
+      "name": "play",
+      "template": "play",
+      "threshold": 0.84,
+      "cooldown_ms": 2500,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": false,
+      "tap_all": false,
+      "confirm_ticks": 2,
+      "enabled": true
+    },
+    {
+      "name": "ready",
+      "template": "ready",
+      "threshold": 0.82,
+      "cooldown_ms": 2000,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": false,
+      "tap_all": false,
+      "confirm_ticks": 2,
+      "enabled": true
+    },
+    {
+      "name": "auto",
+      "template": "auto",
+      "threshold": 0.82,
+      "cooldown_ms": 3000,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": true,
+      "tap_all": false,
+      "confirm_ticks": 1,
+      "enabled": true
+    },
+    {
+      "name": "rewards",
+      "template": "rewards",
+      "threshold": 0.82,
+      "cooldown_ms": 3000,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": false,
+      "tap_all": true,
+      "confirm_ticks": 1,
+      "enabled": true
+    },
+    {
+      "name": "update",
+      "template": "update",
+      "threshold": 0.82,
+      "cooldown_ms": 2500,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": true,
+      "tap_all": false,
+      "confirm_ticks": 2,
+      "max_fires": 0,
+      "gate_template": null,
+      "settle_ms": 0,
+      "enabled": true
+    },
+    {
+      "name": "login",
+      "template": "login",
+      "threshold": 0.82,
+      "cooldown_ms": 2500,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": true,
+      "tap_all": false,
+      "confirm_ticks": 2,
+      "max_fires": 0,
+      "gate_template": null,
+      "settle_ms": 0,
+      "enabled": true
+    },
+    {
+      "name": "tickets-empty",
+      "template": "tickets-empty",
+      "threshold": 0.84,
+      "cooldown_ms": 2000,
+      "tap": null,
+      "offset": [
+        0,
+        0
+      ],
+      "roi": null,
+      "require_gone": false,
+      "tap_all": false,
+      "confirm_ticks": 1,
+      "enabled": false
+    }
   ]
 }

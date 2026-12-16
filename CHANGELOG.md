@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.30.0 — 2026-12-16
+
+### Added
+
+- **Four new blocker scenes in the synthetic device** — `maintenance` (OK), `update` (UPDATE), `login` (LOG IN) and `tutorial` (SKIP) join `disconnect`, `popup`, `mail` and `battle`. Every trap button returns to `resume_scene`, and the demo renders a distinct banner for each.
+- **State-detected blockers in presets** — `crk-farm.json` adds `update` and `login` actions (and `skip` now waits for the button to leave); `crk-daily.json` adds `update`, `login` and `skip`. Known blocker scenes are cleared by template detection before blind recovery is needed; a matching template stays in `require_gone` so the scene cannot double-tap.
+- **Recovery diagnostics** — `EngineStats.recovery_log` keeps the last 8 blind recovery attempts with `at`, `x`, `y`, `attempt`, `backoff_ms`, `stuck_ticks` and `resolved`. When a real action fires after recovery taps, open rows flip to `resolved: true` and the log prints `stuck recovery worked after N tap(s)`. `GET /api/state` exposes the same `recovery_log`; the dashboard Engine card adds a `recoveries` row (`N · last (x, y) · worked / no change`, or `none`).
+- **MuMu pending doc** — `docs/MUMU_PENDING.md` names exactly what synthetic tests cannot prove for real MuMu: ADB connection/port, captured templates at the emulator resolution, coordinates, foreground package and live game verification.
+
+### Changed
+
+- `tools/stuck_check.py` now runs a mixed sequence: popup (blind recovery), maintenance (`ok` action), disconnect (blind recovery) and login (`login` action), asserting the recovery log resolves and the round reaches confirm. CI still runs it under `Stuck recovery proof`.
+
+### Tests
+
+- 400 unit tests (+1 in `tests/test_recovery_scenes.py`: four state-detected scenes cleared by configured actions without blind recovery; recovery_log resolved/unresolved and `stuck recovery worked` assertions added). Preset tests updated for the new actions.
+
 ## 1.29.0 — 2026-12-15
 
 ### Added

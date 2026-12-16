@@ -23,6 +23,7 @@ TAP_ALL_LIMIT = 12           # ceiling on taps per tick for a tap_all action
 RECENT_MAX = 12              # fire entries kept in stats.recent for the step timeline
 HISTORY_MAX = 20             # finished runs kept for the run history card
 HISTORY_FILE_MAX = 200       # lines kept in reports/runs.jsonl (the file is rewritten when it grows past this)
+RECOVERY_LOG_MAX = 8         # recovery attempts kept in stats.recovery_log for diagnostics
 STOP_KIND_RULES: tuple[tuple[str, str], ...] = (
     ("stop template matched", "stop_template"),
     ("idle limit reached", "idle_limit"),
@@ -118,6 +119,7 @@ class EngineStats:
     recoveries: int = 0          # blind recovery taps fired after stuck_after_ticks idle ticks
     ended_at: float = 0.0        # wall-clock time the loop exited; 0 while running or never started
     recent: list[dict] = field(default_factory=list)   # last fires, newest last (step timeline)
+    recovery_log: list[dict] = field(default_factory=list)  # bounded recovery attempts + outcome
 
     @property
     def uptime(self) -> float:
@@ -148,6 +150,7 @@ class EngineStats:
             "recoveries": self.recoveries,
             "ended_at": self.ended_at,
             "recent": [dict(item) for item in self.recent],
+            "recovery_log": [dict(item) for item in self.recovery_log],
         }
 
 
@@ -384,6 +387,7 @@ class Engine:
         stuck_streak = 0                # consecutive idle ticks toward a blind recovery tap
         recover_index = 0               # next point in the recovery tap sequence
         recover_backoff_step = 0        # consecutive recoveries since the last real match
+        recovery_pending = 0            # recovery taps since the last real action fire
         paused_for: str | None = None
         focus_checked = 0.0
         focus_pkg: str | None = None
@@ -407,6 +411,7 @@ class Engine:
                 stuck_streak = 0
                 recover_index = 0
                 recover_backoff_step = 0
+                recovery_pending = 0
             try:
                 cfg = self._config()
                 last_cfg = cfg
@@ -608,6 +613,14 @@ class Engine:
                     idle_streak = 0
                     stuck_streak = 0
                     recover_backoff_step = 0
+                    if recovery_pending:
+                        # the screen moved on after blind taps: close the open diagnostics rows
+                        for entry in reversed(self.stats.recovery_log):
+                            if entry.get("resolved"):
+                                break
+                            entry["resolved"] = True
+                        log.info(f"stuck recovery worked after {recovery_pending} tap(s)")
+                        recovery_pending = 0
                 elif not matched:
                     idle_streak += 1
                     if quiet_hit:
@@ -644,6 +657,7 @@ class Engine:
                     # match resets the step. The wait is sliced so Stop or a config swap cuts it short.
                     wait_ms = min(cfg.recover_wait_max_ms,
                                   cfg.recover_wait_ms * (2 ** min(recover_backoff_step, 16)))
+                    waited_ms = wait_ms if (wait_ms > 0 and not dry) else 0
                     if wait_ms > 0 and not dry:
                         log.info(f"stuck recovery · backoff {wait_ms}ms (attempt {recover_backoff_step + 1})")
                         deadline = time.monotonic() + wait_ms / 1000.0
@@ -664,6 +678,17 @@ class Engine:
                         self._hub.tap(rx, ry)
                         self.stats.taps += 1
                     self.stats.recoveries += 1
+                    recovery_pending += 1
+                    self.stats.recovery_log.append({
+                        "at": round(time.time(), 3),
+                        "x": rx,
+                        "y": ry,
+                        "attempt": self.stats.recoveries,
+                        "backoff_ms": int(waited_ms),
+                        "stuck_ticks": int(stuck_streak),
+                        "resolved": False,
+                    })
+                    del self.stats.recovery_log[:-RECOVERY_LOG_MAX]
                     self.stats.last_action = "stuck-recovery"
                     self.stats.last_target = (rx, ry)
                     log.add("tap", f"stuck-recovery · tap ({rx}, {ry})" + (" · dry" if dry else ""))

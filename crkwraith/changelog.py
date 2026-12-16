@@ -21,6 +21,16 @@ _MARKUP_RE = re.compile(r"[`*_]")
 BUNDLED: list[dict] = [
     {
         "version": "1.29.0",
+        "version": "1.30.0",
+        "date": "2026-12-16",
+        "bullets": [
+            "four new synthetic blocker scenes: maintenance, update, session expired and tutorial",
+            "recovery diagnostics: recovery_log records every blind tap, backoff and whether the screen moved on",
+            "presets include update/login/skip actions that detect known blockers before blind recovery",
+        ],
+    },
+    {
+        "version": "1.29.0",
         "date": "2026-12-15",
         "bullets": [
             "clear history: DELETE /api/history drops the finished runs and removes reports/runs.jsonl",

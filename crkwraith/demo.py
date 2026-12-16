@@ -24,15 +24,24 @@ BUTTONS: dict[str, tuple[int, int, int, int, str]] = {
     "close":   (1040, 110, 120, 72, "CLOSE"),
     "mail-claim": (330, 520, 260, 76, "CLAIM ALL"),
     "mail-close": (900, 520, 160, 76, "CLOSE"),
+    "ok":      (460, 430, 360, 84, "OK"),
+    "update":  (430, 500, 420, 84, "UPDATE"),
+    "login":   (460, 520, 360, 84, "LOG IN"),
+    "skip":    (900, 560, 220, 76, "SKIP"),
 }
 
-# Extra scenes for stuck-recovery proof: a connection-lost screen, an unknown event popup,
-# the mailbox and an expected-idle battle. Any button on them returns to resume_scene.
+# Extra scenes for stuck-recovery and state-detection proof: a connection-lost screen, an
+# unknown event popup, the mailbox, an expected-idle battle, maintenance, an update
+# prompt, a session-expired login and a tutorial skip. Any button returns to resume_scene.
 TRAP_SCENES: dict[str, tuple[str, ...]] = {
     "disconnect": ("retry",),
     "popup": ("close",),
     "mail": ("mail-claim", "mail-close"),
     "battle": (),
+    "maintenance": ("ok",),
+    "update": ("update",),
+    "login": ("login",),
+    "tutorial": ("skip",),
 }
 
 # scene -> buttons visible on it
@@ -149,7 +158,11 @@ class DemoDevice:
         cv2.rectangle(img, (100, 330), (100 + int((w - 200) * t), 352), (62, 230, 180), -1)
 
         cv2.putText(img, f"scene: {scene}", (40, 690), FONT, 0.7, (120, 130, 140), 1, cv2.LINE_AA)
-        banner = {"disconnect": "CONNECTION LOST", "popup": "EVENT", "mail": "MAILBOX", "battle": "BATTLE"}.get(scene)
+        banner = {
+            "disconnect": "CONNECTION LOST", "popup": "EVENT", "mail": "MAILBOX",
+            "battle": "BATTLE", "maintenance": "MAINTENANCE", "update": "UPDATE READY",
+            "login": "SESSION EXPIRED", "tutorial": "TUTORIAL",
+        }.get(scene)
         if banner:
             cv2.putText(img, banner, (40, 410), FONT, 0.9, (150, 200, 255), 2, cv2.LINE_AA)
 

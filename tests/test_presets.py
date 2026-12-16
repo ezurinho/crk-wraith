@@ -17,7 +17,7 @@ def test_farm_preset_loads_cleanly():
     assert cfg.require_package == "com.devsisters.ck"
     assert cfg.post_tap_ms == 350
     assert cfg.stop_template == "tickets-empty"
-    assert len(cfg.actions) == 11
+    assert len(cfg.actions) == 13
 
 
 def test_farm_preset_action_names_are_unique_and_complete():
@@ -26,7 +26,7 @@ def test_farm_preset_action_names_are_unique_and_complete():
     assert len(names) == len(set(names))
     assert names == [
         "claim", "confirm", "ok", "next", "skip", "replay",
-        "play", "ready", "auto", "rewards", "tickets-empty",
+        "play", "ready", "auto", "rewards", "update", "login", "tickets-empty",
     ]
 
 
@@ -34,9 +34,9 @@ def test_farm_preset_action_flags():
     by_name = {a.name: a for a in load_preset().actions}
 
     assert by_name["rewards"].tap_all is True
-    for name in ("replay", "play", "ready"):
+    for name in ("replay", "play", "ready", "update", "login", "skip"):
         assert by_name[name].confirm_ticks == 2
-    for name in ("claim", "confirm", "ok", "auto"):
+    for name in ("claim", "confirm", "ok", "auto", "update", "login", "skip"):
         assert by_name[name].require_gone is True
     # the out-of-tickets dialog is the stop screen, not a tap target
     assert by_name["tickets-empty"].enabled is False
@@ -75,13 +75,18 @@ def test_daily_preset_loads_cleanly_with_schedule_and_webhook():
     assert cfg.recover_wait_ms == 300 and cfg.recover_wait_max_ms == 6000
     assert cfg.max_runtime_s == 600
     names = [a.name for a in cfg.actions]
-    assert len(names) == len(set(names)) == 8
-    assert names == ["claim", "confirm", "ok", "replay", "play", "ready", "rewards", "tickets-empty"]
+    assert len(names) == len(set(names)) == 11
+    assert names == [
+        "claim", "confirm", "ok", "replay", "play", "ready", "rewards",
+        "update", "login", "skip", "tickets-empty",
+    ]
     by_name = {a.name: a for a in cfg.actions}
     assert by_name["rewards"].tap_all is True
     assert by_name["tickets-empty"].enabled is False
-    for name in ("claim", "confirm", "ok"):
+    for name in ("claim", "confirm", "ok", "update", "login", "skip"):
         assert by_name[name].require_gone is True
+    for name in ("update", "login", "skip"):
+        assert by_name[name].confirm_ticks == 2
     # the daily preset keeps the same template names as the farm preset
     farm = json.loads(FARM_PRESET.read_text(encoding="utf-8"))
     farm_actions = {a["name"]: a["template"] for a in farm["actions"]}

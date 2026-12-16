@@ -830,6 +830,9 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#todayRuns').textContent === '2'")
                 check(page.inner_text("#todayTaps") == "38",
                       "today strip adds each finished run to the day totals")
+                rec_text = page.inner_text("#stRecoveries")
+                check(rec_text and rec_text != "—",
+                      f"engine card shows the recovery diagnostics row ({rec_text})")
                 timeline = page.evaluate("() => document.querySelectorAll('#routineTimeline .step-chip').length")
                 check(2 <= timeline <= 12, f"step timeline stays bounded ({timeline} chips)")
                 check(after.get("stop_kind") == "stop_template",

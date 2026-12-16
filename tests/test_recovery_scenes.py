@@ -8,7 +8,7 @@ from crkwraith.engine import Engine, FrameHub
 from crkwraith.events import EventLog
 from crkwraith.templates import TemplateStore
 
-TRAPS = ("disconnect", "popup", "mail", "battle")
+TRAPS = ("disconnect", "popup", "mail", "battle", "maintenance", "update", "login", "tutorial")
 CENTER_POPUP_CLOSE = (1100, 146)
 CENTER_RETRY = (640, 472)
 CENTER_PLAY = (640, 508)
@@ -50,6 +50,10 @@ def demo_store(tmp_path) -> TemplateStore:
     store.save_png("close", crop_png(device, "popup", BUTTONS["close"][:4]))
     store.save_png("mail-claim", crop_png(device, "mail", BUTTONS["mail-claim"][:4]))
     store.save_png("battle", crop_png(device, "battle", (450, 478, 420, 62)))
+    store.save_png("ok", crop_png(device, "maintenance", BUTTONS["ok"][:4]))
+    store.save_png("update", crop_png(device, "update", BUTTONS["update"][:4]))
+    store.save_png("login", crop_png(device, "login", BUTTONS["login"][:4]))
+    store.save_png("skip", crop_png(device, "tutorial", BUTTONS["skip"][:4]))
     return store
 
 
@@ -69,7 +73,9 @@ def test_new_demo_scenes_render_and_buttons_return_home():
         frame = device.capture()
         assert frame.shape == (720, 1280, 3)
     for scene, button in (("disconnect", "retry"), ("popup", "close"),
-                          ("mail", "mail-claim"), ("mail", "mail-close")):
+                          ("mail", "mail-claim"), ("mail", "mail-close"),
+                          ("maintenance", "ok"), ("update", "update"),
+                          ("login", "login"), ("tutorial", "skip")):
         device.scene = scene
         x, y, w, h, _ = BUTTONS[button]
         device.tap(x + w // 2, y + h // 2)
@@ -120,6 +126,11 @@ def test_backoff_doubles_caps_and_exhausts_on_stuck_screen(tmp_path):
     assert device.taps == [(10, 10), (10, 10), (10, 10)]
     assert engine.stats.recoveries == 3
     assert engine.stats.stop_reason == "stuck recovery exhausted (3 taps)"
+    rec_log = engine.stats.to_json()["recovery_log"]
+    assert len(rec_log) == 3
+    assert all(item["resolved"] is False for item in rec_log)
+    assert [item["backoff_ms"] for item in rec_log] == [60, 100, 100]
+    assert [item["stuck_ticks"] for item in rec_log] == [1, 1, 1]
     texts = [ev["text"] for ev in log.since(0)[1]]
     waits = [t for t in texts if t.startswith("stuck recovery · backoff ")]
     assert waits == [
@@ -167,6 +178,12 @@ def test_synthetic_traps_popup_and_disconnect_recover_and_finish(tmp_path):
     ], waits
     assert (CENTER_RETRY in device.taps) and (CENTER_POPUP_CLOSE in device.taps)
     assert any((x, y) == CENTER_CLAIM for x, y in device.taps)
+    rec_log = engine.stats.to_json()["recovery_log"]
+    assert len(rec_log) == 2
+    assert all(item["resolved"] is True for item in rec_log)
+    assert [(item["x"], item["y"]) for item in rec_log] == [CENTER_POPUP_CLOSE, CENTER_RETRY]
+    assert [item["backoff_ms"] for item in rec_log] == [80, 80]
+    assert texts.count("stuck recovery worked after 1 tap(s)") == 2
 
 
 def test_battle_scene_is_quiet_and_never_recovers(tmp_path):
@@ -227,3 +244,41 @@ def test_mail_scene_templates_match_only_on_mail(tmp_path):
     mail = device.capture()
     assert best_match(mail, templates["mail-claim"], 0.9, "mail-claim") is not None
     assert best_match(mail, templates["close"], 0.9, "close") is None
+
+
+def test_state_detected_scenes_fire_configured_actions_without_blind_recovery(tmp_path):
+    store = demo_store(tmp_path)
+    log = EventLog()
+    cfg = Config(
+        tick_ms=150, confidence=0.9, stuck_after_ticks=2, recover_max=2, recover_tap=[10, 10],
+        recover_wait_ms=80, post_tap_ms=0,
+        actions=[
+            ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0),
+            ActionSpec(name="ok", template="ok", threshold=0.9, cooldown_ms=0, require_gone=True),
+            ActionSpec(name="update", template="update", threshold=0.9, cooldown_ms=0, require_gone=True),
+            ActionSpec(name="login", template="login", threshold=0.9, cooldown_ms=0, require_gone=True),
+            ActionSpec(name="skip", template="skip", threshold=0.9, cooldown_ms=0, require_gone=True),
+            ActionSpec(name="claim", template="claim", threshold=0.9, cooldown_ms=0),
+            ActionSpec(name="confirm", template="confirm", threshold=0.9, cooldown_ms=0),
+        ],
+    ).normalised()
+    device = ScriptedDemo(["maintenance", "update", "login", "tutorial"])
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(
+            lambda: any(ev["text"].startswith("confirm · score") for ev in log.since(0)[1]), timeout=10.0
+        ), [ev["text"] for ev in log.since(0)[1]]
+        engine.stop()
+    finally:
+        engine.stop()
+    texts = [ev["text"] for ev in log.since(0)[1]]
+    taps = [t for t in texts if t.startswith(("ok ·", "update ·", "login ·", "skip ·"))]
+    assert device.traps == []
+    assert engine.stats.recoveries == 0
+    assert engine.stats.recovery_log == []
+    assert len(taps) == 4, taps
+    assert any(t.startswith("ok · score") for t in taps)
+    assert any(t.startswith("update · score") for t in taps)
+    assert any(t.startswith("login · score") for t in taps)
+    assert any(t.startswith("skip · score") for t in taps)

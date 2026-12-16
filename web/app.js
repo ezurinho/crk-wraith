@@ -133,6 +133,8 @@
       $('#stTarget').textContent = '—';
       $('#stMissing').textContent = '—';
       $('#stFailures').textContent = '0';
+      const recEl = $('#stRecoveries');
+      if (recEl) recEl.textContent = '—';
       $('#stError').hidden = true;
       $('#stError').textContent = '';
       setStopReason('');
@@ -165,6 +167,15 @@
       $('#stFailures').textContent = eng.failures
         ? `${eng.failures}${eng.reconnects ? ` · ${eng.reconnects} reconnected` : ''}`
         : (eng.reconnects ? `${eng.reconnects} reconnected` : '0');
+      const recEl = $('#stRecoveries');
+      if (recEl) {
+        const recN = Number(eng.recoveries) || 0;
+        const recLog = Array.isArray(eng.recovery_log) ? eng.recovery_log : [];
+        const lastRec = recLog[recLog.length - 1];
+        recEl.textContent = recN
+          ? `${recN}${lastRec ? ` · last (${lastRec.x}, ${lastRec.y}) · ${lastRec.resolved ? 'worked' : 'no change'}` : ''}`
+          : 'none';
+      }
       const errText = eng.running && eng.last_error ? eng.last_error : '';
       const errEl = $('#stError');
       errEl.hidden = !errText;
