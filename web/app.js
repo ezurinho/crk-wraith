@@ -1736,6 +1736,16 @@
     toast('config exported', 'ok');
   });
 
+  $('#btnBackup').addEventListener('click', () => {
+    const link = document.createElement('a');
+    link.href = '/api/backup';
+    link.download = '';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    toast('backup zip downloading', 'ok');
+  });
+
   $('#btnImport').addEventListener('click', () => $('#fileImportConfig').click());
 
   $('#fileImportConfig').addEventListener('change', async (ev) => {

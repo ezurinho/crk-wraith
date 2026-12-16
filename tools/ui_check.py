@@ -7,6 +7,7 @@ the real page with Playwright (no visible window), and exits non-zero on any fai
 from __future__ import annotations
 
 import json
+import zipfile
 import sys
 import tempfile
 import time
@@ -554,6 +555,15 @@ def main() -> int:
                 exported = json.loads(Path(exported_path).read_text(encoding="utf-8"))
                 check(config_download.value.suggested_filename == "crk-wraith-config.json" and len(exported["actions"]) == 5,
                       "export json downloads the current config")
+                with page.expect_download() as backup_download:
+                    page.click("#btnBackup")
+                backup_zip = zipfile.ZipFile(backup_download.value.path())
+                backup_names = set(backup_zip.namelist())
+                check(backup_download.value.suggested_filename.startswith("crk-wraith-backup-")
+                      and "config/crk_config.json" in backup_names
+                      and any(n.startswith("templates/") for n in backup_names),
+                      f"backup zip carries config and templates ({sorted(backup_names)[:4]})")
+
                 exported["tick_ms"] = 555
                 exported["actions"][-1]["name"] = "bonus-imported"
                 import_file = home / "import-config.json"

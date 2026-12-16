@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.40.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-415%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.41.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-416%20passing-47d98a">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.40.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.41.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ---
 
@@ -236,6 +236,16 @@ and leaves both files untouched.
 Stored in `config/crk_config.json`, edited live from the dashboard, validated on every write. Saving is atomic (tmp file + replace). Missing keys fall back to the defaults, so older config files keep loading.
 
 Named profiles live beside it in `<home>/profiles/<name>.json` — the same JSON shape, written atomically, validated through `Config.from_json` on load and then saved over `config/crk_config.json` so it becomes the active config. Only config is stored in a profile; templates stay in `templates/` and are shared. A profile carries `template_width`, so loading one saved on another resolution rescales the shared templates against that width — keep the emulator resolution fixed.
+
+**backup zip** beside it downloads `crk-wraith-backup-YYYYMMDD-HHMMSS.zip`
+(`GET /api/backup`): `config/crk_config.json` built from the live config, every
+template PNG under `templates/`, plus `reports/runs.jsonl` and
+`reports/schedule.json` when they exist — enough to rebuild the home folder.
+
+**backup zip** beside it downloads `crk-wraith-backup-YYYYMMDD-HHMMSS.zip`
+(`GET /api/backup`): `config/crk_config.json` built from the live config, every
+template PNG under `templates/`, plus `reports/runs.jsonl` and
+`reports/schedule.json` when they exist — enough to rebuild the home folder.
 
 **export json** in the save bar downloads the current config as
 `crk-wraith-config.json`; **import json** parses a file and PUTs it to
@@ -619,7 +629,7 @@ python -m pytest -q   # 402 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 186 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 187 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 

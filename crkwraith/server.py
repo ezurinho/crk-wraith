@@ -1,7 +1,10 @@
 """FastAPI app: JSON API, MJPEG screen stream and the static dashboard."""
 from __future__ import annotations
 
+import io
+import json
 import time
+import zipfile
 from datetime import datetime
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -280,6 +283,28 @@ def create_app(state: AppState) -> FastAPI:
     @app.get("/api/doctor")
     def api_doctor() -> dict:
         return state.doctor()
+
+    @app.get("/api/backup")
+    def api_backup() -> Response:
+        """One zip with config, templates, run history and schedule counter: enough to rebuild this home."""
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("config/crk_config.json",
+                             json.dumps(state.config_json(), indent=2, ensure_ascii=False))
+            for info in state.store.list():
+                try:
+                    archive.write(state.store.png_path(info.name), f"templates/{info.name}.png")
+                except OSError:
+                    continue
+            for name in ("runs.jsonl", "schedule.json"):
+                path = state.reports_dir / name
+                if path.is_file():
+                    archive.write(path, f"reports/{name}")
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        filename = f"crk-wraith-backup-{stamp}.zip"
+        return Response(content=buffer.getvalue(), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"',
+                                 "Cache-Control": "no-store"})
 
     @app.delete("/api/history")
     def api_history_clear() -> Response:

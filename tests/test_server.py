@@ -374,3 +374,38 @@ def test_history_summary_and_export_endpoints(client, monkeypatch):
     json_res = client.get("/api/history/export?format=json")
     assert json_res.status_code == 200 and json_res.json()["runs"] == runs
     assert client.get("/api/history/export").text.splitlines()[0].startswith("started_at,")
+
+
+def test_backup_zip_holds_config_templates_and_reports(tmp_path):
+    import io
+    import json
+    import zipfile
+
+    from fastapi.testclient import TestClient
+
+    from crkwraith.server import create_app
+    from crkwraith.state import AppState
+
+    state = AppState(tmp_path, demo=True)
+    with TestClient(create_app(state)) as client:
+        import cv2
+        import numpy as np
+
+        ok, encoded = cv2.imencode(".png", np.zeros((12, 12, 3), np.uint8))
+        assert ok
+        state.store.save_png("play", encoded.tobytes())
+        (tmp_path / "reports").mkdir(parents=True, exist_ok=True)
+        (tmp_path / "reports" / "runs.jsonl").write_text(
+            json.dumps({"started_at": 1, "ended_at": 2}) + "\n", encoding="utf-8")
+        (tmp_path / "reports" / "schedule.json").write_text('{"runs_done": 3}', encoding="utf-8")
+        res = client.get("/api/backup")
+        assert res.status_code == 200
+        assert res.headers["content-type"] == "application/zip"
+        assert res.headers["cache-control"] == "no-store"
+        assert "crk-wraith-backup-" in res.headers["content-disposition"]
+        archive = zipfile.ZipFile(io.BytesIO(res.content))
+        names = set(archive.namelist())
+        assert "config/crk_config.json" in names, names
+        assert "templates/play.png" in names
+        assert "reports/runs.jsonl" in names and "reports/schedule.json" in names
+        assert json.loads(archive.read("config/crk_config.json"))["confidence"] == state.config.confidence

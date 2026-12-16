@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.41.0 — 2026-12-16
+
+### Added
+
+- **Backup zip** — `GET /api/backup` streams `crk-wraith-backup-YYYYMMDD-HHMMSS.zip` (`Cache-Control: no-store`) holding `config/crk_config.json` (live config), every template PNG under `templates/`, and `reports/runs.jsonl` + `reports/schedule.json` when present. The config save bar has a **backup zip** button (`#btnBackup`) that triggers the download and toasts.
+
+### Tests
+
+- 415 → 416 unit tests (+1 in `tests/test_server.py`: zip headers, config, template, history and schedule entries); `tools/ui_check.py` 186 → 187 (the button downloads a zip that carries the config and at least one template).
+
 ## 1.40.0 — 2026-12-16
 
 ### Added
