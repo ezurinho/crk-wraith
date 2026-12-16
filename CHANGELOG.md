@@ -9,7 +9,7 @@
 
 ### Tests
 
-- 460 → 0 unit tests (+1 in `tests/test_report.py`: breakdown sums, shares, blank reason, junk/empty rows; +1 in `tests/test_server.py`: `/api/history/breakdown` shape and no-store; demo `/api/state` carries `breakdown`); `tools/ui_check.py` 241 → 248 (breakdown bars and endpoint, click detail, `aria-pressed`, Escape close, Enter open, close button).
+- 460 → 461 unit tests (+1 in `tests/test_report.py`: breakdown sums, shares, blank reason, junk/empty rows; +1 in `tests/test_server.py`: `/api/history/breakdown` shape and no-store; demo `/api/state` carries `breakdown`); `tools/ui_check.py` 241 → 248 (breakdown bars and endpoint, click detail, `aria-pressed`, Escape close, Enter open, close button).
 
 ## 1.60.0 — 2026-12-16
 
