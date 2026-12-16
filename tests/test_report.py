@@ -104,6 +104,7 @@ def test_build_report_collects_fires_parked_and_keeps_generated_at():
         "confirm_ticks",
         "max_fires",
         "gate_template",
+        "hold_ms",
         "require_gone",
         "tap_all",
         "fires",

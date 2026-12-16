@@ -2233,3 +2233,23 @@ def test_engine_fires_a_long_press_when_tap_hold_ms_is_set(tmp_path):
     engine.stop()
     assert device.presses and all(ms == 250 for _, _, ms in device.presses)
     assert device.taps == [], "input tap is not sent when the hold path is active"
+
+
+def test_action_hold_ms_overrides_the_global_tap_hold(tmp_path):
+    class HoldDevice(FakeDevice):
+        def __init__(self) -> None:
+            super().__init__()
+            self.presses: list[tuple[int, int, int]] = []
+
+        def press(self, x: int, y: int, ms: int = 0) -> None:
+            self.presses.append((x, y, ms))
+
+    device = HoldDevice()
+    cfg = play_config(tap_hold_ms=100)
+    cfg.actions[0].hold_ms = 450
+    store = make_store(tmp_path)
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg, rng=random.Random(1))
+    engine.start()
+    wait_until(lambda: len(device.presses) >= 1, timeout=6.0)
+    engine.stop()
+    assert device.presses and all(ms == 450 for _, _, ms in device.presses), device.presses

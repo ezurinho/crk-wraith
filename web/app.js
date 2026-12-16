@@ -1051,6 +1051,7 @@
       <td class="c-cd"><input class="input sm a-cd" type="number" min="0" max="600000" step="50" value="${Number(action.cooldown_ms)}"></td>
       <td class="c-jit"><input class="input sm a-jit" type="number" min="0" max="100" step="5" value="${Number(action.cooldown_jitter_pct ?? 0)}" title="vary this action's cooldown by +- this percent after each fire (0 = exact)"></td>
       <td class="c-settle"><input class="input sm a-settle" type="number" min="0" max="10000" step="50" value="${Number(action.settle_ms ?? 0)}" title="wait after this action's tap; 0 = global post-tap settle"></td>
+      <td class="c-hold"><input class="input sm a-hold" type="number" min="0" max="3000" step="50" value="${Number(action.hold_ms ?? 0)}" title="long press this action's tap for N ms; 0 = global tap hold"></td>
       <td class="c-confirm"><input class="input sm a-confirm" type="number" min="1" max="10" step="1" value="${Number(action.confirm_ticks ?? 1)}" title="consecutive matching ticks before firing"></td>
       <td class="c-max"><input class="input sm a-max" type="number" min="0" max="1000000" step="1" value="${Number(action.max_fires ?? 0)}" title="fire at most N times per run (0 = unlimited)"></td>
       <td class="c-gone"><input type="checkbox" class="chk a-gone" title="wait until the template leaves the screen before firing again" ${action.require_gone ? 'checked' : ''}></td>
@@ -1088,6 +1089,11 @@
     tr.querySelector('.a-settle').addEventListener('input', (ev) => {
       const n = Number(ev.target.value);
       action.settle_ms = Number.isFinite(n) ? Math.max(0, Math.min(10000, Math.trunc(n))) : 0;
+      markDirty();
+    });
+    tr.querySelector('.a-hold').addEventListener('input', (ev) => {
+      const n = Number(ev.target.value);
+      action.hold_ms = Number.isFinite(n) ? Math.max(0, Math.min(3000, Math.trunc(n))) : 0;
       markDirty();
     });
     tr.querySelector('.a-confirm').addEventListener('input', (ev) => {
@@ -1357,6 +1363,8 @@
       confirm_ticks: 1,
       max_fires: 0,
       gate_template: null,
+      settle_ms: 0,
+      hold_ms: 0,
       cooldown_jitter_pct: 0,
       require_gone: false,
       tap_all: false,

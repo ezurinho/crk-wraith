@@ -592,7 +592,7 @@ class Engine:
                             x += self._rng.randint(-jitter, jitter)
                             y += self._rng.randint(-jitter, jitter)
                         if not dry:
-                            self._hub.tap(x, y, hold_ms=cfg.tap_hold_ms)
+                            self._hub.tap(x, y, hold_ms=action.hold_ms or cfg.tap_hold_ms)
                             stats.taps += 1
                         stats.last_score = hit.score
                         stats.last_target = (int(x), int(y))

@@ -959,3 +959,12 @@ def test_tap_hold_ms_is_clamped_zero_to_3000():
     assert Config(tap_hold_ms=-100).normalised().tap_hold_ms == 0
     assert Config(tap_hold_ms=9999).normalised().tap_hold_ms == 3000
     assert Config(tap_hold_ms=450).normalised().tap_hold_ms == 450
+
+
+def test_action_hold_ms_is_clamped_and_round_trips():
+    action = ActionSpec(name="play", template="play", hold_ms=9999).normalised()
+    assert action.hold_ms == 3000
+    assert ActionSpec(name="play", template="play", hold_ms=-5).normalised().hold_ms == 0
+    assert ActionSpec(name="play", template="play", hold_ms=420).to_json()["hold_ms"] == 420
+    assert ActionSpec.from_json({"name": "play", "template": "play", "hold_ms": 700}).hold_ms == 700
+    assert ActionSpec.from_json({"name": "play", "template": "play"}).hold_ms == 0

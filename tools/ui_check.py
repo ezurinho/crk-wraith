@@ -375,9 +375,10 @@ def main() -> int:
                 # ── actions editor: add, validation error, save, export, import ──
                 page.click('.nav-btn[data-view="actions"]')
                 wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 4")
-                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 15
-                      and page.locator("#actionsTable thead th.c-max").inner_text().strip() == "max",
-                      "action table header carries the max, settle and jitter columns (15 columns)")
+                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 16
+                      and page.locator("#actionsTable thead th.c-max").inner_text().strip() == "max"
+                      and page.locator("#actionsTable thead th.c-hold").inner_text().strip() == "hold ms",
+                      "action table header carries the max, settle, hold and jitter columns (16 columns)")
                 check(page.locator("#actionsTable thead th.c-settle").inner_text().strip() == "settle ms",
                       "action table header carries the settle column")
                 check(page.locator("#actionsTable thead th.c-jit").inner_text().strip() == "±%"
@@ -404,6 +405,9 @@ def main() -> int:
                       "new action row starts with cooldown jitter 0 in a 0-100 input")
                 check(page.locator("#actionsBody tr:last-child .a-settle").input_value() == "0",
                       "new action row starts with settle 0")
+                check(page.locator("#actionsBody tr:last-child .a-hold").input_value() == "0"
+                      and page.get_attribute("#actionsBody tr:last-child .a-hold", "max") == "3000",
+                      "new action row starts with hold 0 in a 0-3000 input")
                 check(page.evaluate(
                     "() => { const s = document.querySelector('#actionsBody tr:last-child .a-gate');"
                     " return s.value === '' && s.selectedOptions[0].textContent.trim() === '(none)'; }"),
@@ -422,6 +426,7 @@ def main() -> int:
                 page.locator("#actionsBody tr:last-child .a-max").fill("2")
                 page.locator("#actionsBody tr:last-child .a-jit").fill("25")
                 page.locator("#actionsBody tr:last-child .a-settle").fill("150")
+                page.locator("#actionsBody tr:last-child .a-hold").fill("600")
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')].some(t => t.textContent.includes('config saved'))")
                 check(len(get_json(base, "/api/config")["actions"]) == 5, "save config stores the new action")
@@ -431,6 +436,8 @@ def main() -> int:
                       "cooldown jitter input saves cooldown_jitter_pct to the config")
                 check(get_json(base, "/api/config")["actions"][-1]["settle_ms"] == 150,
                       "per-action settle input saves settle_ms to the config")
+                check(get_json(base, "/api/config")["actions"][-1]["hold_ms"] == 600,
+                      "per-action hold input saves hold_ms to the config")
                 toast_seq = page.evaluate(
                     "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
                     ".map(t => Number(t.dataset.seq || 0)))")

@@ -56,6 +56,7 @@ def build_report(snap: dict, generated_at: str | None = None) -> dict:
             "confirm_ticks": action.get("confirm_ticks"),
             "max_fires": action.get("max_fires", 0),
             "gate_template": action.get("gate_template"),
+            "hold_ms": int(action.get("hold_ms") or 0),
             "require_gone": bool(action.get("require_gone", False)),
             "tap_all": bool(action.get("tap_all", False)),
             "fires": int(counts.get(name, 0)),

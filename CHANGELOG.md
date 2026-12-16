@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.35.0 — 2026-12-16
+
+### Added
+
+- **Per-action hold (`hold_ms`)** — every action now has its own `hold_ms` (0..3000, default 0 = use the global `tap_hold_ms`): at fire time the engine long-presses with `action.hold_ms or cfg.tap_hold_ms`, so one button can need a press-and-hold while the rest keep tapping. Actions editor gains a **hold ms** column (16 columns, 0-3000, new rows start at 0); `GET /api/report` action rows carry `hold_ms`.
+
+### Tests
+
+- 411 unit tests (+2: `hold_ms` clamps 0..3000 and round-trips, and an action hold overrides the global tap hold in the engine); `tools/ui_check.py` 165 → 167 (new row starts at hold 0 in a 0-3000 input, the hold column saves 600 to the config, header shows 16 columns with `hold ms`).
+
 ## 1.34.0 — 2026-12-16
 
 ### Fixed

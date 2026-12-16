@@ -133,6 +133,7 @@ class ActionSpec:
     max_fires: int = 0                    # fire at most N times per run (counted per fire, not per hit); 0 = unlimited
     gate_template: str | None = None      # only fire while this template is on screen (whole frame, same threshold)
     settle_ms: int = 0                    # wait after this action's tap; 0 = use the global post_tap_ms
+    hold_ms: int = 0                      # long press for this action's tap; 0 = use the global tap_hold_ms
     enabled: bool = True
 
     def normalised(self) -> ActionSpec:
@@ -168,6 +169,7 @@ class ActionSpec:
             max_fires=int(clamp(_as_int_default(self.max_fires, 0), 0, 1_000_000)),
             gate_template=sanitize_name(self.gate_template) if str(self.gate_template or "").strip() else None,
             settle_ms=int(clamp(_as_int_default(self.settle_ms, 0), 0, 10_000)),
+            hold_ms=int(clamp(_as_int_default(self.hold_ms, 0), 0, 3000)),
             enabled=bool(self.enabled),
         )
 
@@ -187,6 +189,7 @@ class ActionSpec:
             "max_fires": self.max_fires,
             "gate_template": self.gate_template,
             "settle_ms": self.settle_ms,
+            "hold_ms": self.hold_ms,
             "enabled": self.enabled,
         }
 
@@ -221,6 +224,7 @@ class ActionSpec:
                 max_fires=_as_int_default(raw.get("max_fires"), 0),
                 gate_template=raw.get("gate_template") or None,
                 settle_ms=_as_int_default(raw.get("settle_ms"), 0),
+                hold_ms=_as_int_default(raw.get("hold_ms"), 0),
                 enabled=_as_bool(raw.get("enabled", True)),
             )
         except KeyError as exc:
