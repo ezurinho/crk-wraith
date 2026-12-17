@@ -31,7 +31,7 @@ def test_history_markdown_sheet_has_title_summary_trend_and_table():
 def test_history_markdown_escapes_pipes_and_handles_no_runs():
     runs = [{"started_at": 1, "duration_s": 1.0, "taps": 1, "failures": 0, "note": "a|b\nc"}]
     md = render_history_markdown(runs, "2026-12-17T10:00:00")
-    row = [line for line in md.splitlines() if line.startswith("| ") and ("a" + chr(92) + "|b") in line][0]
+    row = next(line for line in md.splitlines() if line.startswith("| ") and ("a" + chr(92) + "|b") in line)
     assert row.count("|") == 10, row          # 8 columns + 2 edge pipes, escaped pipes do not split cells
     assert chr(92) + "|" in row
     empty = render_history_markdown([], "2026-12-17T10:00:00")

@@ -430,7 +430,13 @@ def render_history_markdown(runs: list[dict], generated_at: str | None = None) -
                  f"clean runs: {counts.get('clean', 0)}/{len(rows)}")
     if compare.get("ready"):
         parts = []
-        for key, label in (("duration_s", "time"), ("taps", "taps"), ("failures", "failures"), ("recoveries", "recoveries")):
+        fields_list = (
+            ("duration_s", "time"),
+            ("taps", "taps"),
+            ("failures", "failures"),
+            ("recoveries", "recoveries"),
+        )
+        for key, label in fields_list:
             field = (compare.get("fields") or {}).get(key) or {}
             parts.append(f"{label} {field.get('delta', 0):+} ({field.get('trend', 'same')})")
         lines.append("- newest vs previous: " + ", ".join(parts))
