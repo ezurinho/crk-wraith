@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.62.0 — 2026-12-16
+
+### Added
+
+- **Run journal** — click a finished run to add a lowercase tag (`farm`, `arena`, `event`, `test`, `issue`) and a note up to 240 characters (`#runTag`, `#runNote`, `#btnSaveRunNote`; Enter saves, Esc closes). Saved to `reports/runs.jsonl` through `POST /api/history/annotate` (`{started_at, ended_at, tag, note}` → `{run}`, `no-store`; 400 for an unknown tag or long note, 404 when no run matches, empty tag/note clears it). Finished-run rows show the tag chip and a `note` mark; history search covers reason, tag and note; the filter gains `with tag or note`; the summary gains `tagged`; CSV/JSON exports, the markdown sheet, the HTML report and `/api/state` `engine.journal` carry the tag and note. `Engine.annotate_run()` updates the in-memory row and rewrites the matching JSONL line without dropping older file-only rows.
+
+### Tests
+
+- 464 unit tests (`tests/test_engine.py`: annotate tag/note persists across restart, rejects an unknown tag and a long note, missing run returns None, clearing removes both fields; `tests/test_server.py`: annotate route round-trip, 400/404 validation, journal summary and disk; `tests/test_report.py`: tag/note reach report, markdown, HTML and CSV quoting); `tools/ui_check.py` 248 → 257 checks (run journal form saves tag/note, row chip and note mark, tag/note search, tagged filter, CSV/JSON exports carry both). Renders add `journal-1920x1080.png`, `journal-1440x900.png` and `journal-390x844.png`.
+
 ## 1.61.0 — 2026-12-16
 
 ### Added

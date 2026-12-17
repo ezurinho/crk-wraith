@@ -40,6 +40,7 @@
   const stream = $('#stream');
   const cropCanvas = $('#crop');
   const cropCtx = cropCanvas.getContext('2d');
+  const RUN_TAGS = ['farm', 'arena', 'event', 'test', 'issue'];
 
   /* ── helpers ─────────────────────────────────────────────────── */
   function esc(value) {
@@ -297,10 +298,14 @@
     const reason = String(run.stop_reason || '').trim() || 'stopped by hand';
     const seconds = Number(run.duration_s || 0);
     const rec = Number(run.recoveries) || 0;
+    const tag = String(run.tag || '').trim();
+    const note = String(run.note || '').trim();
     const selected = runKey(run) === selectedRunKey;
-    return `<div class="run-row${selected ? ' selected' : ''}" role="button" tabindex="0" aria-pressed="${selected}" data-run-index="${index}" title="${esc(clockText(run.started_at))} → ${esc(clockText(run.ended_at))} · click for details">`
+    return `<div class="run-row${selected ? ' selected' : ''}" role="button" tabindex="0" aria-pressed="${selected}" data-run-index="${index}" title="${esc(clockText(run.started_at))} → ${esc(clockText(run.ended_at))}${note ? ` · ${esc(note)}` : ''} · click for details">`
       + `<span class="run-time">${esc(clockText(run.ended_at))}</span>`
       + `<span class="run-meta">${seconds.toFixed(1)}s · ${Number(run.taps) || 0} taps · ${Number(run.failures) || 0} fail${rec ? ` · ${rec} rec` : ''}</span>`
+      + (tag ? `<span class="run-tag">${esc(tag)}</span>` : '')
+      + (note ? '<span class="run-note-mark" title="has a run note">note</span>' : '')
       + `<span class="run-reason">${esc(reason)}</span></div>`;
   }
 
@@ -380,11 +385,55 @@
       ['actions', fires],
       ['stop reason', reason],
     ];
+    const tag = String(run.tag || '').trim();
+    const note = String(run.note || '').trim();
+    const options = ['<option value="">no tag</option>']
+      .concat(RUN_TAGS.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`)).join('');
     box.hidden = false;
     box.innerHTML = `<div class="run-detail-head"><span>run detail</span><button class="btn sm ghost" id="btnCloseRunDetail" title="close the run detail (Esc)">close</button></div>`
       + `<div class="run-detail-grid">${cells.map(([label, value]) =>
-        `<div class="run-detail-cell"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('')}</div>`;
+        `<div class="run-detail-cell"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('')}</div>`
+      + `<div class="run-journal" id="runJournal">`
+      + `<div class="run-journal-head"><span>run journal</span><span class="muted">tag and note saved in runs.jsonl</span></div>`
+      + `<div class="run-journal-row">`
+      + `<label class="field"><span>tag</span><select class="input sm" id="runTag">${options}</select></label>`
+      + `<label class="field run-note-field"><span>note</span><input class="input sm" id="runNote" type="text" maxlength="240" placeholder="what happened in this run?" autocomplete="off" spellcheck="false" value="${esc(note)}"></label>`
+      + `<button class="btn sm" id="btnSaveRunNote" title="save this tag and note on the finished run">save note</button>`
+      + `</div></div>`;
+    const tagSelect = $('#runTag');
+    if (tagSelect) tagSelect.value = RUN_TAGS.includes(tag) ? tag : '';
     $('#btnCloseRunDetail').addEventListener('click', closeRunDetail);
+    const saveBtn = $('#btnSaveRunNote');
+    if (saveBtn) saveBtn.addEventListener('click', () => saveRunAnnotation(run, saveBtn));
+    const noteInput = $('#runNote');
+    if (noteInput) noteInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && saveBtn) {
+        ev.preventDefault();
+        saveRunAnnotation(run, saveBtn);
+      }
+    });
+  }
+
+  async function saveRunAnnotation(run, btn) {
+    if (!btn || btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    const tag = String(($('#runTag') && $('#runTag').value) || '');
+    const note = String(($('#runNote') && $('#runNote').value) || '').trim();
+    try {
+      const res = await api('/api/history/annotate', {
+        method: 'POST',
+        body: { started_at: Number(run.started_at), ended_at: Number(run.ended_at), tag, note },
+      });
+      const saved = (res && res.run) || {};
+      if (saved.tag || saved.note) toast(`run journal saved${saved.tag ? ` · ${saved.tag}` : ''}`, 'ok');
+      else toast('run journal cleared', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(`run journal failed: ${err.message}`, 'err');
+      delete btn.dataset.busy;
+      btn.disabled = false;
+    }
   }
 
   function selectRunRow(index) {
@@ -419,12 +468,15 @@
       const reason = String(run.stop_reason || '').trim();
       const rec = Number(run.recoveries) || 0;
       const fail = Number(run.failures) || 0;
+      const tag = String(run.tag || '').trim();
+      const note = String(run.note || '').trim();
       if (ctrl.filter === 'clean' && reason) return false;
       if (ctrl.filter === 'stopped' && !reason) return false;
       if (ctrl.filter === 'failed' && fail <= 0) return false;
       if (ctrl.filter === 'recovered' && rec <= 0) return false;
+      if (ctrl.filter === 'tagged' && !tag && !note) return false;
       if (!ctrl.q) return true;
-      const hay = `${reason} ${Math.round(Number(run.duration_s) || 0)}s ${Number(run.taps) || 0} taps ${fail} fail ${rec} rec`;
+      const hay = `${reason} ${tag} ${note} ${Math.round(Number(run.duration_s) || 0)}s ${Number(run.taps) || 0} taps ${fail} fail ${rec} rec`;
       return hay.toLowerCase().includes(ctrl.q);
     });
     if (ctrl.sort === 'slowest') rows.sort((a, b) => (Number(b.duration_s) || 0) - (Number(a.duration_s) || 0));
@@ -514,6 +566,8 @@
           ['failures', String(totalFail)],
           ['recoveries', String(totalRec)],
           ['top stop', top ? `${top[0]} ×${top[1]}` : '—'],
+          ...(history.some((run) => run.tag || run.note)
+            ? [['tagged', String(history.filter((run) => run.tag || run.note).length)]] : []),
         ];
         summaryEl.hidden = false;
         summaryEl.innerHTML = cells.map(([label, value]) =>

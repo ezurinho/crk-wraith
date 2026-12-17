@@ -24,6 +24,8 @@ RECENT_MAX = 12              # fire entries kept in stats.recent for the step ti
 HISTORY_MAX = 20             # finished runs kept for the run history card
 HISTORY_FILE_MAX = 200       # lines kept in reports/runs.jsonl (the file is rewritten when it grows past this)
 RECOVERY_LOG_MAX = 8         # recovery attempts kept in stats.recovery_log for diagnostics
+RUN_TAGS: tuple[str, ...] = ("", "farm", "arena", "event", "test", "issue")
+RUN_NOTE_MAX = 240           # ceiling for a run journal note
 STOP_KIND_RULES: tuple[tuple[str, str], ...] = (
     ("stop template matched", "stop_template"),
     ("idle limit reached", "idle_limit"),
@@ -287,6 +289,81 @@ class Engine:
         """Finished runs, newest first (bounded by HISTORY_MAX)."""
         with self._lock:
             return [{**item, "action_counts": dict(item.get("action_counts", {}))} for item in reversed(self._history)]
+
+    @staticmethod
+    def _same_run(item: dict, started: float, ended: float) -> bool:
+        try:
+            return (abs(float(item.get("started_at")) - started) < 1e-6
+                    and abs(float(item.get("ended_at")) - ended) < 1e-6)
+        except (TypeError, ValueError):
+            return False
+
+    def _annotate_history_file(self, started: float, ended: float, row: dict) -> None:
+        """Rewrite the annotated line in reports/runs.jsonl, preserving older file-only rows."""
+        path = self._history_path
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            existing = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+            lines: list[str] = []
+            replaced = False
+            for line in existing:
+                text = line.strip()
+                if not text:
+                    continue
+                try:
+                    item = json.loads(text)
+                except ValueError:
+                    lines.append(line)
+                    continue
+                if isinstance(item, dict) and self._same_run(item, started, ended):
+                    lines.append(json.dumps(row, separators=(",", ":")))
+                    replaced = True
+                elif isinstance(item, dict):
+                    lines.append(json.dumps(item, separators=(",", ":")))
+                else:
+                    lines.append(line)
+            if not replaced:
+                lines = [json.dumps(item, separators=(",", ":")) for item in self._history]
+            tmp = path.with_suffix(".jsonl.tmp")
+            tmp.write_text("\n".join(lines[-HISTORY_FILE_MAX:]) + "\n", encoding="utf-8")
+            tmp.replace(path)
+        except OSError as exc:
+            self._log.warn(f"run journal not saved ({exc})")
+
+    def annotate_run(self, started_at: object, ended_at: object, tag: str = "", note: str = "") -> dict | None:
+        """Attach a lowercase tag and a short note to one finished run; None when no run matches."""
+        try:
+            started = float(started_at)
+            ended = float(ended_at)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("run key must carry numeric started_at and ended_at") from exc
+        clean_tag = str(tag or "").strip().lower()
+        if clean_tag not in RUN_TAGS:
+            raise ValueError("unknown run tag: " + repr(clean_tag))
+        clean_note = " ".join(str(note or "").replace("\r", " ").replace("\n", " ").split())
+        if len(clean_note) > RUN_NOTE_MAX:
+            raise ValueError(f"run note is too long (max {RUN_NOTE_MAX} characters)")
+        with self._lock:
+            target = None
+            for item in self._history:
+                if isinstance(item, dict) and self._same_run(item, started, ended):
+                    target = item
+                    break
+            if target is None:
+                return None
+            if clean_tag:
+                target["tag"] = clean_tag
+            else:
+                target.pop("tag", None)
+            if clean_note:
+                target["note"] = clean_note
+            else:
+                target.pop("note", None)
+            public = {**target, "action_counts": dict(target.get("action_counts", {}))}
+            self._annotate_history_file(started, ended, target)
+            return public
 
     def merge_history(self, rows: list[dict]) -> int:
         """Add finished runs this home has not seen yet (same start and end); trims and rewrites the file."""

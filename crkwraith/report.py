@@ -29,7 +29,7 @@ RECOVERY_ROWS = 8            # recovery taps listed in the report (engine keeps 
 
 def _history_row(run: dict) -> dict:
     """Keep the numeric fields and the stop reason of one finished run; timestamps are left out."""
-    return {
+    row = {
         "duration_s": run.get("duration_s"),
         "taps": run.get("taps"),
         "ticks": run.get("ticks"),
@@ -37,6 +37,13 @@ def _history_row(run: dict) -> dict:
         "stop_reason": run.get("stop_reason") or "",
         "dry": bool(run.get("dry", False)),
     }
+    tag = str(run.get("tag") or "").strip()
+    note = str(run.get("note") or "").strip()
+    if tag:
+        row["tag"] = tag
+    if note:
+        row["note"] = note
+    return row
 
 
 def build_report(snap: dict, generated_at: str | None = None) -> dict:
@@ -209,13 +216,14 @@ def render_markdown(report: dict) -> str:
     history = report.get("history") or []
     lines += ["## History", ""]
     if history:
-        lines += ["| stop reason | duration (s) | taps | ticks | failures | dry |",
-                  "|---|---|---|---|---|---|"]
+        lines += ["| stop reason | duration (s) | taps | ticks | failures | dry | tag | note |",
+                  "|---|---|---|---|---|---|---|---|"]
         for run in history:
             lines.append(
                 f"| {_cell(run.get('stop_reason'))} | {_cell(run.get('duration_s'))} | "
                 f"{_cell(run.get('taps'))} | {_cell(run.get('ticks'))} | "
-                f"{_cell(run.get('failures'))} | {'yes' if run.get('dry') else 'no'} |")
+                f"{_cell(run.get('failures'))} | {'yes' if run.get('dry') else 'no'} | "
+                f"{_cell(run.get('tag'))} | {_cell(run.get('note'))} |")
     else:
         lines.append("No finished runs recorded yet.")
     lines.append("")
@@ -402,7 +410,7 @@ def _stamp(epoch: object) -> str:
 def render_history_csv(runs: list[dict]) -> str:
     """CSV with one row per finished run, newest first, stable columns. Pure."""
     header = ("started_at", "ended_at", "duration_s", "ticks", "taps", "failures",
-              "reconnects", "recoveries", "stop_reason")
+              "reconnects", "recoveries", "stop_reason", "tag", "note")
     lines = [",".join(header)]
     for run in list(runs or []):
         if not isinstance(run, dict):
@@ -417,6 +425,8 @@ def render_history_csv(runs: list[dict]) -> str:
             str(run.get("reconnects") if run.get("reconnects") is not None else ""),
             str(run.get("recoveries") if run.get("recoveries") is not None else ""),
             str(run.get("stop_reason") or "").replace("\r", " ").replace("\n", " "),
+            str(run.get("tag") or ""),
+            str(run.get("note") or "").replace("\r", " ").replace("\n", " "),
         ]
         lines.append(",".join(_csv_cell(cell) for cell in cells))
     return "\n".join(lines) + "\n"

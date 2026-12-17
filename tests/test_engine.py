@@ -1,7 +1,9 @@
+import json
 import random
 import time
 
 import cv2
+import pytest
 import numpy as np
 
 from crkwraith.adb import AdbError
@@ -2289,3 +2291,28 @@ def test_auto_restart_max_stops_the_loop_and_names_the_limit(tmp_path):
     assert engine.stats.restarts == 2, engine.stats.restarts
     assert engine.stats.stop_reason == "auto-restart limit reached (2)"
     assert any("auto-restart limit reached (2)" in event["text"] for event in log.since(0)[1])
+
+
+def test_annotate_run_saves_tag_and_note_to_disk_and_clears(tmp_path):
+    cfg = Config(actions=[])
+    path = tmp_path / "reports" / "runs.jsonl"
+    engine = Engine(FrameHub(FakeDevice()), make_store(tmp_path), EventLog(), lambda: cfg, history_path=path)
+    engine.stats = EngineStats(running=True, started_at=1.0, ended_at=60.0, ticks=2, taps=1)
+    engine._archive_run(ended_at=60.0)
+    row = engine.history()[0]
+
+    saved = engine.annotate_run(row["started_at"], row["ended_at"], "Farm", "  first   clear \n run ")
+    assert saved["tag"] == "farm" and saved["note"] == "first clear run"
+    assert engine.history()[0]["tag"] == "farm"
+    assert json.loads(path.read_text(encoding="utf-8").splitlines()[-1])["tag"] == "farm"
+    again = Engine(FrameHub(FakeDevice()), make_store(tmp_path), EventLog(), lambda: cfg, history_path=path)
+    assert again.history()[0]["tag"] == "farm" and again.history()[0]["note"] == "first clear run"
+
+    assert engine.annotate_run(999.0, 1000.0, "farm", "") is None
+    with pytest.raises(ValueError, match="unknown run tag"):
+        engine.annotate_run(1.0, 60.0, "retired", "")
+    with pytest.raises(ValueError, match="too long"):
+        engine.annotate_run(1.0, 60.0, "farm", "x" * 241)
+    cleared = engine.annotate_run(1.0, 60.0, "", "")
+    assert cleared is not None and "tag" not in cleared and "note" not in cleared
+    assert json.loads(path.read_text(encoding="utf-8").splitlines()[-1]).get("tag") is None

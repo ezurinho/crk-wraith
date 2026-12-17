@@ -496,6 +496,26 @@ class AppState:
             self.log.info(f"run history cleared ({removed})")
         return removed
 
+    def annotate_run(self, started_at: object, ended_at: object, tag: str = "", note: str = "") -> dict:
+        """Save a run journal tag/note on one finished run (memory and runs.jsonl)."""
+        with self._lock:
+            engine = self.engine
+        if engine is None:
+            raise StateError("no device connected")
+        try:
+            row = engine.annotate_run(started_at, ended_at, tag, note)
+        except ValueError as exc:
+            raise StateError(str(exc)) from exc
+        if row is None:
+            raise StateError("no finished run matches that start and end")
+        bits = []
+        if row.get("tag"):
+            bits.append(f"tag {row['tag']}")
+        if row.get("note"):
+            bits.append("note saved")
+        self.log.info("run journal updated — " + (" · ".join(bits) if bits else "cleared"))
+        return row
+
     def engine_reset(self) -> dict:
         """Replace the engine's counters with a fresh EngineStats (running/dry kept)."""
         with self._lock:
@@ -1008,6 +1028,10 @@ class AppState:
                 engine_json["paused_manual"] = bool(engine is not None and engine.running and engine.paused)
                 engine_json["history"] = engine.history() if engine is not None else []
                 engine_json["breakdown"] = breakdown_history(engine_json["history"])
+                engine_json["journal"] = {
+                    "runs": sum(1 for run in engine_json["history"] if run.get("tag") or run.get("note")),
+                    "tags": sorted({run["tag"] for run in engine_json["history"] if run.get("tag")}),
+                }
                 counts = engine_json.get("action_counts", {})
                 engine_json["parked"] = [a.name for a in self.config.actions
                                          if a.max_fires and counts.get(a.name, 0) >= a.max_fires]

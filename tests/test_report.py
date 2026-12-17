@@ -376,8 +376,8 @@ def test_report_history_table_lists_finished_runs_newest_first_and_caps_at_ten()
                                     "failures": 0, "stop_reason": "reason-11", "dry": False}
     md = render_markdown(report)
     assert "## History" in md
-    assert "| stop reason | duration (s) | taps | ticks | failures | dry |" in md
-    assert "| reason-11 | 11.0 | 11 | 12 | 0 | no |" in md
+    assert "| stop reason | duration (s) | taps | ticks | failures | dry | tag | note |" in md
+    assert "| reason-11 | 11.0 | 11 | 12 | 0 | no | - | - |" in md
     assert "reason-1 " not in md, "only the newest ten runs belong in the sheet"
 
 
@@ -388,7 +388,7 @@ def test_report_history_empty_says_no_runs_and_one_dry_run_reads_yes():
     snap = hand_snap(engine={"running": False, "history": [
         {"duration_s": 5.0, "taps": 0, "ticks": 3, "failures": 2, "stop_reason": "failure limit", "dry": True}]})
     md = render_markdown(build_report(snap))
-    assert "| failure limit | 5.0 | 0 | 3 | 2 | yes |" in md
+    assert "| failure limit | 5.0 | 0 | 3 | 2 | yes | - | - |" in md
 
 
 def test_history_summary_and_csv_aggregate_and_quote():
@@ -410,10 +410,30 @@ def test_history_summary_and_csv_aggregate_and_quote():
     assert summarize_history([])["runs"] == 0 and summarize_history([])["clean_pct"] == 0.0
     csv_text = render_history_csv(runs)
     lines = csv_text.strip().splitlines()
-    assert lines[0] == "started_at,ended_at,duration_s,ticks,taps,failures,reconnects,recoveries,stop_reason"
+    assert lines[0] == "started_at,ended_at,duration_s,ticks,taps,failures,reconnects,recoveries,stop_reason,tag,note"
     assert len(lines) == 3
     assert '"out, of tickets"' in lines[2]
-    assert "T" in lines[2] and lines[2].endswith(',18.0,30,8,2,1,0,"out, of tickets"')
+    assert "T" in lines[2] and lines[2].endswith(',18.0,30,8,2,1,0,"out, of tickets",,')
+
+
+def test_run_journal_tag_and_note_reach_reports_and_exports():
+    from crkwraith.report import render_history_csv
+    from crkwraith.report_html import render_html
+
+    runs = [{"started_at": 100, "ended_at": 112, "duration_s": 12.0, "ticks": 20, "taps": 4,
+             "failures": 1, "reconnects": 0, "recoveries": 2, "stop_reason": "",
+             "tag": "farm", "note": "boss cleared, no item"}]
+    snap = hand_snap(engine={"running": False, "history": runs})
+    report = build_report(snap, generated_at="2026-01-02T03:04:05")
+    assert report["history"][0]["tag"] == "farm"
+    assert report["history"][0]["note"] == "boss cleared, no item"
+    md = render_markdown(report)
+    assert "| - | 12.0 | 4 | 20 | 1 | no | farm | boss cleared, no item |" in md
+    html = render_html(report)
+    assert "farm" in html and "boss cleared, no item" in html and "<th>tag</th><th>note</th>" in html
+    csv_lines = render_history_csv(runs).strip().splitlines()
+    assert csv_lines[1].endswith(',farm,"boss cleared, no item"')
+    assert render_history_csv([{"started_at": 1, "ended_at": 2, "note": 'a "quoted" note', "tag": "test"}]).splitlines()[1].endswith(',test,"a ""quoted"" note"')
 
 
 def test_render_html_is_a_standalone_dark_page_with_themes_and_changelog():

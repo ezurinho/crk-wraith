@@ -226,13 +226,14 @@
               <div class="history-compare" id="historyCompare" hidden></div>
               <div class="history-breakdown" id="historyBreakdown" hidden></div>
               <div class="history-tools" id="historyTools" hidden>
-                <input id="historySearch" class="input sm" placeholder="search stop reason" spellcheck="false" autocomplete="off" aria-label="Search finished runs">
+                <input id="historySearch" class="input sm" placeholder="search reason, tag or note" spellcheck="false" autocomplete="off" aria-label="Search finished runs">
                 <select id="historyFilter" class="input sm" aria-label="Filter finished runs">
                   <option value="all">all runs</option>
                   <option value="clean">clean</option>
                   <option value="stopped">has stop reason</option>
                   <option value="failed">with failures</option>
                   <option value="recovered">with recoveries</option>
+                  <option value="tagged">with tag or note</option>
                 </select>
                 <select id="historySort" class="input sm" aria-label="Sort finished runs">
                   <option value="newest">newest first</option>

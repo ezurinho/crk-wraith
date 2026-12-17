@@ -436,6 +436,25 @@ def main() -> int:
                       f"clicking a run row opens its detail ({detail_text[:80]})")
                 check(page.evaluate("() => document.querySelector('#runsBody .run-row').getAttribute('aria-pressed')") == "true",
                       "the selected run row marks aria-pressed true")
+                # ── run journal: tag + note saved per finished run ──
+                check(page.locator("#runJournal").count() == 1 and page.locator("#runTag").count() == 1
+                      and page.locator("#runNote").count() == 1,
+                      "run detail carries the run journal tag and note form")
+                page.select_option("#runTag", "farm")
+                page.fill("#runNote", "boss cleared")
+                page.click("#btnSaveRunNote")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('run journal saved'))")
+                wait_json(base, "/api/state",
+                          lambda s: (s.get("engine") or {}).get("history", [{}])[0].get("tag") == "farm")
+                journal_run = get_json(base, "/api/state")["engine"]["history"][0]
+                check(journal_run.get("tag") == "farm" and journal_run.get("note") == "boss cleared",
+                      "run journal tag and note persist through the API")
+                check(page.locator("#runsBody .run-row .run-tag").inner_text() == "farm"
+                      and page.locator("#runsBody .run-row .run-note-mark").count() == 1,
+                      "the finished-run row shows the journal tag and note mark")
+                check(page.input_value("#runTag") == "farm" and page.input_value("#runNote") == "boss cleared",
+                      "the run detail form keeps the saved tag and note values")
                 page.keyboard.press("Escape")
                 wait_until(page, "() => document.querySelector('#runDetail').hidden")
                 check(page.evaluate("() => document.querySelector('#runsBody .run-row').getAttribute('aria-pressed')") == "false",
@@ -459,6 +478,8 @@ def main() -> int:
                       "history CSV header is stable")
                 check(len(history_csv.strip().splitlines()) >= 2,
                       "history CSV carries at least one finished run")
+                check(",farm,boss cleared" in history_csv,
+                      "history CSV export carries the run journal tag and note")
                 history_summary = get_json(base, "/api/history/summary")
                 check(history_summary.get("runs", 0) >= 1 and "stop_reasons" in history_summary,
                       "history summary endpoint aggregates runs and stop reasons")
@@ -469,6 +490,9 @@ def main() -> int:
                 history_json = json.loads(Path(history_json_download.value.path()).read_text(encoding="utf-8"))
                 check(history_json_download.value.suggested_filename.endswith(".json")
                       and history_json.get("runs"), "history JSON export downloads runs and summary")
+                check(any(run.get("tag") == "farm" and run.get("note") == "boss cleared"
+                          for run in history_json.get("runs", [])),
+                      "history JSON export carries the run journal tag and note")
                 check(page.locator("#historyCompare").count() == 1, "run comparison element exists")
                 compare_api = get_json(base, "/api/history/compare")
                 check("ready" in compare_api and "fields" in compare_api,
@@ -487,6 +511,16 @@ def main() -> int:
                       "search with no match shows the empty filter state and zero count")
                 page.fill("#historySearch", "")
                 wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
+                page.fill("#historySearch", "boss cleared")
+                wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
+                check(page.locator("#runsBody .run-row .run-tag").count() >= 1,
+                      "history search matches a run by its journal note")
+                page.fill("#historySearch", "")
+                wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
+                page.select_option("#historyFilter", "tagged")
+                wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
+                check("of" in page.inner_text("#historyCount") and "runs" in page.inner_text("#historyCount"),
+                      "the tagged filter keeps annotated runs")
                 page.select_option("#historySort", "slowest")
                 wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
                 page.select_option("#historySort", "newest")

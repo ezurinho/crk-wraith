@@ -53,6 +53,13 @@ class WebhookTestBody(BaseModel):
     url: str = ""
 
 
+class AnnotateRunBody(BaseModel):
+    started_at: float
+    ended_at: float
+    tag: str = ""
+    note: str = ""
+
+
 def encode_jpeg(frame, quality: int = 72) -> bytes:
     ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
     if not ok:
@@ -409,6 +416,16 @@ def create_app(state: AppState) -> FastAPI:
         """Forget the finished-run history and delete reports/runs.jsonl."""
         removed = state.clear_run_history()
         return JSONResponse(content={"removed": removed, "count": 0}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/history/annotate")
+    def api_history_annotate(body: AnnotateRunBody) -> Response:
+        """Attach or clear a lowercase tag and short note on one finished run."""
+        try:
+            row = state.annotate_run(body.started_at, body.ended_at, body.tag, body.note)
+        except StateError as exc:
+            missing = "no finished run matches" in str(exc)
+            raise HTTPException(status_code=404 if missing else 400, detail=str(exc)) from exc
+        return JSONResponse(content={"run": row}, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/report/frames")
     def api_report_frames() -> Response:

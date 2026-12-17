@@ -138,7 +138,8 @@ def render_html(report: dict) -> str:
     config_rows = [[_cell(key), _cell(config.get(key))] for key in config_keys if key in config]
     history_rows = [
         [_cell(run.get("started_at")), _cell(run.get("duration_s")), _cell(run.get("taps")),
-         _cell(run.get("failures")), _cell(run.get("stop_reason") or "-")]
+         _cell(run.get("failures")), _cell(run.get("stop_reason") or "-"),
+         _cell(run.get("tag") or "-"), _cell(run.get("note") or "-")]
         for run in history
     ]
     schedule_line = escape(
@@ -186,7 +187,7 @@ def render_html(report: dict) -> str:
         _table(["at", "tap", "attempt", "backoff ms", "stuck ticks", "resolved"], recovery_rows)
         if recovery_rows else "<p>No recovery taps this run.</p>",
         "<h2>History</h2>",
-        _table(["started", "duration s", "taps", "failures", "stop reason"], history_rows)
+        _table(["started", "duration s", "taps", "failures", "stop reason", "tag", "note"], history_rows)
         if history_rows else "<p>No finished runs yet.</p>",
         f"<footer>generated {generated} · crk-wraith {version}"
         " · offline file, no scripts beyond the theme buttons</footer>",

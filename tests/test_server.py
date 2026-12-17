@@ -1,4 +1,5 @@
 import base64
+import json
 import time
 
 import cv2
@@ -345,6 +346,37 @@ def test_config_roundtrip_new_engine_fields(client):
     bad = dict(raw, recover_taps=["nonsense"])
     res = client.put("/api/config", json=bad)
     assert res.status_code == 400 and "recover_taps" in res.json()["detail"]
+
+
+def test_history_annotate_route_saves_and_validates(client):
+    state = client.state
+    assert state.engine.merge_history([{"started_at": 10.0, "ended_at": 20.0, "duration_s": 10.0,
+                                       "ticks": 4, "taps": 2, "failures": 0, "stop_reason": ""}]) == 1
+    res = client.post("/api/history/annotate", json={
+        "started_at": 10.0, "ended_at": 20.0, "tag": "Farm", "note": "  boss cleared \n no item  "})
+    assert res.status_code == 200
+    assert res.headers["cache-control"] == "no-store"
+    run = res.json()["run"]
+    assert run["tag"] == "farm" and run["note"] == "boss cleared no item"
+    snap = client.get("/api/state").json()
+    assert snap["engine"]["history"][0]["tag"] == "farm"
+    assert snap["engine"]["journal"] == {"runs": 1, "tags": ["farm"]}
+    saved = json.loads((state.reports_dir / "runs.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert saved["tag"] == "farm" and saved["note"] == "boss cleared no item"
+
+    bad_tag = client.post("/api/history/annotate", json={
+        "started_at": 10.0, "ended_at": 20.0, "tag": "retired", "note": ""})
+    assert bad_tag.status_code == 400 and "unknown run tag" in bad_tag.json()["detail"]
+    long_note = client.post("/api/history/annotate", json={
+        "started_at": 10.0, "ended_at": 20.0, "tag": "farm", "note": "x" * 241})
+    assert long_note.status_code == 400 and "too long" in long_note.json()["detail"]
+    missing = client.post("/api/history/annotate", json={
+        "started_at": 99.0, "ended_at": 100.0, "tag": "farm", "note": ""})
+    assert missing.status_code == 404
+    cleared = client.post("/api/history/annotate", json={
+        "started_at": 10.0, "ended_at": 20.0, "tag": "", "note": ""})
+    assert cleared.status_code == 200 and "tag" not in cleared.json()["run"]
+    assert client.get("/api/state").json()["engine"]["journal"] == {"runs": 0, "tags": []}
 
 
 def test_history_summary_and_export_endpoints(client, monkeypatch):
