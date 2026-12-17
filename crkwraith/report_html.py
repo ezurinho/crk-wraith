@@ -171,6 +171,11 @@ def render_html(report: dict) -> str:
         '<button id="btnAccent" type="button">accent: amber</button>'
         '<button id="btnWhatsNew" type="button">what\'s new</button>'
         "</div></header>",
+        '<div class="tools" id="reportTools">'
+        '<a class="tool-link" href="/api/history/export?format=md" download>history markdown</a>'
+        '<a class="tool-link" href="/api/report?format=md" download>report markdown</a>'
+        '<a class="tool-link" href="/api/report?format=html" download>report html</a>'
+        "</div>",
         f'<div id="whatsnew" hidden><b>{escape(str(latest.get("version", version)))}</b>'
         f"<ul>{bullets or '<li>no changelog bundled</li>'}</ul></div>",
         f'<div class="cards">{cards_html}</div>',
@@ -187,6 +192,7 @@ def render_html(report: dict) -> str:
         _table(["at", "tap", "attempt", "backoff ms", "stuck ticks", "resolved"], recovery_rows)
         if recovery_rows else "<p>No recovery taps this run.</p>",
         "<h2>History</h2>",
+        f'<p class="muted">{escape(str(report.get("history_line") or ""))}</p>' if report.get("history_line") else "",
         _table(["started", "duration s", "taps", "failures", "stop reason", "tag", "note"], history_rows)
         if history_rows else "<p>No finished runs yet.</p>",
         f"<footer>generated {generated} · crk-wraith {version}"

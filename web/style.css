@@ -879,3 +879,15 @@ select.input { appearance: none; padding-right: 26px; }
 .shortcut-row kbd { font-family: var(--mono, ui-monospace, monospace); font-size: 11px; color: var(--fg);
   border: 1px solid var(--line-2); border-radius: 6px; padding: 1px 6px; }
 @media (prefers-reduced-motion: reduce) { .shortcut-panel { animation: none; } }
+
+/* visible update pill: status dot, label swaps to "update vX.Y.Z" when a release is out */
+.upd-pill { display: inline-flex; align-items: center; gap: 6px; }
+.upd-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted, #7a8a84); display: inline-block; }
+.upd-pill[data-state="new"] { border-color: var(--accent, #f0b429); color: var(--accent, #f0b429); }
+.upd-pill[data-state="new"] .upd-dot { background: var(--accent, #f0b429); }
+.upd-pill[data-state="ok"] .upd-dot { background: #3fb27f; }
+.upd-pill[data-state="err"] .upd-dot { background: #d9534f; }
+.update-status.new { color: var(--accent, #f0b429); font-weight: 600; }
+.update-list .changelog-note { padding: 2px 0 6px; }
+.update-list .changelog-link { display: inline-block; margin-top: 6px; color: var(--accent, #f0b429); font-weight: 600; }
+.tool-link { color: var(--accent, #f0b429); font-size: 12px; margin-left: 10px; text-decoration: underline; }

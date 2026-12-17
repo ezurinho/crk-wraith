@@ -407,6 +407,44 @@ def _stamp(epoch: object) -> str:
         return ""
 
 
+def _md_cell(value: object) -> str:
+    """One markdown table cell: pipes escaped, newlines folded to spaces."""
+    text = "" if value is None else str(value)
+    text = text.replace(chr(13), " ").replace(chr(10), " ").strip()
+    return text.replace("|", chr(92) + "|")
+
+
+def render_history_markdown(runs: list[dict], generated_at: str | None = None) -> str:
+    """Finished-run history as a small Markdown sheet: summary line, average, trend and a table."""
+    now = generated_at or datetime.now().isoformat(timespec="seconds")
+    rows = [run for run in list(runs or []) if isinstance(run, dict)]
+    summary = summarize_history(rows)
+    compare = compare_latest_runs(rows)
+    lines = [f"# CRK Wraith history ({len(rows)} runs)", "", f"generated {now}", ""]
+    if not rows:
+        lines.append("No finished runs yet.")
+        return chr(10).join(lines) + chr(10)
+    counts = summary.get("count") or {}
+    lines.append(f"- average time: {summary.get('avg_duration_s', 0)} s, "
+                 f"total taps: {summary.get('total_taps', 0)}, total failures: {summary.get('total_failures', 0)}, "
+                 f"clean runs: {counts.get('clean', 0)}/{len(rows)}")
+    if compare.get("ready"):
+        parts = []
+        for key, label in (("duration_s", "time"), ("taps", "taps"), ("failures", "failures"), ("recoveries", "recoveries")):
+            field = (compare.get("fields") or {}).get(key) or {}
+            parts.append(f"{label} {field.get('delta', 0):+} ({field.get('trend', 'same')})")
+        lines.append("- newest vs previous: " + ", ".join(parts))
+    lines += ["", "| started | duration s | taps | failures | recoveries | stop reason | tag | note |",
+              "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for run in rows[:HISTORY_ROWS]:
+        cells = [_md_cell(v) for v in (
+            _stamp(run.get("started_at")), run.get("duration_s"), run.get("taps"), run.get("failures"),
+            run.get("recoveries", 0), run.get("stop_reason") or "-", run.get("tag") or "-", run.get("note") or "-",
+        )]
+        lines.append("| " + " | ".join(cells) + " |")
+    return chr(10).join(lines) + chr(10)
+
+
 def render_history_csv(runs: list[dict]) -> str:
     """CSV with one row per finished run, newest first, stable columns. Pure."""
     header = ("started_at", "ended_at", "duration_s", "ticks", "taps", "failures",

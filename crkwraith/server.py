@@ -18,7 +18,7 @@ from . import __version__
 from .adb import AdbError, detect_adb
 from .changelog import update_info
 from .report import (breakdown_history, build_diagnostics, build_report, compare_latest_runs,
-                     render_history_csv, render_markdown, summarize_history)
+                     render_history_csv, render_history_markdown, render_markdown, summarize_history)
 from .report_html import render_html
 from .state import AppState, StateError
 
@@ -483,6 +483,11 @@ def create_app(state: AppState) -> FastAPI:
                                 headers={"Cache-Control": "no-store"})
         now = datetime.now()
         stamp = now.strftime("%Y%m%d-%H%M%S")
+        if fmt.lower() in {"md", "markdown"}:
+            body = render_history_markdown(runs, now.isoformat(timespec="seconds"))
+            return Response(content=body, media_type="text/markdown; charset=utf-8",
+                            headers={"Cache-Control": "no-store",
+                                     "Content-Disposition": f'attachment; filename="crk-history-{stamp}.md"'})
         return Response(content=render_history_csv(runs), media_type="text/csv; charset=utf-8",
                         headers={"Cache-Control": "no-store",
                                  "Content-Disposition": f'attachment; filename="crk-history-{stamp}.csv"'})
@@ -492,7 +497,15 @@ def create_app(state: AppState) -> FastAPI:
         if fmt.lower() in {"html", "htm"}:
             now = datetime.now()
             stamp = now.strftime("%Y%m%d-%H%M%S")
-            body = render_html(build_report(state.snapshot(), now.isoformat(timespec="seconds")))
+            snap = state.snapshot()
+            report = build_report(snap, now.isoformat(timespec="seconds"))
+            runs = (snap.get("engine") or {}).get("history") or []
+            if runs:
+                avg = round(sum(float(r.get("duration_s") or 0) for r in runs) / len(runs), 1)
+                clean = sum(1 for r in runs if not str(r.get("stop_reason") or "").strip())
+                report["history_line"] = (f"{len(runs)} runs · average {avg} s · {clean} clean"
+                                          " · markdown copy: /api/history/export?format=md")
+            body = render_html(report)
             return Response(content=body, media_type="text/html; charset=utf-8",
                             headers={"Cache-Control": "no-store",
                                      "Content-Disposition": f'attachment; filename="crk-report-{stamp}.html"'})

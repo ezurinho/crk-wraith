@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.63.0 — 2026-12-17
+
+### Added
+
+- **Update pill in the top bar** (`.upd-pill`, `#updDot` / `#updLabel`): visible outside every menu, it reads `updates`, `checking`, `up to date`, `update vX.Y.Z` or `update error`. Clicking it checks GitHub again; when a newer release exists it links to the release page.
+- **Short changelog + download link** under the pill (`#updList`, `.update-list`): the first two release-note bullets (`.changelog-note`) and `download vX.Y.Z from github ->` (`.changelog-link`).
+- **History export as Markdown**: `GET /api/history/export?format=md` (`render_history_markdown`, `_md_cell`) and the `export .md` button (`#btnHistoryMd`) next to CSV/JSON. The HTML report and history line now link the Markdown export too.
+
+### Tests
+
+- `tests/test_history_md.py`: Markdown history endpoint, CSV/JSON parity, report links and the pill/changelog CSS + button hooks.
+- Full pytest suite green; `tools/ui_check.py` 256 checks passed.
+
 ## 1.62.0 — 2026-12-16
 
 ### Added

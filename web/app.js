@@ -742,7 +742,7 @@
   }
 
   async function exportHistory(format) {
-    const btn = format === 'csv' ? $('#btnHistoryCsv') : $('#btnHistoryJson');
+    const btn = format === 'csv' ? $('#btnHistoryCsv') : (format === 'md' ? $('#btnHistoryMd') : $('#btnHistoryJson'));
     if (btn.dataset.busy) return;
     btn.dataset.busy = '1';
     try {
@@ -753,7 +753,7 @@
       const match = /filename="?([^"\n;]+)"?/i.exec(header);
       const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-');
       downloadText(match ? match[1] : `crk-history-${stamp}.${format}`, text,
-        format === 'csv' ? 'text/csv' : 'application/json');
+        format === 'csv' ? 'text/csv' : (format === 'md' ? 'text/markdown' : 'application/json'));
       toast(`history exported (${format})`, 'ok');
     } catch (err) {
       toast(`history export failed: ${err.message}`, 'err');
@@ -764,6 +764,7 @@
 
   $('#btnHistoryCsv').addEventListener('click', () => exportHistory('csv'));
   $('#btnHistoryJson').addEventListener('click', () => exportHistory('json'));
+  $('#btnHistoryMd').addEventListener('click', () => exportHistory('md'));
 
   const runsHolder = $('#runsBody');
   runsHolder.addEventListener('click', (ev) => {
@@ -2695,25 +2696,45 @@
     $('#updCurrent').textContent = `v${info.version}`;
     $('#updLink').href = info.url || 'https://github.com/ezurinho/crk-wraith/releases';
     const status = $('#updStatus');
+    const pill = $('#btnUpdate');
+    const pillLabel = $('#updLabel');
     if (info.checked) {
       if (info.error) {
         status.textContent = info.error;
         status.className = 'update-status err';
+        pill.dataset.state = 'err';
+        pillLabel.textContent = 'retry update';
       } else if (info.update_available && info.latest) {
         status.textContent = `v${info.latest} is out on github`;
         status.className = 'update-status new';
+        pill.dataset.state = 'new';
+        pillLabel.textContent = `update v${info.latest}`;
       } else {
         status.textContent = `up to date · latest on github is v${info.latest || info.version}`;
         status.className = 'update-status ok';
+        pill.dataset.state = 'ok';
+        pillLabel.textContent = 'up to date';
       }
     } else {
       status.textContent = 'latest changes';
       status.className = 'update-status';
+      pill.dataset.state = 'idle';
+      pillLabel.textContent = 'update';
     }
-    const rows = (info.changelog || []).map((entry) => `
-      <div class="update-ver"><b>v${esc(entry.version)}</b><span>${esc(entry.date || '')}</span></div>
-      <ul>${(entry.bullets || []).map((b) => `<li>${esc(b)}</li>`).join('')}</ul>`);
-    $('#updList').innerHTML = rows.join('') || '<div class="update-status">no changelog entries</div>';
+    const entries = info.changelog || [];
+    const fresh = info.update_available && info.latest;
+    const rows = entries.map((entry, index) => {
+      const bullets = entry.bullets || [];
+      const show = index === 0 ? bullets.slice(0, 3) : bullets.slice(0, 1);
+      const note = index === 0 && fresh
+        ? `<div class="changelog-note">v${esc(info.latest)}: ${esc(bullets[0] || 'bug fixes')}</div>` : '';
+      return `<div class="update-ver"><b>v${esc(entry.version)}</b><span>${esc(entry.date || '')}</span></div>`
+        + note + `<ul>${show.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>`;
+    });
+    const link = fresh
+      ? `<a class="changelog-link" href="${esc(info.url || 'https://github.com/ezurinho/crk-wraith/releases')}" target="_blank" rel="noopener">download v${esc(info.latest)} from github →</a>`
+      : '';
+    $('#updList').innerHTML = rows.join('') + link || '<div class="update-status">no changelog entries</div>';
   }
 
   async function loadUpdate(check = false) {

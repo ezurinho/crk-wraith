@@ -64,8 +64,8 @@
       </div>
       <div class="topbar-actions">
         <div class="update-wrap">
-          <button class="btn ghost sm" id="btnUpdate" title="what changed in this version" aria-expanded="false">
-            update <span class="ver-chip" id="verChip">v—</span>
+          <button class="btn ghost sm upd-pill" id="btnUpdate" title="check github for a newer version and show what changed" aria-expanded="false" aria-controls="updatePanel">
+            <span class="upd-dot" id="updDot" aria-hidden="true"></span><span id="updLabel">update</span> <span class="ver-chip" id="verChip">v—</span>
           </button>
           <div class="update-panel" id="updatePanel" hidden>
             <div class="update-head">
@@ -73,7 +73,7 @@
               <button class="btn sm ghost" id="btnUpdateCheck" title="ask github for the latest release">check github</button>
             </div>
             <div class="update-status" id="updStatus">latest changes</div>
-            <div class="update-list" id="updList"></div>
+            <div class="update-list" id="updList" role="status" aria-live="polite"></div>
             <a class="update-link" id="updLink" href="https://github.com/ezurinho/crk-wraith/releases" target="_blank" rel="noopener">releases on github</a>
           </div>
           <button class="btn ghost sm" id="btnShortcuts" title="keyboard shortcuts (?)" aria-expanded="false">?</button>
@@ -219,6 +219,7 @@
                 <span class="routine-history-tools">
                   <button class="btn sm ghost" id="btnHistoryCsv" title="download every finished run as CSV">export csv</button>
                   <button class="btn sm ghost" id="btnHistoryJson" title="download every finished run and summary as JSON">export json</button>
+                  <button class="btn sm ghost" id="btnHistoryMd" title="download every finished run as a markdown sheet">export md</button>
                   <button class="btn sm ghost" id="btnClearHistory" title="forget every finished run and delete reports/runs.jsonl">clear history</button>
                 </span>
               </div>
