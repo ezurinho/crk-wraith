@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.66.0 — 2026-12-17
+
+### Added
+
+- **Shown stats strip** (`#historyShownStats`, `shownStats`, `paintShownStats`): one chip per number for the runs the search, filter, tag and sort leave visible — `shown`, `success` (share with no stop reason, amber when 100%), `avg time`, `avg taps`, `top tag` (or `none`) and `pinned`. It reads `shown`, `visibleHistory` and the local pins only: no request, no new storage key.
+- The strip fades in with the same 160 ms `step-in` on transform and opacity and is off under `prefers-reduced-motion`; an empty list or an empty filter hides it.
+
+### Tests
+
+- `tests/test_history_shown_stats.py`: the helpers are local-only, the numbers come from the visible runs, the chips render with an empty state, the element sits in the history tools row and the CSS hooks and reduced-motion rule exist.
+
+
 ## 1.65.0 — 2026-12-17
 
 ### Added

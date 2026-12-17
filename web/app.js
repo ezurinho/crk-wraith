@@ -547,6 +547,53 @@
     return rows;
   }
 
+  // Shown stats: one chip per number for the runs the filters leave visible.
+  function shownStats(runs) {
+    const list = Array.isArray(runs) ? runs : [];
+    if (!list.length) return null;
+    const clean = list.filter((run) => !String(run.stop_reason || '').trim()).length;
+    const totalDur = list.reduce((sum, run) => sum + (Number(run.duration_s) || 0), 0);
+    const totalTaps = list.reduce((sum, run) => sum + (Number(run.taps) || 0), 0);
+    const tags = new Map();
+    for (const run of list) {
+      const tag = String(run.tag || '').trim().toLowerCase();
+      if (tag) tags.set(tag, (tags.get(tag) || 0) + 1);
+    }
+    const top = [...tags.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+    return {
+      shown: list.length,
+      clean,
+      success: Math.round((clean / list.length) * 100),
+      avgTime: (totalDur / list.length).toFixed(1),
+      avgTaps: (totalTaps / list.length).toFixed(1),
+      topTag: top ? top[0] : '',
+      topTagCount: top ? top[1] : 0,
+      pinned: list.filter(isPinned).length,
+    };
+  }
+
+  function paintShownStats(runs, historyLength) {
+    const box = $('#historyShownStats');
+    if (!box) return;
+    const stats = shownStats(runs);
+    if (!stats || !historyLength) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const chips = [
+      ['shown', String(stats.shown), false],
+      ['success', `${stats.success}%`, true],
+      ['avg time', `${stats.avgTime}s`, false],
+      ['avg taps', stats.avgTaps, false],
+      ['top tag', stats.topTag ? `#${stats.topTag} x${stats.topTagCount}` : 'none', false],
+      ['pinned', String(stats.pinned), false],
+    ];
+    box.hidden = false;
+    box.innerHTML = chips.map(([label, value, ok]) =>
+      `<span class="shown-chip${ok && stats.success === 100 ? ' ok' : ''}" title="${esc(label)}: ${esc(value)}">${esc(label)} <b>${esc(value)}</b></span>`).join('');
+  }
+
   function renderRoutine(eng, dev) {
     const pill = $('#routinePill');
     const runBtn = $('#btnRunRoutine');
@@ -605,6 +652,7 @@
         ? `${shown.length} of ${history.length} runs${pinnedCount ? ` · ${pinnedCount} pinned` : ''}`
         : '';
     }
+    paintShownStats(shown, history.length);
     runsEl.innerHTML = history.length
       ? (routineShown.length
         ? routineShown.map((run, index) => runRowHtml(run, index)).join('')

@@ -721,6 +721,12 @@ select.input { appearance: none; padding-right: 26px; }
 .history-tools .input { flex: 1 1 130px; min-width: 0; }
 .history-tools select.input { flex: 0 1 auto; }
 .history-count { font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.history-shown { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.history-shown[hidden] { display: none; }
+.history-shown:not([hidden]) { animation: step-in 160ms ease-out; }
+.history-shown .shown-chip { border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; background: transparent; color: var(--dim); white-space: nowrap; }
+.history-shown .shown-chip.ok { color: var(--amber); border-color: var(--amber); }
+.history-shown .shown-chip b { color: var(--text); font-family: var(--mono); font-weight: 600; }
 .tpl-quality { margin-top: 4px; }
 .tpl-quality .tpl-health-label { color: var(--teal); }
 .run-row {
@@ -778,7 +784,7 @@ select.input { appearance: none; padding-right: 26px; }
 .run-journal-row .field span { display: block; font-size: 10px; color: var(--dim); text-transform: lowercase; margin-bottom: 3px; }
 .run-journal-row .input { width: 100%; box-sizing: border-box; }
 .run-journal-row .btn { align-self: end; }
-@media (prefers-reduced-motion: reduce) { .history-breakdown, .run-detail, .run-journal, .history-tools-menu:not([hidden]) { animation: none; } .run-row, .run-pin { transition: none; } .run-pin:hover, .run-pin:focus-visible { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .history-breakdown, .run-detail, .run-journal, .history-tools-menu:not([hidden]) { animation: none; } .history-shown:not([hidden]) { animation: none; } .run-row, .run-pin { transition: none; } .run-pin:hover, .run-pin:focus-visible { transform: none; } }
 .run-time { font-family: var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
 .run-meta { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .run-reason {

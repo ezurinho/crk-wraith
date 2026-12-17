@@ -505,10 +505,24 @@ def main() -> int:
                       "history filter tools appear once a run is recorded")
                 check("of" in page.inner_text("#historyCount") and "runs" in page.inner_text("#historyCount"),
                       "history count names shown runs vs total")
+                # ── shown stats strip: chips for the runs the filters leave visible ──
+                wait_until(page, "() => !document.querySelector('#historyShownStats').hidden")
+                shown_text = page.inner_text("#historyShownStats")
+                shown_chips = page.eval_on_selector_all("#historyShownStats .shown-chip", "els => els.map(e => e.textContent.trim())")
+                check(len(shown_chips) == 6 and shown_text.startswith("shown"),
+                      f"shown stats strip names six chips starting with shown ({shown_chips})")
+                check(any(c.startswith("success") and c.endswith("%") for c in shown_chips)
+                      and any(c.startswith("avg time") and c.endswith("s") for c in shown_chips)
+                      and any(c.startswith("top tag") for c in shown_chips),
+                      f"shown stats chips carry success percent, average time and top tag ({shown_chips})")
+                shown_rows = page.locator("#runsBody .run-row").count()
+                check(str(shown_rows) in shown_chips[0],
+                      f"the shown chip matches the number of visible run rows ({shown_rows} vs {shown_chips[0]})")
                 page.fill("#historySearch", "zzzz-no-such-run")
                 wait_until(page, "() => document.querySelector('#runsBody').textContent.includes('no runs match this filter')")
-                check(page.inner_text("#historyCount").startswith("0 of"),
-                      "search with no match shows the empty filter state and zero count")
+                wait_until(page, "() => document.querySelector('#historyShownStats').hidden")
+                check(page.inner_text("#historyCount").startswith("0 of") and page.locator("#historyShownStats").is_hidden(),
+                      "search with no match shows the empty filter state, zero count and hides the shown stats")
                 page.fill("#historySearch", "")
                 wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
                 page.fill("#historySearch", "boss cleared")
