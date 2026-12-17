@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.64.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-464%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.65.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-470%20passing-47d98a">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.64.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.65.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -617,10 +617,10 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 464 tests
+python -m pytest -q   # 470 tests
 ```
 
-464 tests across twenty files:
+470 tests across twenty files:
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 29 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |

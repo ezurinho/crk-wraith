@@ -532,6 +532,56 @@ def main() -> int:
                       f"the tag filter keeps only runs with that tag ({tag_text})")
                 page.select_option("#historyTag", "")
                 wait_until(page, "() => !document.querySelector('#historyTag').value")
+                # ── pin a run: the row keeps a pin button, the sort puts pinned first and the pin lives in localStorage ──
+                pin_btns = page.locator("#runsBody .run-row .run-pin")
+                check(pin_btns.count() >= 1 and pin_btns.first.get_attribute("aria-pressed") == "false",
+                      "every finished run row carries a pin button with aria-pressed false")
+                pin_btns.first.click()
+                wait_until(page, "() => document.querySelectorAll('#runsBody .run-row.pinned').length === 1")
+                check(page.locator("#runsBody .run-row.pinned .run-pin.on").get_attribute("aria-pressed") == "true",
+                      "pinning a run marks the row pinned and flips the button to unpin")
+                check("pinned" in page.inner_text("#historyCount"),
+                      f"the history count names the pinned runs ({page.inner_text('#historyCount')})")
+                pins_saved = page.evaluate("() => JSON.parse(localStorage.getItem('crk-history-pins') || '[]')")
+                check(len(pins_saved) == 1, f"the pin is stored in localStorage only ({pins_saved})")
+                page.select_option("#historySort", "pinned")
+                wait_until(page, "() => document.querySelector('#runsBody .run-row')?.classList.contains('pinned')")
+                check(page.locator("#runsBody .run-row").first.get_attribute("class").find("pinned") >= 0,
+                      "pinned first sort puts the pinned run on top")
+                page.click("#runsBody .run-row.pinned .run-pin")
+                wait_until(page, "() => document.querySelectorAll('#runsBody .run-row.pinned').length === 0")
+                check(page.evaluate("() => JSON.parse(localStorage.getItem('crk-history-pins') || '[]').length") == 0,
+                      "unpinning clears the stored pin")
+                page.select_option("#historySort", "newest")
+                # ── history tools menu: copy the shown runs as markdown or plain text ──
+                check(page.locator("#historyToolsMenu").is_hidden(),
+                      "the history tools menu starts closed")
+                page.click("#btnHistoryTools")
+                wait_until(page, "() => !document.querySelector('#historyToolsMenu').hidden")
+                check(page.get_attribute("#btnHistoryTools", "aria-expanded") == "true",
+                      "the tools button opens the copy menu and reports aria-expanded")
+                page.evaluate("""() => {
+                  window.__copied = null;
+                  Object.defineProperty(navigator, 'clipboard', {
+                    value: { writeText: (t) => { window.__copied = t; return Promise.resolve(); } },
+                    configurable: true,
+                  });
+                }""")
+                page.click("#btnHistoryCopyMd")
+                wait_until(page, "() => typeof window.__copied === 'string' && window.__copied.length > 0")
+                copied_md = page.evaluate("() => window.__copied")
+                check(copied_md.startswith("| ended | duration s | taps | failures | stop reason | tag | note | pinned |")
+                      and copied_md.count(chr(10) + "|") >= 2,
+                      f"copy md puts a markdown table of the shown runs on the clipboard ({copied_md[:60]})")
+                page.evaluate("() => { window.__copied = null; }")
+                page.click("#btnHistoryCopyPlain")
+                wait_until(page, "() => typeof window.__copied === 'string' && window.__copied.startsWith('crk wraith finished runs')")
+                copied_plain = page.evaluate("() => window.__copied")
+                check(copied_plain.splitlines()[0].endswith("shown") and "?" not in copied_plain,
+                      f"copy list puts one plain line per shown run on the clipboard ({copied_plain.splitlines()[0]})")
+                page.mouse.click(5, 5)
+                wait_until(page, "() => document.querySelector('#historyToolsMenu').hidden")
+                check(True, "clicking outside closes the history tools menu")
                 page.select_option("#historySort", "slowest")
                 wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
                 page.select_option("#historySort", "newest")

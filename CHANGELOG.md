@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.65.0 — 2026-12-17
+
+### Added
+
+- **Pin finished runs** (`PIN_KEY = 'crk-history-pins'`, `loadPins`, `isPinned`, `setPinned`, `togglePin`): every run row has a `pin` / `unpin` button with `aria-pressed`; the pinned runs get `run-row pinned` and a left accent bar, the count line adds `· N pinned`, and the sort select gets a `pinned first` order. Pins live in `localStorage` only (capped at 200 keys, never sent to the server) and clear history also clears them.
+- **History tools menu** (`#btnHistoryTools`, `#historyToolsMenu`, `#btnHistoryCopyMd`, `#btnHistoryCopyPlain`, `historyCopyText`, `copyHistory`): a `tools` button next to the export buttons opens two copy actions for the runs shown by the current filter, tag, search and sort — a Markdown table with a `pinned` column or one plain line per run. Motion is a 160 ms `step-in` on transform and opacity, off under `prefers-reduced-motion`; the pin button uses the RGB accent (`--amber`).
+
+### Tests
+
+- `tests/test_history_pins.py`: pin helpers are local-only, the pin button carries `aria-pressed`, the sort option order, clear history wipes the pins, the copy menu hooks and CSS hooks exist, and the bundled changelog names 1.65.0.
+
+
 ## 1.64.0 — 2026-12-17
 
 ### Added

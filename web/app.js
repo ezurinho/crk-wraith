@@ -301,12 +301,14 @@
     const tag = String(run.tag || '').trim();
     const note = String(run.note || '').trim();
     const selected = runKey(run) === selectedRunKey;
-    return `<div class="run-row${selected ? ' selected' : ''}" role="button" tabindex="0" aria-pressed="${selected}" data-run-index="${index}" title="${esc(clockText(run.started_at))} → ${esc(clockText(run.ended_at))}${note ? ` · ${esc(note)}` : ''} · click for details">`
+    const pinned = isPinned(run);
+    return `<div class="run-row${selected ? ' selected' : ''}${pinned ? ' pinned' : ''}" role="button" tabindex="0" aria-pressed="${selected}" data-run-index="${index}" title="${esc(clockText(run.started_at))} → ${esc(clockText(run.ended_at))}${note ? ` · ${esc(note)}` : ''} · click for details">`
       + `<span class="run-time">${esc(clockText(run.ended_at))}</span>`
       + `<span class="run-meta">${seconds.toFixed(1)}s · ${Number(run.taps) || 0} taps · ${Number(run.failures) || 0} fail${rec ? ` · ${rec} rec` : ''}</span>`
       + (tag ? `<span class="run-tag">${esc(tag)}</span>` : '')
       + (note ? '<span class="run-note-mark" title="has a run note">note</span>' : '')
-      + `<span class="run-reason">${esc(reason)}</span></div>`;
+      + `<span class="run-reason">${esc(reason)}</span>`
+      + `<button class="run-pin${pinned ? ' on' : ''}" type="button" data-pin="${esc(runKey(run))}" aria-pressed="${pinned}" title="${pinned ? 'unpin this run' : 'pin this run to the top'}">${pinned ? 'unpin' : 'pin'}</button></div>`;
   }
 
   function breakdownRowsHtml(rows, labelKey, valueFn) {
@@ -463,6 +465,36 @@
     };
   }
 
+  const PIN_KEY = 'crk-history-pins';
+
+  function loadPins() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(PIN_KEY) || '[]');
+      return Array.isArray(raw) ? raw.map((k) => String(k)).filter(Boolean) : [];
+    } catch (err) {
+      return [];
+    }
+  }
+
+  let pinnedRuns = loadPins();
+
+  function isPinned(run) {
+    return pinnedRuns.includes(runKey(run));
+  }
+
+  function setPinned(key, on) {
+    const has = pinnedRuns.includes(key);
+    if (on && !has) pinnedRuns = [key, ...pinnedRuns].slice(0, 200);
+    if (!on && has) pinnedRuns = pinnedRuns.filter((k) => k !== key);
+    try { localStorage.setItem(PIN_KEY, JSON.stringify(pinnedRuns)); } catch (err) { /* storage blocked */ }
+  }
+
+  function togglePin(key) {
+    const on = !pinnedRuns.includes(key);
+    setPinned(key, on);
+    toast(on ? 'run pinned' : 'run unpinned', 'ok');
+  }
+
   function historyTags(history) {
     const seen = new Set();
     for (const run of history || []) {
@@ -508,6 +540,10 @@
     if (ctrl.sort === 'slowest') rows.sort((a, b) => (Number(b.duration_s) || 0) - (Number(a.duration_s) || 0));
     else if (ctrl.sort === 'fastest') rows.sort((a, b) => (Number(a.duration_s) || 0) - (Number(b.duration_s) || 0));
     else if (ctrl.sort === 'taps') rows.sort((a, b) => (Number(b.taps) || 0) - (Number(a.taps) || 0));
+    else if (ctrl.sort === 'pinned') {
+      rows.sort((a, b) => Number(isPinned(b)) - Number(isPinned(a))
+        || (Number(b.started_at) || 0) - (Number(a.started_at) || 0));
+    }
     return rows;
   }
 
@@ -531,7 +567,7 @@
     const recent = (eng && eng.recent) || [];
     const history = (eng && eng.history) || [];
     const ctrl = historyControls();
-    const key = JSON.stringify([recent, history, running, reason, eng && eng.ended_at, ctrl]);
+    const key = JSON.stringify([recent, history, running, reason, eng && eng.ended_at, ctrl, pinnedRuns]);
     if (key === state.routineKey) return;
     state.routineKey = key;
     stepsEl.innerHTML = recent.length
@@ -563,7 +599,12 @@
     if (historyTools) historyTools.hidden = history.length === 0;
     syncHistoryTag(history);
     const countEl = $('#historyCount');
-    if (countEl) countEl.textContent = history.length ? `${shown.length} of ${history.length} runs` : '';
+    if (countEl) {
+      const pinnedCount = history.filter(isPinned).length;
+      countEl.textContent = history.length
+        ? `${shown.length} of ${history.length} runs${pinnedCount ? ` · ${pinnedCount} pinned` : ''}`
+        : '';
+    }
     runsEl.innerHTML = history.length
       ? (routineShown.length
         ? routineShown.map((run, index) => runRowHtml(run, index)).join('')
@@ -797,8 +838,79 @@
   $('#btnHistoryJson').addEventListener('click', () => exportHistory('json'));
   $('#btnHistoryMd').addEventListener('click', () => exportHistory('md'));
 
+  function historyCopyText(shown, format) {
+    const runs = shown || [];
+    const rows = runs.map((run) => ({
+      time: clockText(run.ended_at),
+      seconds: Number(run.duration_s || 0).toFixed(1),
+      taps: Number(run.taps) || 0,
+      failures: Number(run.failures) || 0,
+      reason: String(run.stop_reason || '').trim() || 'stopped by hand',
+      tag: String(run.tag || '').trim(),
+      note: String(run.note || '').trim(),
+      pinned: isPinned(run),
+    }));
+    if (format === 'plain') {
+      return ['crk wraith finished runs · ' + rows.length + ' shown']
+        .concat(rows.map((row) => `${row.pinned ? '* ' : ''}${row.time} · ${row.seconds}s · ${row.taps} taps · `
+          + `${row.failures} fail · ${row.reason}${row.tag ? ` #${row.tag}` : ''}${row.note ? ` — ${row.note}` : ''}`))
+        .join('\n') + '\n';
+    }
+    const head = '| ended | duration s | taps | failures | stop reason | tag | note | pinned |';
+    const rule = '| --- | --- | --- | --- | --- | --- | --- | --- |';
+    const cell = (value) => String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+    const body = rows.map((row) => `| ${[row.time, row.seconds, row.taps, row.failures, row.reason, row.tag || '-', row.note || '-', row.pinned ? 'yes' : 'no'].map(cell).join(' | ')} |`);
+    return [head, rule, ...body].join('\n') + '\n';
+  }
+
+  async function copyHistory(format) {
+    const snap = state.snapshot;
+    const history = ((snap && snap.engine && snap.engine.history) || []);
+    const shown = visibleHistory(history);
+    if (!shown.length) {
+      toast('no runs match this filter', 'err');
+      return;
+    }
+    const text = historyCopyText(shown, format);
+    let ok = false;
+    try {
+      ok = await copyText(text);
+    } catch (err) {
+      ok = false;
+    }
+    toast(ok ? `copied ${shown.length} run${shown.length === 1 ? '' : 's'} (${format === 'plain' ? 'list' : 'markdown'})`
+      : 'clipboard blocked — use export md', ok ? 'ok' : 'err');
+  }
+
+  function setToolsMenu(open) {
+    const menu = $('#historyToolsMenu');
+    const btn = $('#btnHistoryTools');
+    if (!menu || !btn) return;
+    menu.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  if ($('#btnHistoryTools')) $('#btnHistoryTools').addEventListener('click', () => {
+    setToolsMenu($('#historyToolsMenu') ? $('#historyToolsMenu').hidden : false);
+  });
+  if ($('#btnHistoryCopyMd')) $('#btnHistoryCopyMd').addEventListener('click', () => copyHistory('md'));
+  if ($('#btnHistoryCopyPlain')) $('#btnHistoryCopyPlain').addEventListener('click', () => copyHistory('plain'));
+  document.addEventListener('click', (ev) => {
+    const menu = $('#historyToolsMenu');
+    if (!menu || menu.hidden) return;
+    if (ev.target.closest('#historyToolsMenu') || ev.target.closest('#btnHistoryTools')) return;
+    setToolsMenu(false);
+  });
+
   const runsHolder = $('#runsBody');
   runsHolder.addEventListener('click', (ev) => {
+    const pin = ev.target.closest('.run-pin');
+    if (pin) {
+      togglePin(pin.dataset.pin);
+      const snap = state.snapshot;
+      if (snap) renderRoutine(snap.engine || {}, snap.device || {});
+      return;
+    }
     const row = ev.target.closest('.run-row');
     if (row) selectRunRow(row.dataset.runIndex);
   });
@@ -813,6 +925,8 @@
   $('#btnClearHistory').addEventListener('click', async () => {
     try {
       const res = await api('/api/history', { method: 'DELETE' });
+      pinnedRuns = [];
+      try { localStorage.removeItem(PIN_KEY); } catch (err) { /* storage blocked */ }
       toast(res.removed ? `run history cleared (${res.removed})` : 'no finished runs to clear', 'ok');
       await pollState();
     } catch (err) {

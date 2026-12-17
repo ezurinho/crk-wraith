@@ -732,6 +732,14 @@ select.input { appearance: none; padding-right: 26px; }
 .run-row:first-child { border-top: 0; }
 .run-row:hover, .run-row:focus-visible { opacity: 0.82; }
 .run-row.selected { background: var(--panel-2); border-radius: 6px; padding-left: 6px; padding-right: 6px; }
+.run-row.pinned { border-left: 2px solid var(--amber); padding-left: 6px; }
+.run-pin { margin-left: 2px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--dim); font: inherit; font-size: 10px; cursor: pointer; transition: transform 160ms ease-out, opacity 160ms ease-out, color 160ms ease-out, border-color 160ms ease-out; }
+.run-pin:hover, .run-pin:focus-visible { color: var(--text); border-color: var(--amber); transform: translateY(-1px); }
+.run-pin.on { color: var(--amber); border-color: var(--amber); }
+.history-tools-menu { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.history-tools-menu[hidden] { display: none; }
+.history-tools-menu:not([hidden]) { animation: step-in 160ms ease-out; }
+#btnHistoryTools[aria-expanded="true"] { border-color: var(--amber); color: var(--text); }
 .history-breakdown { margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); animation: step-in 160ms ease-out; }
 .history-breakdown[hidden] { display: none; }
 .breakdown-head { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; letter-spacing: 0.04em; color: var(--dim); text-transform: lowercase; margin-bottom: 6px; }
@@ -770,7 +778,7 @@ select.input { appearance: none; padding-right: 26px; }
 .run-journal-row .field span { display: block; font-size: 10px; color: var(--dim); text-transform: lowercase; margin-bottom: 3px; }
 .run-journal-row .input { width: 100%; box-sizing: border-box; }
 .run-journal-row .btn { align-self: end; }
-@media (prefers-reduced-motion: reduce) { .history-breakdown, .run-detail, .run-journal { animation: none; } .run-row { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .history-breakdown, .run-detail, .run-journal, .history-tools-menu:not([hidden]) { animation: none; } .run-row, .run-pin { transition: none; } .run-pin:hover, .run-pin:focus-visible { transform: none; } }
 .run-time { font-family: var(--mono); color: var(--text); font-variant-numeric: tabular-nums; }
 .run-meta { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .run-reason {

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -89,4 +88,4 @@ def test_tag_select_hooks_exist_in_the_dashboard():
                  "params.set('tag', ctrl.tag)", "params.set('q', ctrl.q)"):
         assert hook in js, hook
     from crkwraith.changelog import BUNDLED
-    assert BUNDLED[0]["version"] == "1.64.0" and len(BUNDLED[0]["bullets"]) == 2
+    assert BUNDLED[0]["version"] == "1.65.0" and len(BUNDLED[0]["bullets"]) == 2
