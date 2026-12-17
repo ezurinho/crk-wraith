@@ -15,7 +15,7 @@ from . import __version__
 from .adb import DEFAULT_PORT as DEFAULT_ADB_PORT
 from .config import default_home
 from .doctor import format_report, has_failures, run_checks
-from .report import build_report, render_markdown
+from .report import build_report, render_history_markdown, render_markdown
 from .report_html import render_html
 from .server import create_app
 from .state import AppState
@@ -51,6 +51,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="print the run report for this home as JSON and exit")
     parser.add_argument("--report-html", action="store_true",
                         help="print the run report for this home as a standalone html page and exit")
+    parser.add_argument("--history-md", action="store_true",
+                        help="print the finished-run history as a markdown sheet and exit")
     parser.add_argument("--version", action="version", version=f"crk-wraith {__version__}")
     return parser
 
@@ -75,11 +77,14 @@ def main(argv: list[str] | None = None) -> int:
             state.log.error(f"could not load profile {args.profile!r}: {exc}")
             print(f"profile {args.profile!r} not loaded: {exc}", file=sys.stderr)
 
-    if args.report or args.report_json or args.report_html:
+    if args.report or args.report_json or args.report_html or args.history_md:
         state.scheduler_stop()
         if state.engine is None:
             state.engine = state._make_engine(state.hub)   # loads reports/runs.jsonl, never starts a run
         report = build_report(state.snapshot())
+        if args.history_md:
+            print(render_history_markdown(report.get("history") or []), end="")
+            return 0
         if args.report_html:
             print(render_html(report))
         elif args.report_json:

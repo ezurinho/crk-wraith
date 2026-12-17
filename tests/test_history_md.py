@@ -89,3 +89,16 @@ def test_update_button_is_a_visible_pill_with_changelog_line_and_download_link()
     assert ".upd-pill[data-state=\"new\"]" in css and ".update-list .changelog-link" in css
     # The history card has the markdown export next to csv/json.
     assert 'id="btnHistoryMd"' in html and "exportHistory('md')" in js
+
+
+def test_cli_history_md_prints_the_markdown_history_sheet(tmp_path, capsys):
+    import sys
+
+    sys.path.insert(0, str(ROOT))
+    from crkwraith import cli
+
+    code = cli.main(["--demo", "--home", str(tmp_path), "--history-md"])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert out.startswith("# CRK Wraith history")
+    assert "No finished runs yet." in out or "| started |" in out
