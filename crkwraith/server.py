@@ -18,7 +18,8 @@ from . import __version__
 from .adb import AdbError, detect_adb
 from .changelog import update_info
 from .report import (breakdown_history, build_diagnostics, build_report, compare_latest_runs,
-                     render_history_csv, render_history_markdown, render_markdown, summarize_history)
+                     render_history_csv, render_history_markdown, render_markdown, summarize_history, filter_history,
+)
 from .report_html import render_html
 from .state import AppState, StateError
 
@@ -476,11 +477,17 @@ def create_app(state: AppState) -> FastAPI:
         return JSONResponse(content=breakdown_history(runs), headers={"Cache-Control": "no-store"})
 
     @app.get("/api/history/export")
-    def api_history_export(fmt: str = Query(default="csv", alias="format")) -> Response:
+    def api_history_export(fmt: str = Query(default="csv", alias="format"),
+                           tag: str = Query(default=""), q: str = Query(default="")) -> Response:
         runs = (state.snapshot().get("engine") or {}).get("history") or []
+        filtered = bool(str(tag or "").strip() or str(q or "").strip())
+        if filtered:
+            runs = filter_history(runs, tag=tag, q=q)
         if fmt.lower() == "json":
-            return JSONResponse(content={"runs": runs, "summary": summarize_history(runs)},
-                                headers={"Cache-Control": "no-store"})
+            payload = {"runs": runs, "summary": summarize_history(runs)}
+            if filtered:
+                payload["filter"] = {"tag": str(tag or "").strip(), "q": str(q or "").strip()}
+            return JSONResponse(content=payload, headers={"Cache-Control": "no-store"})
         now = datetime.now()
         stamp = now.strftime("%Y%m%d-%H%M%S")
         if fmt.lower() in {"md", "markdown"}:

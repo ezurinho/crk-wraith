@@ -521,6 +521,17 @@ def main() -> int:
                 wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
                 check("of" in page.inner_text("#historyCount") and "runs" in page.inner_text("#historyCount"),
                       "the tagged filter keeps annotated runs")
+                tag_opts = page.eval_on_selector_all("#historyTag option", "els => els.map(e => e.value)")
+                check(len(tag_opts) >= 2 and page.locator("#historyTag").count() == 1
+                      and not page.locator("#historyTag").is_hidden(),
+                      f"the tag select lists the history tags and stays visible ({tag_opts})")
+                page.select_option("#historyTag", tag_opts[1])
+                wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
+                tag_text = page.eval_on_selector_all("#runsBody .run-row .run-tag", "els => els.map(e => e.textContent.trim())")
+                check(tag_text and all(t == tag_opts[1] for t in tag_text) and "of" in page.inner_text("#historyCount"),
+                      f"the tag filter keeps only runs with that tag ({tag_text})")
+                page.select_option("#historyTag", "")
+                wait_until(page, "() => !document.querySelector('#historyTag').value")
                 page.select_option("#historySort", "slowest")
                 wait_until(page, "() => document.querySelectorAll('#runsBody .run-row').length >= 1")
                 page.select_option("#historySort", "newest")

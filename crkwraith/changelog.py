@@ -20,11 +20,11 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
-        "version": "1.63.0",
+        "version": "1.64.0",
         "date": "2026-12-17",
         "bullets": [
-            "update pill in the top bar with a short changelog and download link",
-            "history export as markdown: /api/history/export?format=md and the export .md button",
+            "tag filter for finished runs and filtered csv, json and markdown export",
+            "filter_history(runs, tag, q): exact tag match plus text search over stop reason, tag and note",
         ],
     },
     {

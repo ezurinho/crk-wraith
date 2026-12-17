@@ -320,6 +320,26 @@ def _num(value: object) -> float:
         return 0.0
 
 
+def filter_history(runs: list[dict], tag: str = "", q: str = "") -> list[dict]:
+    """Keep the finished runs that carry ``tag`` exactly and match the text ``q``. Pure."""
+    want_tag = str(tag or "").strip().lower()
+    needle = str(q or "").strip().lower()
+    rows: list[dict] = []
+    for run in runs or []:
+        if not isinstance(run, dict):
+            continue
+        run_tag = str(run.get("tag") or "").strip().lower()
+        if want_tag and run_tag != want_tag:
+            continue
+        if needle:
+            hay = " ".join(str(run.get(key) or "") for key in
+                           ("stop_reason", "tag", "note", "phase", "reason")).lower()
+            if needle not in hay:
+                continue
+        rows.append(run)
+    return rows
+
+
 def breakdown_history(runs: list[dict]) -> dict:
     """Aggregate stop reasons and action fires across the finished-run history. Pure."""
     rows = [run for run in list(runs or []) if isinstance(run, dict)]

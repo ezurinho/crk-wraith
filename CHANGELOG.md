@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.64.0 — 2026-12-17
+
+### Added
+
+- **Tag filter for finished runs and filtered export** (`#historyTag`, `historyTags`, `syncHistoryTag`): a tag select built from the tags present in the history filters the run list, and the CSV, JSON and Markdown exports (`GET /api/history/export?tag=...&q=...`) now carry only the runs shown by the active tag and search.
+- **`filter_history(runs, tag, q)`** in `crkwraith/report.py`: pure exact-tag match plus text search over stop reason, tag, note, phase and reason; the JSON export adds `filter` when a tag or query is active.
+
+### Tests
+
+- `tests/test_history_tag_filter.py`: exact tag match, text search, filtered CSV/JSON/Markdown parity, unknown tag gives an empty sheet and the select/CSS hooks exist.
+
 ## 1.63.0 — 2026-12-17
 
 ### Added

@@ -459,7 +459,32 @@
       q: String(($('#historySearch') && $('#historySearch').value) || '').trim().toLowerCase(),
       filter: String(($('#historyFilter') && $('#historyFilter').value) || 'all'),
       sort: String(($('#historySort') && $('#historySort').value) || 'newest'),
+      tag: String(($('#historyTag') && $('#historyTag').value) || '').trim().toLowerCase(),
     };
+  }
+
+  function historyTags(history) {
+    const seen = new Set();
+    for (const run of history || []) {
+      const tag = String(run.tag || '').trim().toLowerCase();
+      if (tag) seen.add(tag);
+    }
+    return [...seen].sort();
+  }
+
+  function syncHistoryTag(history) {
+    const select = $('#historyTag');
+    if (!select) return;
+    const tags = historyTags(history);
+    const current = String(select.value || '');
+    select.hidden = tags.length === 0;
+    const key = JSON.stringify(tags);
+    if (select.dataset.key !== key) {
+      select.dataset.key = key;
+      select.innerHTML = '<option value="">all tags</option>'
+        + tags.map((tag) => `<option value="${esc(tag)}">#${esc(tag)}</option>`).join('');
+    }
+    select.value = tags.includes(current) ? current : '';
   }
 
   function visibleHistory(history) {
@@ -475,6 +500,7 @@
       if (ctrl.filter === 'failed' && fail <= 0) return false;
       if (ctrl.filter === 'recovered' && rec <= 0) return false;
       if (ctrl.filter === 'tagged' && !tag && !note) return false;
+      if (ctrl.tag && tag.toLowerCase() !== ctrl.tag) return false;
       if (!ctrl.q) return true;
       const hay = `${reason} ${tag} ${note} ${Math.round(Number(run.duration_s) || 0)}s ${Number(run.taps) || 0} taps ${fail} fail ${rec} rec`;
       return hay.toLowerCase().includes(ctrl.q);
@@ -535,6 +561,7 @@
     const shown = visibleHistory(history);
     routineShown = shown.slice(0, 10);
     if (historyTools) historyTools.hidden = history.length === 0;
+    syncHistoryTag(history);
     const countEl = $('#historyCount');
     if (countEl) countEl.textContent = history.length ? `${shown.length} of ${history.length} runs` : '';
     runsEl.innerHTML = history.length
@@ -746,7 +773,11 @@
     if (btn.dataset.busy) return;
     btn.dataset.busy = '1';
     try {
-      const res = await fetch(`/api/history/export?format=${format}`);
+      const ctrl = historyControls();
+      const params = new URLSearchParams({ format });
+      if (ctrl.tag) params.set('tag', ctrl.tag);
+      if (ctrl.q) params.set('q', ctrl.q);
+      const res = await fetch(`/api/history/export?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       const header = res.headers.get('content-disposition') || '';
@@ -789,7 +820,7 @@
     }
   });
 
-  for (const id of ['historySearch', 'historyFilter', 'historySort']) {
+  for (const id of ['historySearch', 'historyFilter', 'historySort', 'historyTag']) {
     const el = $('#' + id);
     if (!el) continue;
     el.addEventListener(id === 'historySearch' ? 'input' : 'change', () => {
