@@ -8,7 +8,7 @@
 
 ### Tests
 
-- 464 unit tests (`tests/test_engine.py`: annotate tag/note persists across restart, rejects an unknown tag and a long note, missing run returns None, clearing removes both fields; `tests/test_server.py`: annotate route round-trip, 400/404 validation, journal summary and disk; `tests/test_report.py`: tag/note reach report, markdown, HTML and CSV quoting); `tools/ui_check.py` 248 → 257 checks (run journal form saves tag/note, row chip and note mark, tag/note search, tagged filter, CSV/JSON exports carry both). Renders add `journal-1920x1080.png`, `journal-1440x900.png` and `journal-390x844.png`.
+- 464 unit tests (`tests/test_engine.py`: annotate tag/note persists across restart, rejects an unknown tag and a long note, missing run returns None, clearing removes both fields; `tests/test_server.py`: annotate route round-trip, 400/404 validation, journal summary and disk; `tests/test_report.py`: tag/note reach report, markdown, HTML and CSV quoting); `tools/ui_check.py` 248 → 256 checks (run journal form saves tag/note, row chip and note mark, tag/note search, tagged filter, CSV/JSON exports carry both). Renders add `journal-1920x1080.png`, `journal-1440x900.png` and `journal-390x844.png`.
 
 ## 1.61.0 — 2026-12-16
 
