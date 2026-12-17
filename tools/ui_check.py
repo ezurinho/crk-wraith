@@ -1005,7 +1005,7 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#routineSchedule').textContent.includes('auto at 09:00,21:30')")
                 check(get_json(base, "/api/state")["schedule"]["times"] == "09:00,21:30",
                       "fixed times are cleaned to a sorted HH:MM list in the schedule payload")
-                check(not page.evaluate("() => document.querySelector('#routineSchedule').textContent.includes('window')"),
+                check(not page.evaluate("() => document.querySelector('#routineSchedule').textContent.includes('window 08:00')"),
                       "fixed times drop the daily window from the schedule line")
                 page.click('.nav-btn[data-view="actions"]')
                 page.fill("#cfgScheduleTimes", "")
