@@ -905,3 +905,11 @@ select.input { appearance: none; padding-right: 26px; }
 .update-list .changelog-note { padding: 2px 0 6px; }
 .update-list .changelog-link { display: inline-block; margin-top: 6px; color: var(--accent, #f0b429); font-weight: 600; }
 .tool-link { color: var(--accent, #f0b429); font-size: 12px; margin-left: 10px; text-decoration: underline; }
+
+/* simple / advanced mode: simple hides the advanced-only cards and views */
+:root[data-mode="simple"] [data-adv] { display: none !important; }
+.mode-btn { min-width: 78px; text-transform: lowercase; }
+.mode-btn[aria-pressed="true"] { border-color: var(--accent-line); color: var(--amber); background: var(--amber-soft); }
+.views.mode-swap { animation: mode-swap 170ms ease-out; }
+@keyframes mode-swap { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .views.mode-swap { animation: none; } }

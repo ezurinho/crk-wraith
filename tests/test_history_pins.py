@@ -83,6 +83,6 @@ def test_history_copy_menu_is_wired_in_the_dashboard():
 
 
 def test_bundled_changelog_names_1_65_0_with_two_short_bullets():
-    assert BUNDLED[0]["version"] == "1.66.0" and len(BUNDLED[0]["bullets"]) == 2
+    assert BUNDLED[0]["version"] == "1.67.0" and len(BUNDLED[0]["bullets"]) == 2
     entry = next(item for item in BUNDLED if item["version"] == "1.65.0")
     assert len(entry["bullets"]) == 2 and "pin" in entry["bullets"][0]

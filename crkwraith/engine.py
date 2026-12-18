@@ -15,6 +15,7 @@ import numpy as np
 from .adb import AdbError
 from .config import ActionSpec, Config
 from .events import EventLog
+from .humanize import human_delay
 from .matcher import all_matches, best_match, best_score, scale_roi
 from .templates import TemplateStore
 
@@ -809,7 +810,9 @@ class Engine:
                     tapped_at = time.monotonic()
                     tap_settle_ms = cfg.post_tap_ms
 
-                post_tap = (tap_settle_ms or cfg.post_tap_ms) / 1000.0 if (fired and not dry) else 0.0
+                # 1.67.0: human-paced settle: the configured value is the floor, the spread is on top
+                settle_ms = tap_settle_ms or cfg.post_tap_ms
+                post_tap = human_delay(settle_ms, self._rng) / 1000.0 if (fired and not dry) else 0.0
                 dt = time.monotonic() - tick_start
                 if dt > 1e-6:
                     instant = 1.0 / dt

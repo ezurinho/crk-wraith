@@ -57,6 +57,15 @@ jobs:
                       zf.write(path, path.as_posix())
           print(f"{out} {out.stat().st_size} bytes, {len(zipfile.ZipFile(out).namelist())} entries")
           PY
+          python - <<PY
+          import hashlib
+          from pathlib import Path
+          version = "${version}"
+          zip_path = Path(f"crk-wraith-{version}.zip")
+          digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+          Path("SHA256SUMS-crk.txt").write_text(f"{digest} *{zip_path.name}" + chr(10), encoding="utf-8", newline=chr(10))
+          print(f"{zip_path.name} {digest}")
+          PY
       - name: Extract the changelog section
         run: |
           version="${GITHUB_REF_NAME#v}"
@@ -82,5 +91,6 @@ jobs:
             echo "::error::Release $GITHUB_REF_NAME was created by $author; only ezurinho may create it."
             exit 1
           fi
-          gh release upload "$GITHUB_REF_NAME" "crk-wraith-${version}.zip" --clobber
+          gh release upload "$GITHUB_REF_NAME" "crk-wraith-${version}.zip" "SHA256SUMS-crk.txt" --clobber
+          sha256sum -c SHA256SUMS-crk.txt
           gh release view "$GITHUB_REF_NAME" --json tagName,isDraft,assets --jq '{tag: .tagName, draft: .isDraft, assets: [.assets[].name]}'

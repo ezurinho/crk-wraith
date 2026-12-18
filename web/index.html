@@ -29,15 +29,15 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
         <span>Control</span>
       </button>
-      <button class="nav-btn" data-view="actions">
+      <button class="nav-btn" data-adv data-view="actions">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
         <span>Actions</span>
       </button>
-      <button class="nav-btn" data-view="templates">
+      <button class="nav-btn" data-adv data-view="templates">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v4H3M17 3v4h4M7 21v-4H3M17 21v-4h4"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
         <span>Templates</span>
       </button>
-      <button class="nav-btn" data-view="speed">
+      <button class="nav-btn" data-adv data-view="speed">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L5 14h6l-1 8 8-12h-6l1-8z"/></svg>
         <span>Speed</span>
       </button>
@@ -63,6 +63,7 @@
         <div class="today-cell" id="todayGoalCell" hidden><b id="todayGoalPct">0%</b><span id="todayGoalText">tap goal</span></div>
       </div>
       <div class="topbar-actions">
+        <button class="btn ghost sm mode-btn" id="btnMode" title="simple shows the essentials; advanced shows every control and stat" aria-pressed="false">simple</button>
         <div class="update-wrap">
           <button class="btn ghost sm upd-pill" id="btnUpdate" title="check github for a newer version and show what changed" aria-expanded="false" aria-controls="updatePanel">
             <span class="upd-dot" id="updDot" aria-hidden="true"></span><span id="updLabel">update</span> <span class="ver-chip" id="verChip">v—</span>
@@ -258,7 +259,7 @@
               <div class="routine-history" id="runsBody"><div class="routine-empty">no finished runs yet</div></div>
             </div>
 
-            <div class="card">
+            <div class="card" data-adv>
               <div class="card-head">
                 <div class="card-title">Probe <span class="muted">— score every action, no taps</span></div>
                 <button class="btn sm" id="btnProbe" disabled>Probe now</button>
@@ -271,7 +272,7 @@
           </div>
         </div>
 
-        <div class="card log-card">
+        <div class="card log-card" data-adv>
           <div class="card-head">
             <div class="card-title">Log</div>
             <div class="log-actions">
@@ -295,7 +296,7 @@
         </div>
         <div class="hotkey-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> start/stop · <kbd>1</kbd>–<kbd>4</kbd> views · <kbd>Esc</kbd> cancel crop</div>
 
-        <div class="card">
+        <div class="card" data-adv>
           <div class="card-head">
             <div class="card-title">Doctor <span class="muted">— environment diagnostics</span></div>
             <button class="btn sm" id="btnDoctor">Run checks</button>

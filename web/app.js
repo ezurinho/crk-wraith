@@ -95,6 +95,41 @@
     if (btn) setView(btn.dataset.view);
   });
 
+  /* ── simple / advanced mode ──────────────────────────────────── */
+  // 1.67.0: Simple is the default and shows only the essentials (live screen,
+  // device, engine, Routine). Advanced adds the other views and the Probe, Log
+  // and Doctor cards. The choice is remembered in localStorage.
+  const MODE_KEY = 'crk-mode';
+  function applyMode(mode, animate) {
+    const next = mode === 'advanced' ? 'advanced' : 'simple';
+    state.mode = next;
+    document.documentElement.dataset.mode = next;
+    const btn = $('#btnMode');
+    if (btn) {
+      btn.textContent = next;
+      btn.setAttribute('aria-pressed', next === 'advanced' ? 'true' : 'false');
+      btn.title = next === 'simple'
+        ? 'simple shows the essentials; click for every control and stat'
+        : 'advanced shows every control and stat; click for the essentials';
+    }
+    try { localStorage.setItem(MODE_KEY, next); } catch (err) { /* storage blocked */ }
+    if (next === 'simple' && state.view !== 'control') setView('control');
+    if (animate) {
+      const views = $('.views');
+      if (views) {
+        views.classList.remove('mode-swap');
+        void views.offsetWidth;
+        views.classList.add('mode-swap');
+      }
+    }
+  }
+  function initMode() {
+    let saved = 'simple';
+    try { saved = localStorage.getItem(MODE_KEY) || 'simple'; } catch (err) { saved = 'simple'; }
+    applyMode(saved, false);
+  }
+  $('#btnMode').addEventListener('click', () => applyMode(state.mode === 'advanced' ? 'simple' : 'advanced', true));
+
   /* ── snapshot rendering ──────────────────────────────────────── */
   function renderSnapshot() {
     const snap = state.snapshot;
@@ -1677,7 +1712,7 @@
       const idx = ['1', '2', '3', '4'].indexOf(ev.key);
       if (idx >= 0) {
         ev.preventDefault();
-        setView(['control', 'actions', 'templates', 'speed'][idx]);
+        if (idx === 0 || state.mode === 'advanced') setView(['control', 'actions', 'templates', 'speed'][idx]);
       }
     }
   });
@@ -2891,13 +2926,17 @@
     const status = $('#updStatus');
     const pill = $('#btnUpdate');
     const pillLabel = $('#updLabel');
+    const fresh = !!(info.update_available && info.latest);
+    // 1.67.0: the update pill (and any retry/error label) only shows when a
+    // newer release really exists. Up to date or a failed check keeps it hidden.
+    pill.hidden = !fresh;
     if (info.checked) {
       if (info.error) {
         status.textContent = info.error;
         status.className = 'update-status err';
         pill.dataset.state = 'err';
-        pillLabel.textContent = 'retry update';
-      } else if (info.update_available && info.latest) {
+        pillLabel.textContent = 'update';
+      } else if (fresh) {
         status.textContent = `v${info.latest} is out on github`;
         status.className = 'update-status new';
         pill.dataset.state = 'new';
@@ -2906,7 +2945,7 @@
         status.textContent = `up to date · latest on github is v${info.latest || info.version}`;
         status.className = 'update-status ok';
         pill.dataset.state = 'ok';
-        pillLabel.textContent = 'up to date';
+        pillLabel.textContent = 'update';
       }
     } else {
       status.textContent = 'latest changes';
@@ -2915,7 +2954,6 @@
       pillLabel.textContent = 'update';
     }
     const entries = info.changelog || [];
-    const fresh = info.update_available && info.latest;
     const rows = entries.map((entry, index) => {
       const bullets = entry.bullets || [];
       const show = index === 0 ? bullets.slice(0, 3) : bullets.slice(0, 1);
@@ -2924,8 +2962,12 @@
       return `<div class="update-ver"><b>v${esc(entry.version)}</b><span>${esc(entry.date || '')}</span></div>`
         + note + `<ul>${show.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>`;
     });
+    const releaseUrl = info.url || 'https://github.com/ezurinho/crk-wraith/releases';
+    const zipUrl = fresh && releaseUrl.includes('/releases/tag/')
+      ? `${releaseUrl.replace('/releases/tag/', '/releases/download/')}/crk-wraith-${info.latest}.zip`
+      : releaseUrl;
     const link = fresh
-      ? `<a class="changelog-link" href="${esc(info.url || 'https://github.com/ezurinho/crk-wraith/releases')}" target="_blank" rel="noopener">download v${esc(info.latest)} from github →</a>`
+      ? `<a class="changelog-link" href="${esc(zipUrl)}" target="_blank" rel="noopener">download v${esc(info.latest)} from github →</a>`
       : '';
     $('#updList').innerHTML = rows.join('') + link || '<div class="update-status">no changelog entries</div>';
   }
@@ -3001,6 +3043,7 @@
 
   /* ── boot ────────────────────────────────────────────────────── */
   initTheme();
+  initMode();
   setView('control');
   loadUpdate(false);
   pollState();

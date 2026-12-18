@@ -77,5 +77,6 @@ def test_shown_stats_css_animates_in_160ms_and_honours_reduced_motion():
 
 
 def test_bundled_changelog_names_1_66_0_with_two_short_bullets():
-    assert BUNDLED[0]["version"] == "1.66.0" and len(BUNDLED[0]["bullets"]) == 2
-    assert "shown" in BUNDLED[0]["bullets"][0]
+    entry = next(e for e in BUNDLED if e["version"] == "1.66.0")
+    assert len(entry["bullets"]) == 2
+    assert "shown" in entry["bullets"][0]

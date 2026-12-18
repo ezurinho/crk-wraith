@@ -37,6 +37,8 @@ def main() -> int:
                     page.goto(base + "/", wait_until="domcontentloaded")
                     page.wait_for_function(f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
                     page.wait_for_function("() => document.querySelector('#stream').naturalWidth > 0", timeout=15000)
+                    page.click("#btnMode")
+                    page.wait_for_function("() => document.documentElement.dataset.mode === 'advanced'")
                     page.click("#btnProbe")
                     page.wait_for_function("() => document.querySelectorAll('#probeRows .probe-row').length >= 4", timeout=8000)
                     page.click("#btnRunRoutine")

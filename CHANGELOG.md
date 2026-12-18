@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.67.0 — 2026-12-18
+
+### Added
+
+- **Human tap timing** (`crkwraith/humanize.py`, `human_delay`): the settle wait after each tap uses the configured value as a floor plus up to +22% drift, and one tap in twelve gets a longer pause (+25% to +60%); the engine uses it for `post_tap`.
+- **Simple / Advanced dashboard mode** (`#btnMode`, `crk-mode` in localStorage): Simple is the default and shows the live screen, device and engine; Advanced adds the Actions, Templates and Speed views and the Routine, Probe, Log and Doctor cards. 170 ms `mode-swap` on transform and opacity, off under `prefers-reduced-motion`.
+- **Update pill only when a newer release exists**: the pill and its changelog stay hidden when the dashboard is up to date or the GitHub check fails; when a release is out it shows `update vX.Y.Z` with the short changelog and a direct zip link.
+
+### Fixed
+
+- The release workflow now writes `SHA256SUMS-crk.txt` from the zip it built and uploads it with the zip, so the checksum always matches; the v1.65.0 checksum asset was corrected.
+
+### Tests
+
+- `tests/test_humanize.py`: the delay never goes below the base, spreads and pauses, is seeded, the engine uses it, the mode toggle and the update pill rule are pinned.
+
 ## 1.66.0 — 2026-12-17
 
 ### Added

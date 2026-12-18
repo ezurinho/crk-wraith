@@ -96,6 +96,33 @@ def main() -> int:
                 check(page.evaluate("() => getComputedStyle(document.body).fontVariantNumeric.includes('tabular-nums')"),
                       "tabular numbers are on")
 
+                # ── simple / advanced mode: simple by default, toggle, remembered ──
+                check(page.evaluate("() => document.documentElement.dataset.mode") == "simple",
+                      "simple mode is the default")
+                check(page.inner_text("#btnMode") == "simple", "mode button names the current mode")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.nav-btn[data-view=\"actions\"]')).display") == "none",
+                      "simple mode hides the advanced views")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.card.log-card')).display") == "none",
+                      "simple mode hides the log card")
+                page.click("#btnMode")
+                wait_until(page, "() => document.documentElement.dataset.mode === 'advanced'")
+                check(page.inner_text("#btnMode") == "advanced" and page.get_attribute("#btnMode", "aria-pressed") == "true",
+                      "mode button switches to advanced")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.nav-btn[data-view=\"actions\"]')).display") != "none",
+                      "advanced mode shows the other views")
+                check(page.evaluate("() => localStorage.getItem('crk-mode')") == "advanced", "advanced choice saved")
+                page.reload(wait_until="domcontentloaded")
+                wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
+                wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
+                check(page.evaluate("() => document.documentElement.dataset.mode") == "advanced",
+                      "advanced choice survives a reload")
+                page.click("#btnMode")
+                wait_until(page, "() => document.documentElement.dataset.mode === 'simple'")
+                check(page.evaluate("() => localStorage.getItem('crk-mode')") == "simple", "simple choice saved")
+                page.click("#btnMode")
+                wait_until(page, "() => document.documentElement.dataset.mode === 'advanced'")
+                page.wait_for_timeout(1200)   # let the MJPEG feed paint again after the reload
+
                 # labels lowercase + no gradients/glows + animation timing contract
                 css = page.evaluate("""() => {
                   const sheets = [...document.styleSheets];
@@ -213,8 +240,10 @@ def main() -> int:
                 page.click("#btnThemes")
                 wait_until(page, "() => document.querySelector('#themePanel').hidden")
 
-                # ── update button: short changelog + mocked github check states ──
-                page.click("#btnUpdate")
+                # ── update button: hidden until a newer release exists; short changelog + mocked github check states ──
+                check(page.evaluate("() => document.querySelector('#btnUpdate').hidden") is True,
+                      "update pill is hidden before a newer release is known")
+                page.keyboard.press("u")
                 wait_until(page, "() => !document.querySelector('#updatePanel').hidden")
                 wait_until(page, "() => document.querySelectorAll('#updList li').length >= 3")
                 check(page.inner_text("#updCurrent") == f"v{__version__}", "update panel shows the current version")
@@ -229,7 +258,7 @@ def main() -> int:
                     calls["n"] += 1
                     if calls["n"] == 1:
                         body = json.dumps({"version": "1.5.0", "checked": True, "latest": "9.9.9",
-                                           "update_available": True, "url": "https://github.com/ezurinho/crk-wraith/releases",
+                                           "update_available": True, "url": "https://github.com/ezurinho/crk-wraith/releases/tag/v9.9.9",
                                            "error": "", "changelog": []})
                     else:
                         body = json.dumps({"version": "1.5.0", "checked": True, "latest": "",
@@ -241,6 +270,11 @@ def main() -> int:
                 page.click("#btnUpdateCheck")
                 wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('v9.9.9 is out')")
                 check(page.get_attribute("#updStatus", "class") == "update-status new", "newer release is reported")
+                check(page.evaluate("() => document.querySelector('#btnUpdate').hidden") is False
+                      and page.inner_text("#updLabel") == "update v9.9.9",
+                      "update pill appears with the newer version")
+                check("/releases/download/v9.9.9/crk-wraith-9.9.9.zip" in page.get_attribute("#updList .changelog-link", "href"),
+                      "update link points at the newer zip")
                 check(page.locator("#todayStrip .today-cell:visible").count() == 3,
                       "today strip shows three header cells while the goal is off")
                 check(page.inner_text("#todayStrip").count("today") == 3, "today cells are labelled runs, taps and failures")
@@ -248,10 +282,14 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('could not reach github')")
                 check(page.get_attribute("#updStatus", "class") == "update-status err", "update check error is shown")
                 check(page.inner_text("#btnUpdateCheck") == "check github", "check button returns to idle")
+                check(page.evaluate("() => document.querySelector('#btnUpdate').hidden") is True
+                      and "retry" not in page.inner_text("#updLabel").lower(),
+                      "update pill hides again when the check fails")
                 page.unroute("**/api/update?check=1")
                 page.keyboard.press("Escape")
                 check(page.evaluate("() => document.querySelector('#updatePanel').hidden"), "Esc closes the update panel")
-                page.click("#btnUpdate")
+                page.keyboard.press("u")
+                wait_until(page, "() => !document.querySelector('#updatePanel').hidden")
                 page.click(".topbar-title h1")
                 check(page.evaluate("() => document.querySelector('#updatePanel').hidden"), "outside click closes the panel")
 
@@ -1213,6 +1251,9 @@ def main() -> int:
                 page.on("pageerror", lambda exc: errors.append(f"pageerror: {exc}"))
                 page.goto(base + "/", wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
+                # the routine dashboard exercises the advanced cards (log filters, actions view)
+                page.click("#btnMode")
+                wait_until(page, "() => document.documentElement.dataset.mode === 'advanced'")
                 wait_until(page, "() => !document.querySelector('#btnRunRoutine').disabled")
 
                 # ── check templates: score every template on the live frame ──

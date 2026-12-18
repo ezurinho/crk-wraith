@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.66.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-470%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.67.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-495%20passing-47d98a">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.66.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.67.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -617,10 +617,10 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 470 tests
+python -m pytest -q   # 495 tests
 ```
 
-470 tests across twenty files:
+495 tests across twenty-five files:
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 29 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
@@ -642,13 +642,18 @@ python -m pytest -q   # 470 tests
 | `tests/test_server.py` | 26 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end, `/api/update` with and without `check`, `POST /api/templates/rename` 200 with the repinned config, rename 400 for a missing source and a colliding name, `GET /api/doctor` in demo mode (rows, `failures`, `ok`, no `emulator` row, no bogus `demo` adb path), `POST /api/engine/pause` round-trip and 400 while idle, `/api/templates/check` scoring and empty/400 paths, config round-trip of `max_failures`/`recover_taps`/`settle_ms` |
 | `tests/test_routine.py` | 14 | routine config validation and `post_tap_ms > tick_ms`, quiet/stuck fields, mail actions, distinct template crops, the RoutineDevice scene machine and reset, the popup + mail walk, first-start auto-seed, the two-round run end to end (19 taps, tap order, `tap_all` batch, confirm gate, lag + `require_gone`, popup recovery, mail claim/close, post-tap gaps, stop-template reason, transitions, recent steps), recovery exhaustion with a wrong point, mail disabled, `require_gone` off double-tapping the lagged frame, `validate_routine` rejections, parser accepts `--routine`, the routine over the HTTP API, and `POST /api/routine/run` twice plus its 400 guards |
 | `tests/test_templates.py` | 11 | save/list/scale/delete, data URL round-trip, bad payloads, external file edits, rename preserving PNG bytes and the listing, same-name rename returning info, same-name rename of a missing template, missing source, collision keeping both files, sanitization of both names, noise crop staying readable |
+| `tests/test_history_md.py` | 6 | history export as Markdown: header, rows, empty state, escaping |
+| `tests/test_history_pins.py` | 6 | pinned runs: pin/unpin, cap, `pinned first` sort, count, storage |
+| `tests/test_history_shown_stats.py` | 6 | shown stats strip: shown, success rate, avg time, avg taps, top tag, pinned |
+| `tests/test_history_tag_filter.py` | 5 | tag filter chips, counts, combined with search and sort |
+| `tests/test_humanize.py` | 8 | human tap delay: bounded spread, occasional longer pause, seeded determinism |
 | `tests/test_webhook.py` | 10 | payload shape and 1800-char cap; loopback HTTP stub delivery (path, headers, JSON body, 200/500, refused connection); notifier subscription, background delivery and log-once failure throttle; `test()` validation; engine events `started` / `stopped` / `failure_limit` / `auto_restart` (no `stopped` on auto-restart) plus the last colour frame passed to the stop-frame callback; `POST /api/webhook/test` with saved-URL fallback and failure replies; state delivery of configured events |
 
 ### Headless browser checks and renders
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 241 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 286 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 

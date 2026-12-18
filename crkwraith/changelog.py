@@ -20,6 +20,14 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.67.0",
+        "date": "2026-12-18",
+        "bullets": [
+            "human tap timing: the settle wait after each tap drifts up to +22% with an occasional longer pause",
+            "simple/advanced dashboard mode (simple by default) and the update pill only when a newer release exists",
+        ],
+    },
+    {
         "version": "1.66.0",
         "date": "2026-12-17",
         "bullets": [
