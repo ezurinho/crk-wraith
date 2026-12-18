@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.71.0 — 2026-12-18
+
+### Added
+
+- **Current event card** (`#historyEvent`, `eventCard`, `eventLeft`, `paintEvent`): sits under the previous-run comparison and names the active in-game event, its time progress bar and time left (`event Winter Fest · 42% · 1d 6h left`). The event is set in the config with `event_name`, `event_from` and `event_to` (local `YYYY-MM-DD HH:MM`); the server snapshot sends `event: {name, active, state, progress, remaining_s}`. Upcoming and ended windows say so, and an empty name reads `no active event`. Rises with a 180 ms `step-in`, the bar moves in 180 ms and the dot pulses; the pulse and transitions stop under `prefers-reduced-motion`. Reads local config only: no request.
+- **Last run against the average** (`#historyVsAvg`, `runVsAverage`, `runDur`, `paintVsAvg`): under the watch time card, compares the newest clean run with the average of the clean runs: `your last run 1m 20s · 18% faster than your average`, plus the average and the clean run count. Only clean runs with a positive duration count; fewer than two clean runs hides the line; under 1% reads `same pace as your average`. Local history only.
+- **Update link and checksum** (`check_latest`): the reply now carries the real release assets (`crk-wraith-<ver>.zip` and `SHA256SUMS-crk.txt`); the panel links the asset download and the checksum file, and shows the asset name with a reminder to check the SHA-256. When the GitHub API is unreachable or rate limited, the releases page redirect supplies the latest tag instead of failing.
+
+### Tests
+
+- `tests/test_event_average.py`: event states (none, active, upcoming, ended), progress and remaining time, config round trip, the two lines mounted in the order of the card, the update reply carrying the zip and checksum assets, and the API-down page fallback.
+- `tools/ui_check.py`: the event card and the run vs average line are mounted and show once two runs exist.
+
 ## 1.70.0 — 2026-12-18
 
 ### Added

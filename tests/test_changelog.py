@@ -146,4 +146,56 @@ def test_check_latest_parses_a_release_payload(monkeypatch):
         "latest": "1.6.0",
         "url": "https://github.com/ezurinho/crk-wraith/releases/tag/v1.6.0",
         "published_at": "2026-12-20T10:00:00Z",
+        "via": "api",
+        "download_url": "https://github.com/ezurinho/crk-wraith/releases/download/v1.6.0/crk-wraith-1.6.0.zip",
+        "checksum_url": "",
+        "asset": "crk-wraith-1.6.0.zip",
     }
+
+
+def test_check_latest_reads_the_real_zip_and_checksum_assets(monkeypatch):
+    payload = json.dumps({
+        "tag_name": "v1.6.0",
+        "html_url": "https://github.com/ezurinho/crk-wraith/releases/tag/v1.6.0",
+        "assets": [
+            {"name": "crk-wraith-1.6.0.zip",
+             "browser_download_url": "https://github.com/ezurinho/crk-wraith/releases/download/v1.6.0/crk-wraith-1.6.0.zip"},
+            {"name": "SHA256SUMS-crk.txt",
+             "browser_download_url": "https://github.com/ezurinho/crk-wraith/releases/download/v1.6.0/SHA256SUMS-crk.txt"},
+        ],
+    }).encode()
+    monkeypatch.setattr(changelog.urllib.request, "urlopen", lambda *_a, **_k: FakeResponse(payload))
+    result = check_latest()
+    assert result["download_url"].endswith("/crk-wraith-1.6.0.zip")
+    assert result["checksum_url"].endswith("/SHA256SUMS-crk.txt")
+    assert result["asset"] == "crk-wraith-1.6.0.zip"
+    assert result["via"] == "api"
+
+
+def test_check_latest_falls_back_to_the_releases_page_when_the_api_is_down(monkeypatch):
+    calls = []
+
+    class Page(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def geturl(self):
+            return "https://github.com/ezurinho/crk-wraith/releases/tag/v9.8.7"
+
+    def fake_urlopen(request, timeout=0):
+        url = getattr(request, "full_url", str(request))
+        calls.append(url)
+        if "api.github.com" in url:
+            raise urllib.error.HTTPError(url, 403, "rate limited", {}, None)
+        return Page(b"<html></html>")
+
+    monkeypatch.setattr(changelog.urllib.request, "urlopen", fake_urlopen)
+    result = check_latest()
+    assert result["ok"] is True
+    assert result["latest"] == "9.8.7"
+    assert result["via"] == "page"
+    assert result["download_url"].endswith("/v9.8.7/crk-wraith-9.8.7.zip")
+    assert any("api.github.com" in u for u in calls) and any("releases/latest" in u for u in calls)

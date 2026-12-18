@@ -11,6 +11,7 @@ from . import __version__
 
 RELEASES_PAGE = "https://github.com/ezurinho/crk-wraith/releases"
 LATEST_URL = "https://api.github.com/repos/ezurinho/crk-wraith/releases/latest"
+LATEST_PAGE = "https://github.com/ezurinho/crk-wraith/releases/latest"
 CHANGELOG_PATH = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
 MAX_VERSIONS = 4
 MAX_BULLETS = 3
@@ -19,6 +20,14 @@ _MARKUP_RE = re.compile(r"[`*_]")
 
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
+    {
+        "version": "1.71.0",
+        "date": "2026-12-18",
+        "bullets": [
+            "current event card: name, time progress bar and time left from the event window in config",
+            "your last clean run against the average pace; 180 ms rise, off under reduced motion",
+        ],
+    },
     {
         "version": "1.70.0",
         "date": "2026-12-18",
@@ -41,14 +50,6 @@ BUNDLED: list[dict] = [
         "bullets": [
             "clean streak strip under the run comparison: current streak, best streak and the last 24 runs",
             "teal ticks are clean, amber stopped, red failed; every tick has a tooltip",
-        ],
-    },
-    {
-        "version": "1.67.0",
-        "date": "2026-12-18",
-        "bullets": [
-            "human tap timing: the settle wait after each tap drifts up to +22% with an occasional longer pause",
-            "simple/advanced dashboard mode (simple by default) and the update pill only when a newer release exists",
         ],
     },
     {
@@ -535,24 +536,78 @@ def changelog_entries() -> list[dict]:
     return parsed or [dict(item) for item in BUNDLED]
 
 
+def _release_assets(data: dict, latest: str) -> dict:
+    """Pick the zip and checksum assets out of a GitHub release payload."""
+    assets = data.get("assets") if isinstance(data, dict) else None
+    zip_url = ""
+    checksum_url = ""
+    asset_name = ""
+    if isinstance(assets, list):
+        for item in assets:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "")
+            url = str(item.get("browser_download_url") or "")
+            if not url:
+                continue
+            low = name.lower()
+            if low.endswith(".zip") and not zip_url:
+                if name == f"crk-wraith-{latest}.zip" or not asset_name:
+                    zip_url, asset_name = url, name
+            elif "sha256" in low and not checksum_url:
+                checksum_url = url
+    if not zip_url and latest:
+        zip_url = f"https://github.com/ezurinho/crk-wraith/releases/download/v{latest}/crk-wraith-{latest}.zip"
+        asset_name = f"crk-wraith-{latest}.zip"
+    return {"download_url": zip_url, "checksum_url": checksum_url, "asset": asset_name}
+
+
+def _latest_from_page(timeout: float) -> dict:
+    """Fallback: follow github.com/releases/latest and read the tag from the final URL."""
+    request = urllib.request.Request(LATEST_PAGE, headers={"User-Agent": f"crk-wraith/{__version__}"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        final = str(getattr(response, "geturl", lambda: "")() or "")
+        response.read(64)
+    match = re.search(r"/releases/tag/v?([0-9]+\.[0-9]+\.[0-9]+)", final)
+    if not match:
+        raise ValueError("github page has no release tag")
+    return {"latest": match.group(1), "url": final.split("?")[0]}
+
+
 def check_latest(timeout: float = 4.0) -> dict:
-    """Ask GitHub for the latest release. Always returns a dict, never raises."""
+    """Ask GitHub for the latest release. Always returns a dict, never raises.
+
+    The API is the primary source (it answers JSON with CORS headers and the
+    asset list). When the API is unreachable or rate limited, the releases
+    page redirect is used as a fallback so a newer version still shows up.
+    """
     request = urllib.request.Request(LATEST_URL, headers={"User-Agent": f"crk-wraith/{__version__}"})
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             data = json.loads(response.read().decode("utf-8", errors="replace"))
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-        return {"ok": False, "error": f"could not reach github: {exc}"}
+        try:
+            page = _latest_from_page(timeout)
+        except Exception:
+            return {"ok": False, "error": f"could not reach github: {exc}"}
+        latest = page["latest"]
+        info = {"ok": True, "latest": latest, "url": page["url"] or f"{RELEASES_PAGE}/tag/v{latest}",
+                "published_at": "", "via": "page"}
+        info.update(_release_assets({}, latest))
+        return info
     if not isinstance(data, dict) or not data.get("tag_name"):
         return {"ok": False, "error": "github returned no release tag"}
     tag = str(data["tag_name"]).strip()
     latest = tag.lstrip("vV")
-    return {
+    info = {
         "ok": True,
         "latest": latest,
         "url": str(data.get("html_url") or RELEASES_PAGE),
         "published_at": str(data.get("published_at") or ""),
+        "via": "api",
     }
+    info.update(_release_assets(data, latest))
+    return info
 
 
 def update_info(check: bool = False) -> dict:
@@ -564,6 +619,10 @@ def update_info(check: bool = False) -> dict:
         "url": RELEASES_PAGE,
         "checked": False,
         "error": "",
+        "download_url": "",
+        "checksum_url": "",
+        "asset": "",
+        "via": "",
     }
     if not check:
         return info
@@ -576,4 +635,8 @@ def update_info(check: bool = False) -> dict:
     info["latest"] = latest
     info["url"] = str(result.get("url") or RELEASES_PAGE)
     info["update_available"] = version_tuple(latest) > version_tuple(__version__)
+    info["download_url"] = str(result.get("download_url") or "")
+    info["checksum_url"] = str(result.get("checksum_url") or "")
+    info["asset"] = str(result.get("asset") or "")
+    info["via"] = str(result.get("via") or "")
     return info

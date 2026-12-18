@@ -486,6 +486,24 @@ def main() -> int:
                       f"watch card names today and week clean time ({watch_text[:80]})")
                 check(page.locator("#historyWatch .watch-bar i").count() == 1,
                       "watch card draws the today against week bar")
+                # ── 1.71.0 event card and run vs average line ──
+                check(page.locator("#historyEvent").count() == 1
+                      and not page.locator("#historyEvent").is_hidden(),
+                      "event card is mounted under the previous-run comparison")
+                event_text = page.inner_text("#historyEvent")
+                check("event " in event_text or "no active event" in event_text,
+                      f"event card names the event or its empty state ({event_text[:60]})")
+                check(page.locator("#historyEvent .event-bar i").count() == 1,
+                      "event card draws the event time bar")
+                check(page.locator("#historyVsAvg").count() == 1,
+                      "run vs average line is mounted under the watch card")
+                hist_now = get_json(base, "/api/state")["engine"]["history"]
+                if len(hist_now) >= 2:
+                    check(not page.locator("#historyVsAvg").is_hidden(),
+                          "run vs average line shows once two runs exist")
+                    vs_text = page.inner_text("#historyVsAvg")
+                    check("your last run" in vs_text and "average" in vs_text,
+                          f"run vs average names the last run and the average ({vs_text[:70]})")
                 # ── run breakdown bars + clickable run detail ──
                 wait_until(page, "() => !document.querySelector('#historyBreakdown').hidden")
                 breakdown_text = page.inner_text("#historyBreakdown")

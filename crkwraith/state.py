@@ -823,6 +823,47 @@ class AppState:
         return self.stop_frame_path(frames[0]["name"]) if frames else None
 
     # -- today summary -------------------------------------------------
+    def _event_summary(self, now: datetime | None = None) -> dict:
+        """Current in-game event from config: name, active flag, window percent and time left.
+
+        The event comes from the config fields `event_name`, `event_from` and
+        `event_to` (local "YYYY-MM-DD HH:MM"). No network call: the dashboard
+        only reports what the operator entered.
+        """
+        name = str(getattr(self.config, "event_name", "") or "").strip()
+        blank = {"name": name, "active": False, "state": "none", "progress": 0.0,
+                 "remaining_s": None, "from": "", "to": ""}
+        if not name:
+            return blank
+
+        def parse(value: str) -> datetime | None:
+            text = str(value or "").strip().replace("T", " ")
+            for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+                try:
+                    return datetime.strptime(text, fmt)
+                except ValueError:
+                    continue
+            return None
+
+        start = parse(getattr(self.config, "event_from", ""))
+        end = parse(getattr(self.config, "event_to", ""))
+        now = now or datetime.now()
+        out = dict(blank, **{"from": start.isoformat(sep=" ") if start else "",
+                             "to": end.isoformat(sep=" ") if end else ""})
+        if end is not None and now >= end:
+            out.update(active=False, state="ended", progress=1.0, remaining_s=0)
+            return out
+        if start is not None and now < start:
+            out.update(active=False, state="upcoming",
+                       remaining_s=max(0, int((start - now).total_seconds())))
+            return out
+        progress = 0.0
+        if start is not None and end is not None and end > start:
+            progress = max(0.0, min(1.0, (now - start).total_seconds() / (end - start).total_seconds()))
+        remaining = int((end - now).total_seconds()) if end is not None else None
+        out.update(active=True, state="active", progress=round(progress, 4), remaining_s=remaining)
+        return out
+
     def _today_summary(self, now: datetime | None = None) -> dict:
         """Runs, taps and failures for the local calendar day: finished history plus a live run."""
         today = (now or datetime.now()).date()
@@ -1055,5 +1096,6 @@ class AppState:
                 "config": self.config.to_json(),
                 "schedule": self._schedule_json(),
                 "today": self._today_summary(),
+                "event": self._event_summary(),
                 "stop_frames": self.list_stop_frames(),
             }

@@ -276,6 +276,9 @@ class Config:
     schedule_days: str = "1234567"        # ISO weekdays the schedule may fire on; 1=Mon .. 7=Sun
     webhook_url: str = ""                 # http(s) URL for run events; blank = off
     webhook_events: list[str] = field(default_factory=lambda: list(DEFAULT_WEBHOOK_EVENTS))
+    event_name: str = ""                  # current in-game event name shown on the event card; blank = none
+    event_from: str = ""                  # "YYYY-MM-DD HH:MM" local start of the event; blank = unknown
+    event_to: str = ""                    # "YYYY-MM-DD HH:MM" local end of the event; blank = unknown
     stuck_after_ticks: int = 0            # 0 = off; consecutive idle ticks before a blind recovery tap
     recover_max: int = 3                  # ceiling on recovery taps per run before the engine stops
     recover_tap: list[int] | None = None  # blind tap point [x, y] used when nothing matches
@@ -377,6 +380,9 @@ class Config:
             schedule_days=clean_days(self.schedule_days),
             webhook_url=webhook_url,
             webhook_events=webhook_events,
+            event_name=str(self.event_name or "").strip()[:80],
+            event_from=str(self.event_from or "").strip()[:32],
+            event_to=str(self.event_to or "").strip()[:32],
             stuck_after_ticks=int(clamp(_as_int_default(self.stuck_after_ticks, 0), 0, 1000)),
             recover_max=int(clamp(_as_int_default(self.recover_max, 3), 0, 100)),
             recover_tap=recover_point,
@@ -421,6 +427,9 @@ class Config:
             "schedule_days": self.schedule_days,
             "webhook_url": self.webhook_url,
             "webhook_events": list(self.webhook_events),
+            "event_name": self.event_name,
+            "event_from": self.event_from,
+            "event_to": self.event_to,
             "stuck_after_ticks": self.stuck_after_ticks,
             "recover_max": self.recover_max,
             "recover_tap": list(self.recover_tap) if self.recover_tap else None,
@@ -471,6 +480,9 @@ class Config:
             schedule_days=str(raw.get("schedule_days", "1234567")),
             webhook_url=str(raw.get("webhook_url") or ""),
             webhook_events=(raw["webhook_events"] if "webhook_events" in raw else list(DEFAULT_WEBHOOK_EVENTS)),
+            event_name=str(raw.get("event_name") or "")[:80],
+            event_from=str(raw.get("event_from") or "")[:32],
+            event_to=str(raw.get("event_to") or "")[:32],
             stuck_after_ticks=_as_int_default(raw.get("stuck_after_ticks"), 0),
             recover_max=_as_int_default(raw.get("recover_max"), 3),
             recover_tap=parse_point(raw.get("recover_tap"), "recover_tap"),

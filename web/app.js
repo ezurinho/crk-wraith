@@ -221,6 +221,7 @@
     renderRoutine(eng, dev);
     refreshTemplateHealth(snap);
     renderToday(snap.today);
+    paintEvent(snap.event);
     renderSchedule(snap);
     renderStopFrames(snap.stop_frames);
     $('#btnStart').disabled = !!(eng && eng.running) || !dev.connected;
@@ -779,6 +780,95 @@
     box.dataset.week = String(Math.round(w.week));
   }
 
+  // 1.71.0: current in-game event card from the config window (event_name,
+  // event_from, event_to). Local only: no request.
+  function eventLeft(seconds) {
+    const s = Math.max(0, Math.round(Number(seconds) || 0));
+    if (s <= 0) return '0m';
+    const days = Math.floor(s / 86400);
+    const hours = Math.floor((s % 86400) / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    if (days > 0) return `${days}d ${hours}h`;
+    if (hours > 0) return `${hours}h ${String(mins).padStart(2, '0')}m`;
+    return `${Math.max(1, mins)}m`;
+  }
+
+  function eventCard(ev) {
+    const name = String((ev && ev.name) || '').trim();
+    const state = String((ev && ev.state) || 'none');
+    const progress = Math.max(0, Math.min(1, Number(ev && ev.progress) || 0));
+    if (!name || state === 'none') {
+      return { active: false, state: 'none', progress: 0, text: 'no active event', sub: '' };
+    }
+    if (state === 'ended') {
+      return { active: false, state: 'ended', progress: 1, text: `event ${name} · ended`, sub: '' };
+    }
+    if (state === 'upcoming') {
+      const left = ev.remaining_s != null ? eventLeft(ev.remaining_s) : '';
+      return { active: false, state: 'upcoming', progress: 0,
+        text: `event ${name} · starts${left ? ` in ${left}` : ' soon'}`, sub: '' };
+    }
+    const pct = Math.round(progress * 100);
+    const left = ev.remaining_s != null ? `${eventLeft(ev.remaining_s)} left` : 'no end time';
+    return { active: true, state: 'active', progress, pct,
+      text: `event ${name} · ${pct}% · ${left}`, sub: `${Math.max(0, 100 - pct)}% to go` };
+  }
+
+  function paintEvent(ev) {
+    const box = $('#historyEvent');
+    if (!box) return;
+    const card = eventCard(ev);
+    box.hidden = false;
+    box.dataset.state = card.state;
+    box.dataset.progress = String(Math.round((card.progress || 0) * 100));
+    box.className = `history-event${card.active ? ' active' : ''}`;
+    box.innerHTML = `<div class="event-head"><span class="event-dot" aria-hidden="true"></span><span>${esc(card.text)}</span>`
+      + (card.sub ? `<span class="muted">${esc(card.sub)}</span>` : '')
+      + `</div><div class="event-bar" role="img" aria-label="event time progress"><i style="width:${Math.round((card.progress || 0) * 100)}%"></i></div>`;
+  }
+
+  // 1.71.0: last run against the average of the clean runs. Local history only.
+  function runDur(seconds) {
+    const s = Math.max(0, Math.round(Number(seconds) || 0));
+    if (s < 60) return `${s}s`;
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return r ? `${m}m ${String(r).padStart(2, '0')}s` : `${m}m`;
+  }
+
+  function runVsAverage(runs) {
+    const list = Array.isArray(runs) ? runs : [];
+    const clean = list.filter((run) => !String(run.stop_reason || '').trim() && (Number(run.duration_s) || 0) > 0);
+    if (clean.length < 2) return null;
+    const last = Number(clean[0].duration_s) || 0;
+    const total = clean.reduce((sum, run) => sum + (Number(run.duration_s) || 0), 0);
+    const avg = total / clean.length;
+    const diff = avg > 0 ? ((avg - last) / avg) * 100 : 0;
+    const pct = Math.round(Math.abs(diff));
+    let pace;
+    if (pct < 1) pace = 'same pace as your average';
+    else if (diff > 0) pace = `${pct}% faster than your average`;
+    else pace = `${pct}% slower than your average`;
+    return { last, avg, pct: diff, count: clean.length, speed: diff >= 0 ? 'faster' : 'slower',
+      text: `your last run ${runDur(last)} · ${pace}` };
+  }
+
+  function paintVsAvg(history) {
+    const box = $('#historyVsAvg');
+    if (!box) return;
+    const cmp = runVsAverage(history);
+    if (!cmp) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.dataset.speed = cmp.speed;
+    box.dataset.pct = String(Math.round(cmp.pct));
+    box.innerHTML = `<div class="vsavg-head"><span>${esc(cmp.text)}</span>`
+      + `<span class="muted">avg ${esc(runDur(cmp.avg))} · ${cmp.count} clean runs</span></div>`;
+  }
+
   function renderRoutine(eng, dev) {
     const pill = $('#routinePill');
     const runBtn = $('#btnRunRoutine');
@@ -841,6 +931,7 @@
     paintStreak(history);
     paintBests(history);
     paintWatch(history);
+    paintVsAvg(history);
     runsEl.innerHTML = history.length
       ? (routineShown.length
         ? routineShown.map((run, index) => runRowHtml(run, index)).join('')
@@ -3116,11 +3207,16 @@
         + note + `<ul>${show.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>`;
     });
     const releaseUrl = info.url || 'https://github.com/ezurinho/crk-wraith/releases';
-    const zipUrl = fresh && releaseUrl.includes('/releases/tag/')
-      ? `${releaseUrl.replace('/releases/tag/', '/releases/download/')}/crk-wraith-${info.latest}.zip`
-      : releaseUrl;
+    const zipUrl = (fresh && info.download_url)
+      || (fresh && releaseUrl.includes('/releases/tag/')
+        ? `${releaseUrl.replace('/releases/tag/', '/releases/download/')}/crk-wraith-${info.latest}.zip`
+        : releaseUrl);
+    const sumUrl = fresh && info.checksum_url
+      ? ` · <a class="changelog-link" href="${esc(info.checksum_url)}" target="_blank" rel="noopener">SHA256SUMS</a>`
+      : '';
+    const assetNote = fresh && info.asset ? `<div class="changelog-note">asset ${esc(info.asset)} · check the SHA-256 before running</div>` : '';
     const link = fresh
-      ? `<a class="changelog-link" href="${esc(zipUrl)}" target="_blank" rel="noopener">download v${esc(info.latest)} from github →</a>`
+      ? `${assetNote}<a class="changelog-link" href="${esc(zipUrl)}" target="_blank" rel="noopener">download v${esc(info.latest)} from github →</a>${sumUrl}`
       : '';
     $('#updList').innerHTML = rows.join('') + link || '<div class="update-status">no changelog entries</div>';
   }

@@ -80,5 +80,5 @@ def test_watch_css_animates_180ms_and_honours_reduced_motion():
 
 
 def test_bundled_changelog_starts_with_1_70_0():
-    assert BUNDLED[0]["version"] == "1.70.0" and len(BUNDLED[0]["bullets"]) == 2
-    assert BUNDLED[1]["version"] == "1.69.0"
+    assert BUNDLED[0]["version"] == "1.71.0" and len(BUNDLED[0]["bullets"]) == 2
+    assert BUNDLED[2]["version"] == "1.69.0"

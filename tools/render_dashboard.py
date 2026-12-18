@@ -45,6 +45,24 @@ def seed_runs(home: Path) -> None:
     (reports / "runs.jsonl").write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
 
 
+def seed_event(base: str) -> None:
+    """Set an active event window on the running demo server so the event card shows."""
+    import datetime
+    import json
+    import urllib.request
+
+    with urllib.request.urlopen(base + "/api/config", timeout=5) as res:
+        cfg = json.loads(res.read().decode("utf-8"))
+    now = datetime.datetime.now()
+    cfg["event_name"] = "Winter Fest"
+    cfg["event_from"] = (now - datetime.timedelta(hours=10)).strftime("%Y-%m-%d %H:%M")
+    cfg["event_to"] = (now + datetime.timedelta(days=1, hours=6)).strftime("%Y-%m-%d %H:%M")
+    req = urllib.request.Request(base + "/api/config", data=json.dumps(cfg).encode("utf-8"),
+                                 method="PUT", headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=5) as res:
+        res.read()
+
+
 def main() -> int:
     from playwright.sync_api import sync_playwright
 
@@ -52,6 +70,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="crk-render-") as tmp:
         seed_runs(Path(tmp))
         with demo_server(Path(tmp), routine=True) as base:
+            seed_event(base)
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(headless=True)
                 for width, height, tag in SIZES:
