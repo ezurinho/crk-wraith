@@ -20,6 +20,14 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.68.0",
+        "date": "2026-12-18",
+        "bullets": [
+            "clean streak strip under the run comparison: current streak, best streak and the last 24 runs",
+            "teal ticks are clean, amber stopped, red failed; every tick has a tooltip",
+        ],
+    },
+    {
         "version": "1.67.0",
         "date": "2026-12-18",
         "bullets": [
@@ -41,14 +49,6 @@ BUNDLED: list[dict] = [
         "bullets": [
             "pin finished runs and sort pinned first, stored in the browser",
             "tools menu: copy the runs shown as a markdown table or a plain list",
-        ],
-    },
-    {
-        "version": "1.64.0",
-        "date": "2026-12-17",
-        "bullets": [
-            "tag filter for finished runs and filtered csv, json and markdown export",
-            "filter_history(runs, tag, q): exact tag match plus text search over stop reason, tag and note",
         ],
     },
     {

@@ -454,6 +454,16 @@ def main() -> int:
                 summary_text = page.inner_text("#historySummary")
                 check("runs" in summary_text and "avg time" in summary_text and "clean" in summary_text,
                       "history summary shows runs, clean percent and average time")
+                # ── 1.68.0 clean streak strip under the previous-run comparison ──
+                check(page.locator("#historyStreak").count() == 1
+                      and not page.locator("#historyStreak").is_hidden(),
+                      "clean streak strip appears once a run is recorded")
+                streak_text = page.inner_text("#historyStreak")
+                check("clean streak" in streak_text and "best" in streak_text
+                      and page.locator("#historyStreak .streak-tick").count() >= 1,
+                      f"streak strip names the current and best streak and draws a tick per run ({streak_text[:80]})")
+                check(page.locator("#historyStreak .streak-tick.clean").count() >= 1,
+                      "clean runs draw a teal tick")
                 # ── run breakdown bars + clickable run detail ──
                 wait_until(page, "() => !document.querySelector('#historyBreakdown').hidden")
                 breakdown_text = page.inner_text("#historyBreakdown")

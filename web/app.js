@@ -629,6 +629,54 @@
       `<span class="shown-chip${ok && stats.success === 100 ? ' ok' : ''}" title="${esc(label)}: ${esc(value)}">${esc(label)} <b>${esc(value)}</b></span>`).join('');
   }
 
+  // 1.68.0: clean streak for the newest runs, plus one tick per run in the last 24.
+  // clean = no stop reason; failed = stop reason and at least one failure; stopped = any other stop reason.
+  function runStreak(runs) {
+    const list = Array.isArray(runs) ? runs : [];
+    if (!list.length) return null;
+    const kind = (run) => {
+      if (!String(run.stop_reason || '').trim()) return 'clean';
+      return (Number(run.failures) || 0) > 0 ? 'failed' : 'stopped';
+    };
+    let current = 0;
+    for (const run of list) {
+      if (kind(run) !== 'clean') break;
+      current += 1;
+    }
+    let best = 0;
+    let streak = 0;
+    for (const run of list) {
+      if (kind(run) === 'clean') { streak += 1; if (streak > best) best = streak; } else streak = 0;
+    }
+    const last = list.slice(0, 24).map((run) => ({
+      kind: kind(run),
+      at: Number(run.ended_at) || 0,
+      seconds: Number(run.duration_s) || 0,
+      reason: String(run.stop_reason || '').trim(),
+    })).reverse();
+    return { current, best, total: list.length, last };
+  }
+
+  function paintStreak(history) {
+    const box = $('#historyStreak');
+    if (!box) return;
+    const streak = runStreak(history);
+    if (!streak) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const ticks = streak.last.map((run) => {
+      const label = run.kind === 'clean' ? 'clean' : (run.kind === 'failed' ? `failed: ${run.reason || 'no reason'}` : run.reason || 'stopped by hand');
+      return `<i class="streak-tick ${run.kind}" title="${esc(clockText(run.at))} · ${esc(run.seconds.toFixed(1))}s · ${esc(label)}"></i>`;
+    }).join('');
+    box.hidden = false;
+    box.innerHTML = `<div class="streak-head"><span>clean streak</span><span class="muted">last ${streak.last.length} of ${streak.total}</span></div>`
+      + `<div class="streak-row"><b class="streak-now${streak.current > 0 && streak.current === streak.best ? ' best' : ''}">${streak.current}</b>`
+      + `<span class="streak-ticks">${ticks}</span>`
+      + `<span class="streak-best" title="longest clean streak in the history">best ${streak.best}</span></div>`;
+  }
+
   function renderRoutine(eng, dev) {
     const pill = $('#routinePill');
     const runBtn = $('#btnRunRoutine');
@@ -688,6 +736,7 @@
         : '';
     }
     paintShownStats(shown, history.length);
+    paintStreak(history);
     runsEl.innerHTML = history.length
       ? (routineShown.length
         ? routineShown.map((run, index) => runRowHtml(run, index)).join('')

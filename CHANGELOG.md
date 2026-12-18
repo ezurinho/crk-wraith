@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.68.0 — 2026-12-18
+
+### Added
+
+- **Clean streak strip** (`#historyStreak`, `runStreak`, `paintStreak`): the current run of clean runs (no stop reason), the best streak in the history, and one tick for each of the last 24 runs — teal clean, amber stopped, red failed — with a tooltip for each. It sits under the previous-run comparison, fades in with a 180 ms `step-in` and the ticks grow 180 ms, both off under `prefers-reduced-motion`.
+
+### Tests
+
+- `tests/test_history_streak.py`: the helpers are local-only, the streak reads clean / stopped / failed runs, the element sits under the comparison, and the CSS hooks and reduced-motion rule exist.
+
 ## 1.67.0 — 2026-12-18
 
 ### Added
