@@ -23,11 +23,34 @@ OUT = ROOT / "docs" / "renders"
 SIZES = ((1920, 1080, "1920x1080"), (1440, 900, "1440x900"), (1366, 768, "1366x768"), (1280, 800, "1280x800"), (390, 844, "390x844"))
 
 
+def seed_runs(home: Path) -> None:
+    """Seed clean runs earlier today and in the last week so the streak, bests and watch cards show."""
+    import json
+    import time
+
+    reports = home / "reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    now = time.time()
+    day = 86400
+    rows = [
+        {"started_at": now - 7 * day - 240, "ended_at": now - 7 * day, "duration_s": 240.0, "ticks": 40, "taps": 22,
+         "failures": 0, "reconnects": 0, "recoveries": 0, "stop_reason": "", "action_counts": {"claim": 2}},
+        {"started_at": now - 3 * day - 4200, "ended_at": now - 3 * day, "duration_s": 4200.0, "ticks": 600, "taps": 140,
+         "failures": 0, "reconnects": 0, "recoveries": 0, "stop_reason": "", "action_counts": {"claim": 5}},
+        {"started_at": now - 5400, "ended_at": now - 3600, "duration_s": 3600.0, "ticks": 520, "taps": 120,
+         "failures": 0, "reconnects": 0, "recoveries": 0, "stop_reason": "", "action_counts": {"claim": 4}},
+        {"started_at": now - 1800, "ended_at": now - 900, "duration_s": 900.0, "ticks": 130, "taps": 30,
+         "failures": 0, "reconnects": 0, "recoveries": 0, "stop_reason": "", "action_counts": {"claim": 1}},
+    ]
+    (reports / "runs.jsonl").write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+
+
 def main() -> int:
     from playwright.sync_api import sync_playwright
 
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="crk-render-") as tmp:
+        seed_runs(Path(tmp))
         with demo_server(Path(tmp), routine=True) as base:
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(headless=True)

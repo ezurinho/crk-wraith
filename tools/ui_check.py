@@ -477,6 +477,15 @@ def main() -> int:
                 bests_fast = page.inner_text("#historyBests .best-cell.fast b")
                 check(bests_fast.endswith("s") and bests_fast.replace("s", "").replace(".", "").isdigit(),
                       f"fastest clean cell shows seconds ({bests_fast})")
+                # ── 1.70.0 watch time card under the personal bests strip ──
+                check(page.locator("#historyWatch").count() == 1
+                      and not page.locator("#historyWatch").is_hidden(),
+                      "watch time card appears once a run is recorded")
+                watch_text = page.inner_text("#historyWatch")
+                check("watch time today" in watch_text and "week" in watch_text,
+                      f"watch card names today and week clean time ({watch_text[:80]})")
+                check(page.locator("#historyWatch .watch-bar i").count() == 1,
+                      "watch card draws the today against week bar")
                 # ── run breakdown bars + clickable run detail ──
                 wait_until(page, "() => !document.querySelector('#historyBreakdown').hidden")
                 breakdown_text = page.inner_text("#historyBreakdown")

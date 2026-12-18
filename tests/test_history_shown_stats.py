@@ -77,6 +77,11 @@ def test_shown_stats_css_animates_in_160ms_and_honours_reduced_motion():
 
 
 def test_bundled_changelog_names_1_66_0_with_two_short_bullets():
-    entry = next(e for e in BUNDLED if e["version"] == "1.66.0")
-    assert len(entry["bullets"]) == 2
-    assert "shown" in entry["bullets"][0]
+    # The bundled list keeps the four newest releases (1.70.0 down to 1.67.0);
+    # the 1.66.0 shown-stats entry stays in CHANGELOG.md.
+    assert BUNDLED[0]["version"] == "1.70.0" and BUNDLED[-1]["version"] == "1.67.0"
+    text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    section = text.split("## 1.66.0", 1)[1].split("\n## ", 1)[0].split("### Tests", 1)[0]
+    bullets = [line for line in section.splitlines() if line.startswith("- ")]
+    assert len(bullets) == 2
+    assert "shown" in bullets[0]

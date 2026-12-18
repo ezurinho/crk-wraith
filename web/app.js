@@ -717,6 +717,68 @@
         `<div class="best-cell ${kind}" title="${esc(label)}: ${esc(value)}${when ? ` at ${esc(when)}` : ''}"><span class="best-name">${esc(label)}</span><b>${esc(value)}</b><span class="best-sub">${esc(sub)}</span></div>`).join('')}</div>`;
   }
 
+  // 1.70.0: watch time from the finished runs: clean time today and over the
+  // last seven local days. Local history only: no request, no new storage key.
+  function watchFmt(seconds) {
+    const s = Math.max(0, Math.round(Number(seconds) || 0));
+    if (s < 60) return `${s}s`;
+    const totalMin = Math.floor(s / 60);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${totalMin}m`;
+  }
+
+  function dayKeyOf(epochSec) {
+    const d = new Date((Number(epochSec) || 0) * 1000);
+    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  }
+
+  function watchTime(runs, nowMs) {
+    const list = Array.isArray(runs) ? runs : [];
+    const now = new Date(Number.isFinite(Number(nowMs)) && Number(nowMs) > 0 ? Number(nowMs) : Date.now());
+    const todayKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+    const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
+    let today = 0;
+    let week = 0;
+    let todayRuns = 0;
+    let weekRuns = 0;
+    for (const run of list) {
+      if (String(run.stop_reason || '').trim()) continue;
+      const sec = Number(run.duration_s) || 0;
+      const at = Number(run.ended_at) || 0;
+      if (sec <= 0 || at <= 0) continue;
+      if (at * 1000 < weekStart) continue;
+      week += sec;
+      weekRuns += 1;
+      if (dayKeyOf(at) === todayKey) { today += sec; todayRuns += 1; }
+    }
+    return { today, week, todayRuns, weekRuns };
+  }
+
+  function watchTimeLine(runs, nowMs) {
+    const w = watchTime(runs, nowMs);
+    const t = w.today > 0 ? watchFmt(w.today) : '\u2014';
+    const wk = w.week > 0 ? watchFmt(w.week) : '\u2014';
+    return `watch time today ${t} \u00b7 week ${wk}`;
+  }
+
+  function paintWatch(history) {
+    const box = $('#historyWatch');
+    if (!box) return;
+    const w = watchTime(history, Date.now());
+    if (!w.weekRuns) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = `<div class="watch-head"><span>${esc(watchTimeLine(history, Date.now()))}</span>`
+      + `<span class="muted">${w.weekRuns} clean ${w.weekRuns === 1 ? 'run' : 'runs'} · last 7 days</span></div>`
+      + `<div class="watch-bar" role="img" aria-label="today against the seven day total"><i style="width:${Math.min(100, Math.round((w.today / Math.max(1, w.week)) * 100))}%"></i></div>`;
+    box.dataset.today = String(Math.round(w.today));
+    box.dataset.week = String(Math.round(w.week));
+  }
+
   function renderRoutine(eng, dev) {
     const pill = $('#routinePill');
     const runBtn = $('#btnRunRoutine');
@@ -778,6 +840,7 @@
     paintShownStats(shown, history.length);
     paintStreak(history);
     paintBests(history);
+    paintWatch(history);
     runsEl.innerHTML = history.length
       ? (routineShown.length
         ? routineShown.map((run, index) => runRowHtml(run, index)).join('')

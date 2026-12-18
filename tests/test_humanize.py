@@ -85,4 +85,4 @@ def test_update_pill_only_shows_when_a_newer_release_exists():
 
 
 def test_bundled_changelog_starts_with_1_67_0():
-    assert BUNDLED[0]["version"] == "1.69.0" and len(BUNDLED[0]["bullets"]) == 2
+    assert BUNDLED[0]["version"] == "1.70.0" and len(BUNDLED[0]["bullets"]) == 2

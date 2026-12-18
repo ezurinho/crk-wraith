@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.70.0 — 2026-12-18
+
+### Added
+
+- **Watch time card** (`#historyWatch`, `watchTime`, `watchTimeLine`, `watchFmt`, `paintWatch`): reads the clean runs (no stop reason, positive duration and end time) and sums the clean time today and over the last seven local days. The card reads `watch time today 2h 14m · week 9h 03m`, names the clean run count of the week, and draws a thin today-against-week bar. It sits under the personal bests strip, rises in with a 180 ms `step-in` on transform and opacity, and the bar width moves in 180 ms; all off under `prefers-reduced-motion`. Reads local history only: no request, no new storage key.
+
+### Tests
+
+- `tests/test_watchtime.py`: the helpers are local-only, only positive clean runs inside the seven-day window count, the line formats hours and minutes with an empty state, the element sits under the bests strip, and the CSS and reduced-motion hooks exist.
+- `tools/ui_check.py`: checks the watch card is visible after a run, names today and week, and draws its bar.
+
 ## 1.69.0 — 2026-12-18
 
 ### Added

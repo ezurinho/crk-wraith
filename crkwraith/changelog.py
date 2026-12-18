@@ -20,6 +20,14 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.70.0",
+        "date": "2026-12-18",
+        "bullets": [
+            "watch time card: clean time today and over the last seven days from the finished runs",
+            "today against week bar and clean run count; 180 ms rise, off under reduced motion",
+        ],
+    },
+    {
         "version": "1.69.0",
         "date": "2026-12-18",
         "bullets": [
@@ -41,14 +49,6 @@ BUNDLED: list[dict] = [
         "bullets": [
             "human tap timing: the settle wait after each tap drifts up to +22% with an occasional longer pause",
             "simple/advanced dashboard mode (simple by default) and the update pill only when a newer release exists",
-        ],
-    },
-    {
-        "version": "1.66.0",
-        "date": "2026-12-17",
-        "bullets": [
-            "shown stats strip: chips for visible runs (shown, success, avg time, avg taps, top tag)",
-            "success is the share of shown runs with no stop reason; top tag counts the visible tags",
         ],
     },
     {

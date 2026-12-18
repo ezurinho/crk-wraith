@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.69.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-507%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.70.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-513%20passing-47d98a">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.69.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.70.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -617,10 +617,10 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 495 tests
+python -m pytest -q   # 513 tests
 ```
 
-495 tests across twenty-five files:
+513 tests across twenty-eight files:
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 29 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
@@ -646,6 +646,7 @@ python -m pytest -q   # 495 tests
 | `tests/test_history_pins.py` | 6 | pinned runs: pin/unpin, cap, `pinned first` sort, count, storage |
 | `tests/test_history_shown_stats.py` | 6 | shown stats strip: shown, success rate, avg time, avg taps, top tag, pinned |
 | `tests/test_history_streak.py` | 6 | clean streak strip: current and best streak, last 24 ticks, clean / stopped / failed, 180 ms + reduced motion |
+| `tests/test_watchtime.py` | 6 | watch time card: today and week clean time from the finished runs, format, empty state, 180 ms bar + reduced motion |
 | `tests/test_history_tag_filter.py` | 5 | tag filter chips, counts, combined with search and sort |
 | `tests/test_humanize.py` | 8 | human tap delay: bounded spread, occasional longer pause, seeded determinism |
 | `tests/test_webhook.py` | 10 | payload shape and 1800-char cap; loopback HTTP stub delivery (path, headers, JSON body, 200/500, refused connection); notifier subscription, background delivery and log-once failure throttle; `test()` validation; engine events `started` / `stopped` / `failure_limit` / `auto_restart` (no `stopped` on auto-restart) plus the last colour frame passed to the stop-frame callback; `POST /api/webhook/test` with saved-URL fallback and failure replies; state delivery of configured events |

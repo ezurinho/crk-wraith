@@ -72,5 +72,5 @@ def test_bests_css_animates_180ms_and_honours_reduced_motion():
 
 
 def test_bundled_changelog_starts_with_1_69_0():
-    assert BUNDLED[0]["version"] == "1.69.0" and len(BUNDLED[0]["bullets"]) == 2
-    assert BUNDLED[1]["version"] == "1.68.0"
+    assert BUNDLED[0]["version"] == "1.70.0" and len(BUNDLED[0]["bullets"]) == 2
+    assert BUNDLED[1]["version"] == "1.69.0"
