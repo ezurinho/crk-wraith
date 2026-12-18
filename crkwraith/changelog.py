@@ -20,6 +20,14 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.69.0",
+        "date": "2026-12-18",
+        "bullets": [
+            "personal bests strip: fastest clean run, fewest taps and average clean time from the finished runs",
+            "every cell names its taps, time or clean run count; 180 ms rise, off under reduced motion",
+        ],
+    },
+    {
         "version": "1.68.0",
         "date": "2026-12-18",
         "bullets": [

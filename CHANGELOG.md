@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.69.0 — 2026-12-18
+
+### Added
+
+- **Personal bests strip** (`#historyBests`, `personalBests`, `paintBests`): reads the clean runs (no stop reason) and shows the fastest clean run with its taps, the fewest-taps clean run with its time, and the average clean time with the clean run count. Only clean runs count; ties break on the other number; a run with no stop reason beats a stopped one. It sits under the clean streak strip, rises in with a 180 ms `step-in` on transform and opacity, cells lift 160 ms on hover, all off under `prefers-reduced-motion`. Reads local history only: no request, no new storage key.
+
+### Tests
+
+- `tests/test_history_bests.py`: the helpers are local-only, clean runs only with tie breaks, the three cells render and hide when empty, the element sits under the streak strip, and the CSS hooks and reduced-motion rule exist.
+
 ## 1.68.0 — 2026-12-18
 
 ### Added

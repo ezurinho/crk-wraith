@@ -677,6 +677,46 @@
       + `<span class="streak-best" title="longest clean streak in the history">best ${streak.best}</span></div>`;
   }
 
+  // 1.69.0: personal bests from the clean runs (no stop reason): fastest and leanest,
+  // plus the average clean time. Local history only.
+  function personalBests(runs) {
+    const list = Array.isArray(runs) ? runs : [];
+    const clean = list.filter((run) => !String(run.stop_reason || '').trim());
+    if (!clean.length) return null;
+    let fast = null;
+    let lean = null;
+    let total = 0;
+    for (const run of clean) {
+      const dur = Number(run.duration_s) || 0;
+      const taps = Number(run.taps) || 0;
+      const at = Number(run.ended_at) || 0;
+      total += dur;
+      if (!fast || dur < fast.duration || (dur === fast.duration && taps < fast.taps)) fast = { duration: dur, taps, at };
+      if (!lean || taps < lean.taps || (taps === lean.taps && dur < lean.duration)) lean = { taps, duration: dur, at };
+    }
+    return { count: clean.length, fast, lean, avg: total / clean.length };
+  }
+
+  function paintBests(history) {
+    const box = $('#historyBests');
+    if (!box) return;
+    const best = personalBests(history);
+    if (!best) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const chips = [
+      ['fastest clean', `${best.fast.duration.toFixed(1)}s`, `${best.fast.taps} taps`, 'fast', clockText(best.fast.at)],
+      ['fewest taps', `${best.lean.taps}`, `${best.lean.duration.toFixed(1)}s`, 'lean', clockText(best.lean.at)],
+      ['avg clean', `${best.avg.toFixed(1)}s`, `${best.count} runs`, 'avg', ''],
+    ];
+    box.hidden = false;
+    box.innerHTML = `<div class="bests-head"><span>personal bests</span><span class="muted">${best.count} clean ${best.count === 1 ? 'run' : 'runs'}</span></div>`
+      + `<div class="bests-grid">${chips.map(([label, value, sub, kind, when]) =>
+        `<div class="best-cell ${kind}" title="${esc(label)}: ${esc(value)}${when ? ` at ${esc(when)}` : ''}"><span class="best-name">${esc(label)}</span><b>${esc(value)}</b><span class="best-sub">${esc(sub)}</span></div>`).join('')}</div>`;
+  }
+
   function renderRoutine(eng, dev) {
     const pill = $('#routinePill');
     const runBtn = $('#btnRunRoutine');
@@ -737,6 +777,7 @@
     }
     paintShownStats(shown, history.length);
     paintStreak(history);
+    paintBests(history);
     runsEl.innerHTML = history.length
       ? (routineShown.length
         ? routineShown.map((run, index) => runRowHtml(run, index)).join('')

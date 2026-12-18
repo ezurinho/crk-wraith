@@ -464,6 +464,19 @@ def main() -> int:
                       f"streak strip names the current and best streak and draws a tick per run ({streak_text[:80]})")
                 check(page.locator("#historyStreak .streak-tick.clean").count() >= 1,
                       "clean runs draw a teal tick")
+                # ── 1.69.0 personal bests strip under the streak strip ──
+                check(page.locator("#historyBests").count() == 1
+                      and not page.locator("#historyBests").is_hidden(),
+                      "personal bests strip appears once a clean run is recorded")
+                bests_text = page.inner_text("#historyBests")
+                check("personal bests" in bests_text and "fastest clean" in bests_text
+                      and "fewest taps" in bests_text and "avg clean" in bests_text,
+                      f"bests strip names fastest, fewest taps and average clean ({bests_text[:80]})")
+                check(page.locator("#historyBests .best-cell").count() == 3,
+                      "bests strip draws three cells")
+                bests_fast = page.inner_text("#historyBests .best-cell.fast b")
+                check(bests_fast.endswith("s") and bests_fast.replace("s", "").replace(".", "").isdigit(),
+                      f"fastest clean cell shows seconds ({bests_fast})")
                 # ── run breakdown bars + clickable run detail ──
                 wait_until(page, "() => !document.querySelector('#historyBreakdown').hidden")
                 breakdown_text = page.inner_text("#historyBreakdown")

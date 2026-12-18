@@ -83,6 +83,9 @@ def test_history_copy_menu_is_wired_in_the_dashboard():
 
 
 def test_bundled_changelog_names_1_65_0_with_two_short_bullets():
-    assert BUNDLED[0]["version"] == "1.68.0" and len(BUNDLED[0]["bullets"]) == 2
-    entry = next(item for item in BUNDLED if item["version"] == "1.65.0")
-    assert len(entry["bullets"]) == 2 and "pin" in entry["bullets"][0]
+    # The bundled list keeps the four newest releases (1.69.0 down to 1.66.0);
+    # the 1.65.0 pin entry stays in CHANGELOG.md.
+    assert BUNDLED[0]["version"] == "1.69.0" and len(BUNDLED[0]["bullets"]) == 2
+    assert BUNDLED[-1]["version"] == "1.66.0" and len(BUNDLED) == 4
+    text = (Path(__file__).resolve().parent.parent / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "## 1.65.0" in text and "Pin finished runs" in text
