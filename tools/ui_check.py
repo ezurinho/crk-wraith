@@ -581,6 +581,16 @@ def main() -> int:
                 check(any(run.get("tag") == "farm" and run.get("note") == "boss cleared"
                           for run in history_json.get("runs", [])),
                       "history JSON export carries the run journal tag and note")
+                check(page.locator("#historyVsAvgAll").count() == 1, "latest vs average element exists")
+                vsavg_api = get_json(base, "/api/history/vs-average")
+                check("ready" in vsavg_api and "fields" in vsavg_api,
+                      "vs-average endpoint exposes readiness and field averages")
+                if len(state_hist["history"]) >= 2:
+                    check(not page.locator("#historyVsAvgAll").is_hidden()
+                          and "latest vs average" in page.inner_text("#historyVsAvgAll"),
+                          "latest vs average card is visible when two finished runs exist")
+                    check(page.locator("#historyVsAvgAll .compare-cell").count() == 4,
+                          "latest vs average card shows four field cells")
                 check(page.locator("#historyCompare").count() == 1, "run comparison element exists")
                 compare_api = get_json(base, "/api/history/compare")
                 check("ready" in compare_api and "fields" in compare_api,

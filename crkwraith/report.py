@@ -422,6 +422,34 @@ def compare_latest_runs(runs: list[dict]) -> dict:
     }
 
 
+def compare_latest_vs_average(runs: list[dict]) -> dict:
+    """Compare the newest finished run against the average of the older ones. Pure, lower is better."""
+    rows = [run for run in list(runs or []) if isinstance(run, dict)]
+    if len(rows) < 2:
+        return {"ready": False, "runs": len(rows), "fields": {}}
+    latest, older = rows[0], rows[1:]
+    fields: dict[str, dict] = {}
+    for key in COMPARE_FIELDS:
+        new = _num(latest.get(key))
+        values = [_num(run.get(key)) for run in older]
+        avg = sum(values) / len(values)
+        if key == "duration_s":
+            new = round(new, 1)
+            avg = round(avg, 1)
+            delta = round(new - avg, 1)
+        else:
+            new = round(new)
+            avg = round(avg, 1) if abs(avg - round(avg)) > 1e-9 else round(avg)
+            delta = round(new - avg, 1) if isinstance(avg, float) else new - avg
+        fields[key] = {
+            "latest": new,
+            "average": avg,
+            "delta": delta,
+            "trend": "same" if delta == 0 else ("better" if delta < 0 else "worse"),
+        }
+    return {"ready": True, "runs": len(rows), "older": len(older), "fields": fields}
+
+
 def _csv_cell(value: object) -> str:
     text = "" if value is None else str(value)
     if any(ch in text for ch in (",", chr(34), chr(13), chr(10))):

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.73.0 — 2026-12-20
+
+### Added
+
+- **Latest vs average card** — under the finished-run history the dashboard now shows the newest run against the average of every older run in the list: time, taps, failures and recoveries, each cell green when lower and red when higher, with old value → new value and the difference. Pure `compare_latest_vs_average()` in `report.py`, `GET /api/history/vs-average` (no-store), and `paintVsAvgAll()` in `web/app.js`; hidden until there are two runs and updates live with the history.
+
+### Tests
+
+- 524 → 527 unit tests (+3 in `tests/test_report.py`: the comparison arithmetic on better / worse / same / junk values, the endpoint response with no-store header, and the dashboard hooks for the new card); bundled changelog pins in the history test files now look up 1.72.0 instead of the dropped 1.69.0.
+
 ## 1.72.0 — 2026-12-16
 
 ### Added

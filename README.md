@@ -6,13 +6,13 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.72.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-524%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.73.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-527%20passing-47d98a">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.72.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.73.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -70,6 +70,7 @@ Actions / Schedule / Config / History tables — no remote assets.
 - **Resilient** — adb hiccups are logged and retried with the backoff above; a missing template is reported, not fatal.
 - **Doctor** — `python -m crkwraith --doctor` runs one pass over python and its deps, config, templates and their references, adb, the emulator, capture speed and the focus gate, prints a row per check with a `-> hint` under anything not ok, and exits 1 if any row failed.
 - **Resilient** — adb hiccups are logged and retried with the backoff above; a failed capture also reconnects once (`adb connect`, `get-state`, `wm size`) and retries before the device is marked offline. Connect errors say what to fix (port, ADB debugging, unlock); taps clamp to the screen bounds; a missing template is reported, not fatal.
+- **Latest vs average** — under the finished-run history (right below **vs previous run**) the dashboard shows a `latest vs average` strip: the newest run against the average of every older run in the list, for time, taps, failures and recoveries. Each cell reads `average → latest` with the difference; green border when lower, red when higher, plain when equal. Hidden until there are two runs, updates live with the history, and `GET /api/history/vs-average` returns the same numbers as JSON (`{ready, runs, older, fields{duration_s, taps, failures, recoveries}{latest, average, delta, trend}}`, no-store).
 - **Fires per action** — the Engine card shows `fires — play ×3 · claim ×1`, counted every time an action fires (dry run included; a `tap_all` batch counts once).
 - **RGB panel theme** — the `rgb` button switches the accent set to a hue that animates across brand mark, slider knobs, probe bars and the 1 px shell frame (`@property --crk-hue`, 12 s loop). Dark is the default; the choice is saved in `localStorage` (`crk-theme`). Under `prefers-reduced-motion: reduce` the hue stays fixed and no transition or animation runs.
 - **Update button** — `update v1.14.0` opens a short changelog (newest four versions, max three bullets each) and the download link points at the real release asset plus `SHA256SUMS-crk.txt`; **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
@@ -617,10 +618,10 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 523 tests
+python -m pytest -q   # 527 tests
 ```
 
-523 tests across twenty-nine files:
+527 tests across twenty-nine files:
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_adb.py` | 29 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
@@ -637,7 +638,7 @@ python -m pytest -q   # 523 tests
 | `tests/test_health.py` | 5 | frame-free template health: stored vs referenced, missing and unused names, duplicate PNG content by SHA-256, `GET /api/templates/health`, template quality flags (flat/blurry/tiny/large/empty) |
 | `tests/test_launchers.py` | 1 | `start-hidden.vbs` runs pythonw hidden and forwards arguments |
 | `tests/test_release.py` | 3 | release workflow on `v*.*.*` tags (tag must match `__init__.py`, `contents: write`, ezurinho-created release via `gh release view`/`upload`, no `gh release create`), zip member list covers the runnable app and excludes `__pycache__`/`.pyc`, current version has a CHANGELOG section |
-| `tests/test_report.py` | 28 | `build_report` fires/parked/missing engine/`generated_at`/config subset; `render_markdown` header and engine/actions/config sections, pipe escaping, `-` cells, parked `yes`, `No actions configured.`, all 14 engine rows, paused and idle state; `AppState` demo report; HTTP JSON and `?format=md` plus the `markdown` / `MARKDOWN` / `MD` variants |
+| `tests/test_report.py` | 31 | `build_report` fires/parked/missing engine/`generated_at`/config subset; `render_markdown` header and engine/actions/config sections, pipe escaping, `-` cells, parked `yes`, `No actions configured.`, all 14 engine rows, paused and idle state; `AppState` demo report; HTTP JSON and `?format=md` plus the `markdown` / `MARKDOWN` / `MD` variants ; `compare_latest_vs_average()` better/worse/same/junk cases, `/api/history/vs-average` endpoint and no-store header, and the dashboard hooks for the latest-vs-average card |
 | `tests/test_schedule.py` | 21 | clock helpers (day, overnight, half-open, `seconds_to_window`, `next_eligible_at`), fake-clock scheduler (due now → running → interval after finish → second run, off clears the timer, Stop resets the interval, window holds an overdue run until it opens, window blocks outside hours, blocked routine retries in 30 s and warns once, enabling while running arms after it ends), and the real routine over HTTP with `TestClient` (toggle via `PUT /api/config`, history archived, next run armed at 300 s, today 1 run / 19 taps, stop frame saved and served) |
 | `tests/test_server.py` | 26 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end, `/api/update` with and without `check`, `POST /api/templates/rename` 200 with the repinned config, rename 400 for a missing source and a colliding name, `GET /api/doctor` in demo mode (rows, `failures`, `ok`, no `emulator` row, no bogus `demo` adb path), `POST /api/engine/pause` round-trip and 400 while idle, `/api/templates/check` scoring and empty/400 paths, config round-trip of `max_failures`/`recover_taps`/`settle_ms` |
 | `tests/test_routine.py` | 14 | routine config validation and `post_tap_ms > tick_ms`, quiet/stuck fields, mail actions, distinct template crops, the RoutineDevice scene machine and reset, the popup + mail walk, first-start auto-seed, the two-round run end to end (19 taps, tap order, `tap_all` batch, confirm gate, lag + `require_gone`, popup recovery, mail claim/close, post-tap gaps, stop-template reason, transitions, recent steps), recovery exhaustion with a wrong point, mail disabled, `require_gone` off double-tapping the lagged frame, `validate_routine` rejections, parser accepts `--routine`, the routine over the HTTP API, and `POST /api/routine/run` twice plus its 400 guards |

@@ -613,3 +613,56 @@ def test_report_shows_fixed_times_and_tap_goal_progress():
     plain_html = render_html(plain)
     assert "| times |" not in plain_md and "| tap goal |" not in plain_md
     assert "<span>tap goal" not in plain_html and "every 0 min · days" in plain_html
+
+
+def test_compare_latest_vs_average_compares_newest_with_older_runs():
+    from crkwraith.report import compare_latest_vs_average
+
+    assert compare_latest_vs_average([]) == {"ready": False, "runs": 0, "fields": {}}
+    only = compare_latest_vs_average([{"duration_s": 5, "taps": 2}])
+    assert only["ready"] is False and only["runs"] == 1
+    runs = [
+        {"duration_s": 10.0, "taps": 5, "failures": 0, "recoveries": 1},
+        {"duration_s": 20.0, "taps": 8, "failures": 2, "recoveries": 0},
+        {"duration_s": 30.0, "taps": 12, "failures": 4, "recoveries": 1},
+    ]
+    cmp = compare_latest_vs_average(runs)
+    assert cmp["ready"] is True
+    assert cmp["runs"] == 3
+    assert cmp["older"] == 2
+    assert cmp["fields"]["duration_s"] == {"latest": 10.0, "average": 25.0, "delta": -15.0, "trend": "better"}
+    assert cmp["fields"]["taps"] == {"latest": 5, "average": 10, "delta": -5, "trend": "better"}
+    assert cmp["fields"]["failures"] == {"latest": 0, "average": 3, "delta": -3, "trend": "better"}
+    assert cmp["fields"]["recoveries"] == {"latest": 1, "average": 0.5, "delta": 0.5, "trend": "worse"}
+    worse = compare_latest_vs_average([{"duration_s": 40}, {"duration_s": 10}])
+    assert worse["fields"]["duration_s"] == {"latest": 40.0, "average": 10.0, "delta": 30.0, "trend": "worse"}
+    junk = compare_latest_vs_average([{"duration_s": "x", "taps": None}, {"duration_s": None, "taps": "4"}])
+    assert junk["ready"] is True
+    assert junk["fields"]["duration_s"]["delta"] == 0
+
+
+def test_history_vs_average_endpoint_returns_comparison(tmp_path):
+    state = AppState(tmp_path, demo=True)
+    with TestClient(create_app(state)) as client:
+        state.engine.merge_history([
+            {"started_at": 1.0, "ended_at": 11.0, "duration_s": 20.0, "taps": 9, "failures": 2, "recoveries": 1},
+            {"started_at": 20.0, "ended_at": 30.0, "duration_s": 10.0, "taps": 4, "failures": 0, "recoveries": 0},
+        ])
+        data = client.get("/api/history/vs-average").json()
+        assert data["ready"] is True
+        assert data["older"] == 1
+        assert data["fields"]["duration_s"]["average"] == 20.0
+        assert data["fields"]["duration_s"]["latest"] == 10.0
+        assert data["fields"]["duration_s"]["trend"] == "better"
+        assert client.get("/api/history/vs-average").headers["cache-control"] == "no-store"
+
+
+def test_vs_average_card_hooks_exist_in_the_dashboard():
+    root = __import__("pathlib").Path(__file__).resolve().parent.parent
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    js = (root / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'class="history-compare" id="historyVsAvgAll" hidden' in html
+    assert html.index('id="historyCompare"') < html.index('id="historyVsAvgAll"') < html.index('id="historyVsAvg"')
+    for hook in ("function vsAverageAll(", "function paintVsAvgAll(", "paintVsAvgAll(history);", "latest vs average"):
+        assert hook in js, hook
+    assert "lower is better" in js and "older ${cmp.older === 1 ? 'run' : 'runs'}" in js

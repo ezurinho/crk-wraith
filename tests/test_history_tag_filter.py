@@ -88,4 +88,4 @@ def test_tag_select_hooks_exist_in_the_dashboard():
                  "params.set('tag', ctrl.tag)", "params.set('q', ctrl.q)"):
         assert hook in js, hook
     from crkwraith.changelog import BUNDLED
-    assert len(next(e for e in BUNDLED if e["version"] == "1.71.0")["bullets"]) == 2
+    assert len(next(e for e in BUNDLED if e["version"] == "1.72.0")["bullets"]) == 1

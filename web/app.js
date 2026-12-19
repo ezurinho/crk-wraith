@@ -869,6 +869,50 @@
       + `<span class="muted">avg ${esc(runDur(cmp.avg))} · ${cmp.count} clean runs</span></div>`;
   }
 
+  // 1.73.0: the newest finished run against the average of every older run
+  // in the same list, all four tracked fields at once, lower is better.
+  function vsAverageAll(runs) {
+    const rows = Array.isArray(runs) ? runs.filter((run) => run && typeof run === 'object') : [];
+    if (rows.length < 2) return { ready: false, runs: rows.length, fields: {} };
+    const latest = rows[0];
+    const older = rows.slice(1);
+    const fields = {};
+    for (const [key, round] of [['duration_s', 1], ['taps', 0], ['failures', 0], ['recoveries', 0]]) {
+      const now = Number(latest[key]) || 0;
+      const avg = older.reduce((sum, run) => sum + (Number(run[key]) || 0), 0) / older.length;
+      const f = (v) => (round ? Math.round(v * 10) / 10 : Math.round(v));
+      const delta = f(now) - f(avg);
+      fields[key] = { latest: f(now), average: f(avg), delta, trend: delta === 0 ? 'same' : (delta < 0 ? 'better' : 'worse') };
+    }
+    return { ready: true, runs: rows.length, older: older.length, fields };
+  }
+
+  function paintVsAvgAll(history) {
+    const el = $('#historyVsAvgAll');
+    if (!el) return;
+    const cmp = vsAverageAll(history);
+    if (!cmp.ready) {
+      el.hidden = true;
+      el.innerHTML = '';
+      return;
+    }
+    const fmt = (v) => (Number.isInteger(v) ? String(v) : Number(v).toFixed(1));
+    const cells = [
+      ['time', 'duration_s', (v) => `${Number(v).toFixed(1)}s`, (d) => `${d > 0 ? '+' : ''}${Number(d).toFixed(1)}s`],
+      ['taps', 'taps', fmt, (d) => `${d > 0 ? '+' : ''}${fmt(d)}`],
+      ['failures', 'failures', fmt, (d) => `${d > 0 ? '+' : ''}${fmt(d)}`],
+      ['recoveries', 'recoveries', fmt, (d) => `${d > 0 ? '+' : ''}${fmt(d)}`],
+    ].map(([label, key, show, showDelta]) => {
+      const f = cmp.fields[key];
+      const cls = f.trend === 'better' ? 'good' : f.trend === 'worse' ? 'bad' : 'same';
+      return `<div class="compare-cell ${cls}" title="${esc(label)}: average ${esc(show(f.average))} → latest ${esc(show(f.latest))}"><span class="compare-name">${esc(label)}</span>`
+        + `<b>${esc(show(f.average))} → ${esc(show(f.latest))}</b><span class="compare-delta">${esc(showDelta(f.delta))}</span></div>`;
+    }).join('');
+    el.hidden = false;
+    el.innerHTML = `<div class="compare-head"><span>latest vs average</span><span class="muted">${cmp.older} older ${cmp.older === 1 ? 'run' : 'runs'} · lower is better</span></div>`
+      + `<div class="compare-grid">${cells}</div>`;
+  }
+
   function renderRoutine(eng, dev) {
     const pill = $('#routinePill');
     const runBtn = $('#btnRunRoutine');
@@ -932,6 +976,7 @@
     paintBests(history);
     paintWatch(history);
     paintVsAvg(history);
+    paintVsAvgAll(history);
     runsEl.innerHTML = history.length
       ? (routineShown.length
         ? routineShown.map((run, index) => runRowHtml(run, index)).join('')
