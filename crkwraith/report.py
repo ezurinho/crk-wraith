@@ -20,6 +20,8 @@ CONFIG_KEYS = (
     "reconnect_after",
     "stop_template",
     "require_package",
+    "daily_tap_goal",
+    "schedule_times",
 )
 
 
@@ -236,6 +238,10 @@ def render_markdown(report: dict) -> str:
         "|---|---|",
         f"| enabled | {'yes' if sched.get('enabled') else 'no'} |",
         f"| every | {_cell(sched.get('every_min'))} min |",
+    ]
+    if str(sched.get("times") or "").strip():
+        lines.append(f"| times | {_cell(sched.get('times'))} |")
+    lines += [
         f"| window | {_cell(_window_cell(sched))} |",
         f"| runs done | {_cell(sched.get('runs_done'))} |",
         f"| max runs | {_cell(sched.get('max_runs'))} |",
@@ -250,8 +256,11 @@ def render_markdown(report: dict) -> str:
         f"| runs | {_cell(today.get('runs'))} |",
         f"| taps | {_cell(today.get('taps'))} |",
         f"| failures | {_cell(today.get('failures'))} |",
-        "",
     ]
+    if int(today.get("tap_goal") or 0) > 0:
+        lines.append(f"| tap goal | {_cell(today.get('goal_pct'))}% "
+                     f"({_cell(today.get('taps'))} / {_cell(today.get('tap_goal'))}) |")
+    lines += [""]
     recoveries = (report.get("engine") or {}).get("recovery_log") or []
     lines += ["## Recoveries", ""]
     if recoveries:

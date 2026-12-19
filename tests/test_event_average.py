@@ -103,5 +103,5 @@ def test_update_panel_links_the_asset_and_checksum():
 
 
 def test_bundled_changelog_starts_with_1_71_0():
-    assert BUNDLED[0]["version"] == "1.71.0" and len(BUNDLED[0]["bullets"]) == 2
-    assert BUNDLED[1]["version"] == "1.70.0"
+    assert len(next(e for e in BUNDLED if e["version"] == "1.71.0")["bullets"]) == 2
+    assert any(e["version"] == "1.70.0" for e in BUNDLED)

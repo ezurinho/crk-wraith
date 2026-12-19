@@ -110,6 +110,11 @@ def render_html(report: dict) -> str:
         (str(today.get("runs", 0)), "runs today"),
         (str(today.get("taps", 0)), "taps today"),
         (str(today.get("failures", 0)), "failures today"),
+    ]
+    if int(today.get("tap_goal") or 0) > 0:
+        cards.append((f"{today.get('goal_pct', 0)}%",
+                      f"tap goal {today.get('taps', 0)}/{today.get('tap_goal')}"))
+    cards += [
         ("running" if engine.get("running") else "idle", "engine"),
         (f"{device.get('width', 0)}x{device.get('height', 0)}", "screen"),
     ]
@@ -133,8 +138,8 @@ def render_html(report: dict) -> str:
         for a in actions
     ]
     config_keys = ["tick_ms", "confidence", "max_failures", "auto_restart", "auto_restart_max",
-                   "schedule_enabled", "schedule_every_min", "schedule_days", "tap_hold_ms",
-                   "save_stop_frame", "stop_frame_keep"]
+                   "schedule_enabled", "schedule_every_min", "schedule_times", "schedule_days",
+                   "tap_hold_ms", "save_stop_frame", "stop_frame_keep", "daily_tap_goal"]
     config_rows = [[_cell(key), _cell(config.get(key))] for key in config_keys if key in config]
     history_rows = [
         [_cell(run.get("started_at")), _cell(run.get("duration_s")), _cell(run.get("taps")),
@@ -142,10 +147,13 @@ def render_html(report: dict) -> str:
          _cell(run.get("tag") or "-"), _cell(run.get("note") or "-")]
         for run in history
     ]
+    times = str(schedule.get("times") or "").strip()
     schedule_line = escape(
-        f"every {schedule.get('every_min', 0)} min · days {schedule.get('days', '1234567')}"
-        f" · window {schedule.get('window_start') or 'any'}-{schedule.get('window_end') or 'any'}"
-        f" · runs {schedule.get('runs_done', 0)}/{schedule.get('max_runs', 0)}")
+        (f"at {times}" if times else f"every {schedule.get('every_min', 0)} min")
+        + f" · days {schedule.get('days', '1234567')}"
+        + ("" if times else
+           f" · window {schedule.get('window_start') or 'any'}-{schedule.get('window_end') or 'any'}")
+        + f" · runs {schedule.get('runs_done', 0)}/{schedule.get('max_runs', 0)}")
 
     recoveries = engine.get("recovery_log") or []
     recovery_rows = [

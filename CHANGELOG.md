@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.72.0 — 2026-12-16
+
+### Added
+
+- **Reports know the new schedule and goal settings** — the markdown report gains a `| times | 09:00,21:30 |` row when `schedule_times` is set and a `| tap goal | 75% (30 / 40) |` row when `daily_tap_goal` is above 0; the HTML report shows a `tap goal taps/goal` card, lists `schedule_times` and `daily_tap_goal` in the config table and prints `at 09:00,21:30 · days …` (no window) in its schedule line. Both fields joined `report.CONFIG_KEYS`.
+
+### Tests
+
+- 523 → 524 unit tests (+1 in `tests/test_report.py`: times row, goal row, HTML goal card and schedule line, and the same report without those settings); the BUNDLED changelog pins in eight test files now look the version up instead of assuming it sits at `BUNDLED[0]`.
+
 ## 1.71.0 — 2026-12-18
 
 ### Added

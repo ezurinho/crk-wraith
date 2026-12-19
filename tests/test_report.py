@@ -587,3 +587,29 @@ def test_build_diagnostics_bundle_is_honest_and_secret_free():
     assert len(res["events"]) == 80 and res["events"][0]["seq"] == 20
     assert res["history"]["runs"] == 1
     assert res["schedule"]["next_run_in_s"] == 42
+
+
+def test_report_shows_fixed_times_and_tap_goal_progress():
+    from crkwraith.report_html import render_html
+
+    snap = hand_snap(engine={"running": False})
+    snap["schedule"] = {"enabled": True, "every_min": 60, "times": "09:00,21:30",
+                        "window_start": "", "window_end": "", "in_window": True,
+                        "runs_done": 0, "max_runs": 0, "cap_reached": False}
+    snap["today"] = {"date": "2026-01-02", "runs": 1, "taps": 30, "failures": 0,
+                     "tap_goal": 40, "goal_pct": 75}
+    snap["config"] = {**snap.get("config", {}), "schedule_times": "09:00,21:30", "daily_tap_goal": 40}
+    report = build_report(snap, generated_at="2026-01-02T03:04:05")
+    md = render_markdown(report)
+    assert "| times | 09:00,21:30 |" in md
+    assert "| tap goal | 75% (30 / 40) |" in md
+    html = render_html(report)
+    assert "tap goal 30/40" in html and "75%" in html
+    assert "at 09:00,21:30 · days" in html
+    assert "schedule_times" in html and "daily_tap_goal" in html
+
+    plain = build_report(hand_snap(engine={"running": False}), generated_at="2026-01-02T03:04:05")
+    plain_md = render_markdown(plain)
+    plain_html = render_html(plain)
+    assert "| times |" not in plain_md and "| tap goal |" not in plain_md
+    assert "<span>tap goal" not in plain_html and "every 0 min · days" in plain_html
