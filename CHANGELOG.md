@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.75.0 — 2026-12-19
+
+### Added
+
+- **Run clock strip** (`#historyHours`) — under the watch time card the dashboard now groups every finished run by the local hour of day it ended: 24 bars scaled to the busiest hour, the peak hour in amber and the current hour outlined in teal. Header reads `run clock · 12 runs · peak 21:00 (4 runs)`; hovering a bar shows `21:00 · 4 runs`. Pure `runHours(runs)`, `hourLabel(h)`, `runHoursLine(runs)` and `paintHours(history)` in `web/app.js`; built from your own local history only (no request), hidden until a run exists, visible in Simple and Advanced. Entry animation 180 ms, 160 ms hover lift, all off under reduced motion.
+
+### Tests
+
+- 536 → 542 unit tests (+6 in `tests/test_round175.py`) and four new headless browser checks in `tools/ui_check.py` (strip mounted under the watch card, 24 bars, exactly one peak bar, header text).
+
 ## 1.74.0 — 2026-12-19
 
 ### Added

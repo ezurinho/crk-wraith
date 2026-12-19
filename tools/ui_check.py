@@ -551,6 +551,17 @@ def main() -> int:
                       f"watch card names today and week clean time ({watch_text[:80]})")
                 check(page.locator("#historyWatch .watch-bar i").count() == 1,
                       "watch card draws the today against week bar")
+                # ── 1.75.0 run clock strip under the watch time card ──
+                check(page.locator("#historyHours").count() == 1
+                      and not page.locator("#historyHours").is_hidden(),
+                      "run clock strip appears once a run is recorded")
+                hours_text = page.inner_text("#historyHours")
+                check("run clock" in hours_text and "peak" in hours_text,
+                      f"run clock names the busiest hour ({hours_text[:80]})")
+                check(page.locator("#historyHours .hour-bar").count() == 24,
+                      "run clock draws one bar per hour of day")
+                check(page.locator("#historyHours .hour-bar.peak").count() == 1,
+                      "exactly one hour bar is marked as the peak")
                 # ── 1.71.0 event card and run vs average line ──
                 check(page.locator("#historyEvent").count() == 1
                       and not page.locator("#historyEvent").is_hidden(),

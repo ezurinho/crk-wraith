@@ -780,6 +780,59 @@
     box.dataset.week = String(Math.round(w.week));
   }
 
+  // 1.75.0: run clock — finished runs grouped by local hour of day, so you see
+  // when your runs usually happen and where the busiest hour is.
+  function runHours(runs) {
+    const list = Array.isArray(runs) ? runs : [];
+    const counts = new Array(24).fill(0);
+    let total = 0;
+    for (const run of list) {
+      const at = Number(run.ended_at) || 0;
+      if (at <= 0) continue;
+      const hour = new Date(at * 1000).getHours();
+      if (hour < 0 || hour > 23) continue;
+      counts[hour] += 1;
+      total += 1;
+    }
+    if (!total) return null;
+    let peak = 0;
+    for (let h = 1; h < 24; h += 1) if (counts[h] > counts[peak]) peak = h;
+    return { counts, total, peak, peakCount: counts[peak] };
+  }
+
+  function hourLabel(h) {
+    return `${String(h).padStart(2, '0')}:00`;
+  }
+
+  function runHoursLine(runs) {
+    const r = runHours(runs);
+    if (!r) return '';
+    return `peak ${hourLabel(r.peak)} (${r.peakCount} ${r.peakCount === 1 ? 'run' : 'runs'})`;
+  }
+
+  function paintHours(history) {
+    const box = $('#historyHours');
+    if (!box) return;
+    const r = runHours(history);
+    if (!r) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const nowHour = new Date().getHours();
+    const top = Math.max(1, r.peakCount);
+    const bars = r.counts.map((n, h) => {
+      const pct = Math.round((n / top) * 100);
+      const cls = `hour-bar${h === r.peak ? ' peak' : ''}${h === nowHour ? ' now' : ''}`;
+      return `<i class="${cls}" style="height:${Math.max(6, pct)}%" title="${hourLabel(h)} \u00b7 ${n} ${n === 1 ? 'run' : 'runs'}"></i>`;
+    }).join('');
+    box.hidden = false;
+    box.innerHTML = `<div class="hours-head"><span>run clock</span><span class="muted">${r.total} ${r.total === 1 ? 'run' : 'runs'} \u00b7 ${esc(runHoursLine(history))}</span></div>`
+      + `<div class="hours-bars" role="img" aria-label="finished runs by hour of day, ${esc(runHoursLine(history))}">${bars}</div>`;
+    box.dataset.peak = String(r.peak);
+    box.dataset.total = String(r.total);
+  }
+
   // 1.71.0: current in-game event card from the config window (event_name,
   // event_from, event_to). Local only: no request.
   function eventLeft(seconds) {
@@ -975,6 +1028,7 @@
     paintStreak(history);
     paintBests(history);
     paintWatch(history);
+    paintHours(history);
     paintVsAvg(history);
     paintVsAvgAll(history);
     runsEl.innerHTML = history.length

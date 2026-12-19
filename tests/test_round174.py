@@ -172,9 +172,10 @@ def test_daily_checklist_has_accessible_buttons_and_motion_contract():
     assert ".daily-item:hover { transform: none; }" in block
 
 
-def test_bundled_changelog_starts_with_1_74_0():
-    assert BUNDLED[0]["version"] == "1.74.0"
+def test_bundled_changelog_includes_1_74_0():
+    assert any(entry["version"] == "1.74.0" for entry in BUNDLED)
     assert len(BUNDLED) == 4
-    text = " ".join(BUNDLED[0]["bullets"]).lower()
+    assert [e["version"] for e in BUNDLED] == ["1.75.0", "1.74.0", "1.73.0", "1.72.0"]
+    text = " ".join(next(e for e in BUNDLED if e["version"] == "1.74.0")["bullets"]).lower()
     assert "automatic update check" in text and "daily checklist" in text
-    assert any(e["version"] == "1.71.0" for e in BUNDLED)
+    assert any(e["version"] == "1.72.0" for e in BUNDLED)
