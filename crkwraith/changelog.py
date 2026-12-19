@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -20,6 +21,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
+    {
+        "version": "1.74.0",
+        "date": "2026-12-19",
+        "bullets": [
+            "automatic update check on open, every 10 minutes and when the window regains focus",
+            "update pill, toast and tab title appear by themselves when a newer release exists",
+            "daily checklist card: eight Cookie Run: Kingdom dailies, reset every day, saved on this PC",
+        ],
+    },
     {
         "version": "1.73.0",
         "date": "2026-12-20",
@@ -41,14 +51,6 @@ BUNDLED: list[dict] = [
         "bullets": [
             "current event card: name, time progress bar and time left from the event window in config",
             "your last clean run against the average pace; 180 ms rise, off under reduced motion",
-        ],
-    },
-    {
-        "version": "1.70.0",
-        "date": "2026-12-18",
-        "bullets": [
-            "watch time card: clean time today and over the last seven days from the finished runs",
-            "today against week bar and clean run count; 180 ms rise, off under reduced motion",
         ],
     },
 ][:MAX_VERSIONS]
@@ -174,7 +176,19 @@ def check_latest(timeout: float = 4.0) -> dict:
     return info
 
 
-def update_info(check: bool = False) -> dict:
+# The dashboard checks on open, every 10 minutes and on focus; keep the last good
+# answer for a minute so a focus burst or a second tab never burns the GitHub
+# rate limit (60 calls/hour without a token).
+CACHE_TTL_S = 60.0
+_LATEST_CACHE: dict = {"at": 0.0, "result": None}
+
+
+def clear_update_cache() -> None:
+    _LATEST_CACHE["at"] = 0.0
+    _LATEST_CACHE["result"] = None
+
+
+def update_info(check: bool = False, use_cache: bool = False) -> dict:
     info = {
         "version": __version__,
         "changelog": changelog_entries(),
@@ -190,7 +204,16 @@ def update_info(check: bool = False) -> dict:
     }
     if not check:
         return info
-    result = check_latest()
+    cached = _LATEST_CACHE.get("result") if use_cache else None
+    fresh = cached is not None and (time.monotonic() - float(_LATEST_CACHE.get("at") or 0.0)) < CACHE_TTL_S
+    if fresh:
+        result = dict(cached)
+        info["cached"] = True
+    else:
+        result = check_latest()
+        if use_cache and result.get("ok"):
+            _LATEST_CACHE["at"] = time.monotonic()
+            _LATEST_CACHE["result"] = dict(result)
     info["checked"] = True
     if not result.get("ok"):
         info["error"] = str(result.get("error") or "update check failed")

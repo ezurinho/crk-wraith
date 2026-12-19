@@ -109,7 +109,7 @@ def create_app(state: AppState) -> FastAPI:
 
     @app.get("/api/update")
     def api_update(check: bool = Query(default=False)) -> dict:
-        return update_info(check=bool(check))
+        return update_info(check=bool(check), use_cache=True)
 
     # -- device --------------------------------------------------------
     @app.post("/api/device/connect")

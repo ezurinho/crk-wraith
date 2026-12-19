@@ -265,6 +265,18 @@
               <div class="routine-history" id="runsBody"><div class="routine-empty">no finished runs yet</div></div>
             </div>
 
+            <div class="card" id="dailyCard">
+              <div class="card-head">
+                <div class="card-title">Daily checklist <span class="muted">— resets every day, saved on this PC</span></div>
+                <div class="card-tools">
+                  <span class="pill" id="dailyPill">0/8</span>
+                  <button class="btn sm ghost" id="btnDailyReset" type="button" title="clear every check for today">reset</button>
+                </div>
+              </div>
+              <div class="daily-line" id="dailyLine"></div>
+              <div class="daily-list" id="dailyList" role="group" aria-label="daily checklist"></div>
+            </div>
+
             <div class="card" data-adv>
               <div class="card-head">
                 <div class="card-title">Probe <span class="muted">— score every action, no taps</span></div>

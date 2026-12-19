@@ -68,6 +68,29 @@ def main() -> int:
                 context = browser.new_context(viewport={"width": 1600, "height": 1000}, accept_downloads=True)
                 context.grant_permissions(["clipboard-read", "clipboard-write"])
                 page = context.new_page()
+
+                # Automatic update check: intercept /api/update?check=1 from the start.
+                # "current" forwards to the real /api/update (so the changelog is real);
+                # "newer" and "error" simulate a newer release and a network failure.
+                upd_route = {"mode": "current", "calls": 0}
+
+                def auto_update_route(route):
+                    upd_route["calls"] += 1
+                    if upd_route["mode"] == "newer":
+                        body = {"version": __version__, "checked": True, "latest": "9.9.9", "update_available": True,
+                                "url": "https://github.com/ezurinho/crk-wraith/releases/tag/v9.9.9", "error": "",
+                                "changelog": []}
+                    elif upd_route["mode"] == "error":
+                        body = {"version": __version__, "checked": True, "latest": "", "update_available": False,
+                                "url": "https://github.com/ezurinho/crk-wraith/releases",
+                                "error": "could not reach github: offline", "changelog": []}
+                    else:
+                        resp = route.fetch(url=base + "/api/update")
+                        body = resp.json()
+                        body.update({"checked": True, "latest": __version__, "update_available": False, "error": ""})
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+
+                page.route("**/api/update?check=1", auto_update_route)
                 errors: list[str] = []
                 expected_400: list[str] = []
 
@@ -240,52 +263,94 @@ def main() -> int:
                 page.click("#btnThemes")
                 wait_until(page, "() => document.querySelector('#themePanel').hidden")
 
-                # ── update button: hidden until a newer release exists; short changelog + mocked github check states ──
+                # ── update button: hidden until a newer release exists; the automatic check fills it without clicks ──
                 check(page.evaluate("() => document.querySelector('#btnUpdate').hidden") is True,
                       "update pill is hidden before a newer release is known")
+                calls_before = upd_route["calls"]
+                check(calls_before >= 1, "the dashboard checks github by itself on open")
                 page.keyboard.press("u")
                 wait_until(page, "() => !document.querySelector('#updatePanel').hidden")
                 wait_until(page, "() => document.querySelectorAll('#updList li').length >= 3")
                 check(page.inner_text("#updCurrent") == f"v{__version__}", "update panel shows the current version")
-                check(page.inner_text("#updStatus") == "latest changes", "update panel starts with the short changelog")
+                check(page.inner_text("#updStatus").startswith("up to date"),
+                      "the automatic check reports up to date without pressing anything")
                 bullets = page.evaluate("() => [...document.querySelectorAll('#updList li')].map(li => li.textContent)")
                 check(3 <= len(bullets) <= 12, f"changelog stays short ({len(bullets)} bullets over 4 versions max)")
                 check("github.com/ezurinho/crk-wraith/releases" in page.get_attribute("#updLink", "href"),
                       "update panel links the releases page")
-                calls = {"n": 0}
-
-                def update_route(route):
-                    calls["n"] += 1
-                    if calls["n"] == 1:
-                        body = json.dumps({"version": "1.5.0", "checked": True, "latest": "9.9.9",
-                                           "update_available": True, "url": "https://github.com/ezurinho/crk-wraith/releases/tag/v9.9.9",
-                                           "error": "", "changelog": []})
-                    else:
-                        body = json.dumps({"version": "1.5.0", "checked": True, "latest": "",
-                                           "update_available": False, "url": "https://github.com/ezurinho/crk-wraith/releases",
-                                           "error": "could not reach github: offline", "changelog": []})
-                    route.fulfill(status=200, content_type="application/json", body=body)
-
-                page.route("**/api/update?check=1", update_route)
-                page.click("#btnUpdateCheck")
+                # focus does not hammer github: the automatic check is throttled for a minute
+                page.evaluate("() => window.dispatchEvent(new Event('focus'))")
+                page.wait_for_timeout(300)
+                check(upd_route["calls"] == calls_before, "a focus event right after open does not ask github again")
+                # a minute later the focus check runs by itself and announces the newer release
+                upd_route["mode"] = "newer"
+                page.evaluate("() => { const realNow = Date.now; Date.now = () => realNow() + 120000;"
+                              " window.dispatchEvent(new Event('focus')); Date.now = realNow; }")
                 wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('v9.9.9 is out')")
+                check(upd_route["calls"] == calls_before + 1, "the focus event runs a fresh automatic check after the throttle")
                 check(page.get_attribute("#updStatus", "class") == "update-status new", "newer release is reported")
                 check(page.evaluate("() => document.querySelector('#btnUpdate').hidden") is False
                       and page.inner_text("#updLabel") == "update v9.9.9",
-                      "update pill appears with the newer version")
+                      "update pill appears with the newer version by itself")
+                check(page.title() == "update v9.9.9 · CRK Wraith", "the tab title announces the newer version")
+                check(any("update v9.9.9 is out" in text for text in page.locator(".toast").all_inner_texts()),
+                      "a toast announces the newer release")
                 check("/releases/download/v9.9.9/crk-wraith-9.9.9.zip" in page.get_attribute("#updList .changelog-link", "href"),
                       "update link points at the newer zip")
                 check(page.locator("#todayStrip .today-cell:visible").count() == 3,
                       "today strip shows three header cells while the goal is off")
-                check(page.inner_text("#todayStrip").count("today") == 3, "today cells are labelled runs, taps and failures")
+                check(page.locator("#todayStrip").inner_text().count("today") == 3, "today cells are labelled runs, taps and failures")
+                upd_route["mode"] = "error"
                 page.click("#btnUpdateCheck")
                 wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('could not reach github')")
+                check(upd_route["calls"] == calls_before + 2, "the manual check button still asks github immediately")
                 check(page.get_attribute("#updStatus", "class") == "update-status err", "update check error is shown")
                 check(page.inner_text("#btnUpdateCheck") == "check github", "check button returns to idle")
                 check(page.evaluate("() => document.querySelector('#btnUpdate').hidden") is True
                       and "retry" not in page.inner_text("#updLabel").lower(),
                       "update pill hides again when the check fails")
+                check(page.title() == "CRK Wraith", "the tab title goes back to normal when the check fails")
                 page.unroute("**/api/update?check=1")
+                # ── daily checklist: eight dailies, saved on this PC, reset daily ──
+                wait_until(page, "() => document.querySelectorAll('#dailyList .daily-item').length === 8")
+                check(page.inner_text("#dailyPill") == "0/8" and page.inner_text("#dailyLine") == "0 of 8 done · 8 left",
+                      "daily checklist starts empty with the progress line")
+                labels = page.evaluate("() => [...document.querySelectorAll('#dailyList .daily-item')].map(b => b.textContent.trim())")
+                check("login reward + mail" in labels and "guild check-in" in labels and "event dailies" in labels,
+                      "daily checklist lists the Cookie Run: Kingdom dailies")
+                page.click('#dailyList .daily-item[data-item="login"]')
+                page.click('#dailyList .daily-item[data-item="energy"]')
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '2/8'")
+                check(page.inner_text("#dailyLine") == "2 of 8 done · 6 left", "ticking two items updates the progress line")
+                check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true"
+                      and "done" in page.get_attribute('#dailyList .daily-item[data-item="login"]', "class"),
+                      "a ticked daily is pressed and marked done")
+                saved = page.evaluate("() => JSON.parse(localStorage.getItem('crk-daily-v1'))")
+                check(saved["done"] == ["login", "energy"] and len(saved["date"]) == 10,
+                      "the checklist is saved in localStorage with today's date")
+                page.reload(wait_until="domcontentloaded")
+                wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
+                wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
+                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '2/8'")
+                check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true",
+                      "the checklist survives a reload")
+                page.evaluate("() => localStorage.setItem('crk-daily-v1', JSON.stringify({date: '2000-01-01', done: ['login', 'energy']}))")
+                page.reload(wait_until="domcontentloaded")
+                wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
+                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '0/8'")
+                check(page.inner_text("#dailyLine") == "0 of 8 done · 8 left",
+                      "a checklist saved on an older date starts fresh today")
+                for item in ("login", "energy", "quests", "shop", "guild", "arena", "battle", "event"):
+                    page.click(f'#dailyList .daily-item[data-item="{item}"]')
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '8/8'")
+                check(page.inner_text("#dailyLine") == "all done today · next reset at midnight",
+                      "all eight ticked says all done today")
+                check(any("daily checklist complete" in text for text in page.locator(".toast").all_inner_texts()),
+                      "completing the checklist shows a toast")
+                page.click("#btnDailyReset")
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '0/8'")
+                check(page.evaluate("() => JSON.parse(localStorage.getItem('crk-daily-v1')).done.length === 0"),
+                      "reset clears today's checks")
                 page.keyboard.press("Escape")
                 check(page.evaluate("() => document.querySelector('#updatePanel').hidden"), "Esc closes the update panel")
                 page.keyboard.press("u")

@@ -6,17 +6,21 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.73.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-527%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.74.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-536%20passing-47d98a">
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.73.0): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.74.0: daily checklist card included): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
 *Run journal: click a finished run to add a lowercase tag and a short note; both persist in `runs.jsonl` and travel in exports and reports.*
+
+![CRK Wraith daily checklist](docs/renders/daily-1440x900.png)
+
+*Daily checklist: the eight Cookie Run: Kingdom dailies, saved on this PC and reset every day.*
 
 ---
 
@@ -73,7 +77,9 @@ Actions / Schedule / Config / History tables — no remote assets.
 - **Latest vs average** — under the finished-run history (right below **vs previous run**) the dashboard shows a `latest vs average` strip: the newest run against the average of every older run in the list, for time, taps, failures and recoveries. Each cell reads `average → latest` with the difference; green border when lower, red when higher, plain when equal. Hidden until there are two runs, updates live with the history, and `GET /api/history/vs-average` returns the same numbers as JSON (`{ready, runs, older, fields{duration_s, taps, failures, recoveries}{latest, average, delta, trend}}`, no-store).
 - **Fires per action** — the Engine card shows `fires — play ×3 · claim ×1`, counted every time an action fires (dry run included; a `tap_all` batch counts once).
 - **RGB panel theme** — the `rgb` button switches the accent set to a hue that animates across brand mark, slider knobs, probe bars and the 1 px shell frame (`@property --crk-hue`, 12 s loop). Dark is the default; the choice is saved in `localStorage` (`crk-theme`). Under `prefers-reduced-motion: reduce` the hue stays fixed and no transition or animation runs.
-- **Update button** — `update v1.14.0` opens a short changelog (newest four versions, max three bullets each) and the download link points at the real release asset plus `SHA256SUMS-crk.txt`; **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
+- **Automatic update check** — the dashboard checks GitHub by itself on open, every 10 minutes, and when the window regains focus or the tab becomes visible again (throttled to one automatic check per minute). When a newer release exists the pill shows `update vX.Y.Z`, the tab title becomes `update vX.Y.Z · CRK Wraith`, and a toast says `update vX.Y.Z is out · open update`; when the version is current or the check fails nothing shows. The server caches the last good answer for 60 s (`update_info(..., use_cache=True)`), so focus bursts never burn the GitHub rate limit.
+- **Update button** — `update` opens a short changelog (newest four versions, max three bullets each) and the download link points at the real release asset plus `SHA256SUMS-crk.txt`; **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
+- **Daily checklist** — the card under Routine lists the eight Cookie Run: Kingdom dailies (login reward + mail, spend energy below cap, daily quests, free shop pulls, guild check-in, arena tickets, guild battle, event dailies). Click to tick; the line reads `2 of 8 done · 6 left` or `all done today · next reset at midnight`; saved in `localStorage` (`crk-daily-v1`) with the local date so a new day starts fresh; **reset** clears today. Local only, visible in Simple and Advanced.
 - **Headless report** — `python -m crkwraith --report --home <dir>` prints the run report markdown for that home (config, actions, schedule, today, persisted run history, templates, stop frames) and exits 0; `--report-json` prints the same report as JSON and `--report-html` prints it as the
 standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
@@ -618,12 +624,13 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 527 tests
+python -m pytest -q   # 536 tests
 ```
 
-527 tests across twenty-nine files:
+536 tests across thirty files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round174.py` | 9 | automatic update check hooks (open, 10 min, focus, visibility), focus throttle, cache reuse / TTL / failure paths, local-only daily checklist helpers, eight items, date reset, accessibility and motion contract, bundled changelog starts with 1.74.0 |
 | `tests/test_adb.py` | 29 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
 | `tests/test_changelog.py` | 13 | version comparison, changelog parsing and limits, bundled fallback, `update_info` without network, newer / same-version / error replies, GitHub payload and network-error paths |
 | `tests/test_config.py` | 89 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip, retry defaults, retry disk round-trip, retry clamps, `retry_max_ms` raised to the base, `reconnect_after` `0` surviving the pipeline, missing/null falling back to 3, numeric strings, pre-1.7 configs on defaults, `max_fires` defaults / null / bool / numeric string / clamp / round-trip / legacy-zero, `gate_template` defaults / null / empty-string → `None`, slug normalisation, JSON and disk round-trip, legacy action loading with `None`, `auto_restart` defaults and `to_json`, missing/null keys falling back to `false` / `0`, string booleans and numeric strings, `0..3600` clamp, JSON and disk round-trip, pre-1.15 configs loading with auto-restart off |
@@ -657,7 +664,7 @@ python -m pytest -q   # 527 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 286 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 323 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 

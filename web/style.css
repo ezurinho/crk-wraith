@@ -971,3 +971,29 @@ select.input { appearance: none; padding-right: 26px; }
 .views.mode-swap { animation: mode-swap 170ms ease-out; }
 @keyframes mode-swap { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .views.mode-swap { animation: none; } }
+/* 1.74.0: daily checklist card */
+.daily-line { margin: 2px 0 6px; color: var(--muted); font-size: 12px; }
+.daily-list { display: flex; flex-direction: column; gap: 4px; }
+.daily-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 9px; color: var(--text); font: inherit; font-size: 12px; cursor: pointer;
+  transition: border-color 160ms ease, transform 160ms ease, background 160ms ease;
+}
+.daily-item:hover { border-color: var(--almost); transform: translateX(2px); }
+.daily-item:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+.daily-item.done { border-color: var(--almost); background: var(--teal-soft); }
+.daily-box {
+  width: 14px; height: 14px; flex: 0 0 14px; border: 1px solid var(--line-2); border-radius: 4px;
+  position: relative; transition: background 160ms ease, border-color 160ms ease;
+}
+.daily-item.done .daily-box { background: var(--teal); border-color: var(--teal); }
+.daily-item.done .daily-box::after {
+  content: ""; position: absolute; left: 4px; top: 1px; width: 4px; height: 8px;
+  border: solid #06131a; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.daily-item.done .daily-label { color: var(--muted); text-decoration: line-through; }
+@media (prefers-reduced-motion: reduce) {
+  .daily-item, .daily-box { transition: none; }
+  .daily-item:hover { transform: none; }
+}

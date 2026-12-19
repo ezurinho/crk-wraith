@@ -3264,6 +3264,7 @@
       ? `${assetNote}<a class="changelog-link" href="${esc(zipUrl)}" target="_blank" rel="noopener">download v${esc(info.latest)} from github →</a>${sumUrl}`
       : '';
     $('#updList').innerHTML = rows.join('') + link || '<div class="update-status">no changelog entries</div>';
+    document.title = fresh ? `update v${info.latest} · CRK Wraith` : 'CRK Wraith';
   }
 
   async function loadUpdate(check = false) {
@@ -3273,6 +3274,131 @@
     } catch (err) {
       toast(`update info failed: ${err.message}`, 'err');
     }
+  }
+
+  /* ── automatic update check (1.74.0) ───────────────────────────── */
+  // Runs on open, every 10 minutes and whenever the window regains focus or
+  // becomes visible again. The pill, the tab title and one toast announce a
+  // newer release by themselves; nothing shows when the version is current.
+  const UPDATE_EVERY_MS = 10 * 60 * 1000;
+  const UPDATE_FOCUS_GAP_MS = 60 * 1000;
+  let updateAutoAt = 0;
+  let updateAnnounced = '';
+
+  async function autoCheckUpdate(force = false) {
+    if (state.updateBusy) return null;
+    const now = Date.now();
+    if (!force && now - updateAutoAt < UPDATE_FOCUS_GAP_MS) return null;
+    updateAutoAt = now;
+    try {
+      state.update = await api('/api/update?check=1');
+      renderUpdate();
+    } catch (err) {
+      return null;
+    }
+    const info = state.update;
+    if (info && info.update_available && info.latest && info.latest !== updateAnnounced) {
+      updateAnnounced = String(info.latest);
+      toast(`update v${info.latest} is out · open update`, 'ok');
+    }
+    return info;
+  }
+
+  /* ── daily checklist (1.74.0) ─────────────────────────────────── */
+  // The five-minute Cookie Run: Kingdom morning routine: login and mail,
+  // spend energy below the cap, daily quests, free shop pulls, guild
+  // check-in, arena tickets, guild battle and event dailies. Local only:
+  // saved in localStorage with the local date, so a new day starts fresh.
+  const DAILY_KEY = 'crk-daily-v1';
+  const DAILY_ITEMS = [
+    ['login', 'login reward + mail'],
+    ['energy', 'spend energy below cap'],
+    ['quests', 'daily quests'],
+    ['shop', 'free shop pulls'],
+    ['guild', 'guild check-in'],
+    ['arena', 'arena tickets'],
+    ['battle', 'guild battle'],
+    ['event', 'event dailies'],
+  ];
+  let dailyShownDay = '';
+
+  function dailyDay(nowMs) {
+    const raw = Number(nowMs);
+    const d = new Date(Number.isFinite(raw) && raw > 0 ? raw : Date.now());
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+
+  function dailyNormalize(raw, nowMs) {
+    const today = dailyDay(nowMs);
+    const done = new Set(raw && raw.date === today && Array.isArray(raw.done) ? raw.done : []);
+    return { date: today, done: DAILY_ITEMS.map(([id]) => id).filter((id) => done.has(id)) };
+  }
+
+  function loadDaily(nowMs) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(DAILY_KEY) || 'null'); } catch (err) { saved = null; }
+    return dailyNormalize(saved, nowMs);
+  }
+
+  function saveDaily(day) {
+    try { localStorage.setItem(DAILY_KEY, JSON.stringify(day)); } catch (err) { /* storage blocked */ }
+  }
+
+  function dailyLine(done) {
+    const left = DAILY_ITEMS.length - done;
+    if (left <= 0) return 'all done today · next reset at midnight';
+    return `${done} of ${DAILY_ITEMS.length} done · ${left} left`;
+  }
+
+  function toggleDaily(id, nowMs) {
+    const day = loadDaily(nowMs);
+    const rest = day.done.filter((x) => x !== id);
+    const next = day.done.includes(id) ? rest : [...day.done, id];
+    day.done = DAILY_ITEMS.map(([key]) => key).filter((key) => next.includes(key));
+    saveDaily(day);
+    return day;
+  }
+
+  function paintDaily(nowMs) {
+    const list = $('#dailyList');
+    if (!list) return;
+    const day = loadDaily(nowMs);
+    dailyShownDay = day.date;
+    const done = new Set(day.done);
+    list.innerHTML = DAILY_ITEMS.map(([id, label]) => {
+      const on = done.has(id);
+      return `<button class="daily-item${on ? ' done' : ''}" type="button" data-item="${esc(id)}" aria-pressed="${on ? 'true' : 'false'}">`
+        + `<span class="daily-box" aria-hidden="true"></span><span class="daily-label">${esc(label)}</span></button>`;
+    }).join('');
+    const pill = $('#dailyPill');
+    if (pill) pill.textContent = `${day.done.length}/${DAILY_ITEMS.length}`;
+    const line = $('#dailyLine');
+    if (line) line.textContent = dailyLine(day.done.length);
+    const card = $('#dailyCard');
+    if (card) card.dataset.done = String(day.done.length);
+  }
+
+  function refreshDaily() {
+    const today = dailyDay();
+    if (today !== dailyShownDay) paintDaily();
+  }
+
+  if ($('#dailyList')) {
+    $('#dailyList').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('.daily-item');
+      if (!btn) return;
+      const before = loadDaily().done.length;
+      const day = toggleDaily(btn.dataset.item);
+      paintDaily();
+      if (day.done.length === DAILY_ITEMS.length && before < DAILY_ITEMS.length) toast('daily checklist complete', 'ok');
+      else if (day.done.length < DAILY_ITEMS.length && before === DAILY_ITEMS.length) toast(`${DAILY_ITEMS.length - day.done.length} daily left`, 'ok');
+    });
+    $('#btnDailyReset').addEventListener('click', () => {
+      saveDaily({ date: dailyDay(), done: [] });
+      paintDaily();
+      toast('daily checklist reset', 'ok');
+    });
   }
 
   const SHORTCUTS = [
@@ -3339,9 +3465,17 @@
   initTheme();
   initMode();
   setView('control');
+  paintDaily();
   loadUpdate(false);
+  autoCheckUpdate(true);
   pollState();
   pollEvents();
   setInterval(pollState, 600);
   setInterval(pollEvents, 800);
+  setInterval(() => autoCheckUpdate(false), UPDATE_EVERY_MS);
+  setInterval(refreshDaily, 60000);
+  window.addEventListener('focus', () => autoCheckUpdate(false));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) autoCheckUpdate(false);
+  });
 })();

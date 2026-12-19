@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.74.0 — 2026-12-19
+
+### Added
+
+- **Automatic update check** — the dashboard now asks GitHub for the latest release by itself: when the page opens, every 10 minutes, and whenever the window regains focus or the tab becomes visible again (automatic checks are throttled to one per minute, manual **check github** always runs at once). When a newer release exists the update pill shows `update vX.Y.Z`, the tab title becomes `update vX.Y.Z · CRK Wraith`, and a toast says `update vX.Y.Z is out · open update` once per version. Current version or a failed check stays quiet: the pill is hidden and the title goes back to `CRK Wraith`. The server keeps the last good answer for 60 seconds (`update_info(..., use_cache=True)`, `CACHE_TTL_S`, `clear_update_cache()`) so focus bursts and second tabs never burn the anonymous GitHub rate limit; a failed check is never cached.
+- **Daily checklist card** (`#dailyCard`, `#dailyList`, `#dailyPill`, `#dailyLine`, `#btnDailyReset`) — the eight Cookie Run: Kingdom dailies from the community morning routine: login reward + mail, spend energy below the cap, daily quests, free shop pulls, guild check-in, arena tickets, guild battle, event dailies. Click an item to tick it; the line reads `2 of 8 done · 6 left`, or `all done today · next reset at midnight`. Saved in `localStorage` (`crk-daily-v1`) with the local date, so a new day starts fresh; **reset** clears today. Local only (no request), visible in Simple and Advanced. Buttons carry `aria-pressed`; 160 ms hover transition and 2 px hover shift, both off under reduced motion.
+
+### Tests
+
+- 527 → 536 unit tests (+9 in `tests/test_round174.py`: automatic check hooks and order, focus throttle, cache reuse/TTL/failure paths, local-only checklist helpers, the eight items, date reset, accessibility and motion contract, bundled changelog) and five new headless browser checks in `tools/ui_check.py` (open check, focus-driven newer release without clicks, toast, tab title, throttled focus, daily checklist tick/reload/date rollover/complete/reset).
+
 ## 1.73.0 — 2026-12-20
 
 ### Added
