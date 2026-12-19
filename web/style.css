@@ -931,7 +931,7 @@ select.input { appearance: none; padding-right: 26px; }
 .tpl-health[hidden] { display: none; }
 .tpl-health.bad { border-color: color-mix(in srgb, var(--red) 50%, var(--line)); }
 .tpl-health-label { color: var(--text); font-weight: 600; }
-@media (max-width: 640px) { .compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .log-actions { flex-wrap: wrap; } .breakdown-grid { grid-template-columns: 1fr; } .savebar { flex-wrap: wrap; } .savebar-btns { flex-wrap: wrap; } .run-journal-row { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .history-compare .compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .history-compare .compare-cell b { white-space: normal; overflow-wrap: anywhere; } .history-compare .compare-head { flex-wrap: wrap; gap: 2px 8px; } .log-actions { flex-wrap: wrap; } .breakdown-grid { grid-template-columns: 1fr; } .savebar { flex-wrap: wrap; } .savebar-btns { flex-wrap: wrap; } .run-journal-row { grid-template-columns: 1fr; } }
 
 /* stop frame history chips */
 .frame-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
