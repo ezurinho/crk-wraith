@@ -25,7 +25,7 @@ BUNDLED: list[dict] = [
         "version": "1.78.0",
         "date": "2026-12-20",
         "bullets": [
-            "update panel links the real installer (CRK-Wraith-Setup-<ver>.exe) and its SHA256SUMS.txt for installed apps",
+            "update panel links the real Setup installer and its SHA256SUMS.txt for installed apps",
             "checksum asset is picked by name (SHA256SUMS-crk.txt for the source zip) regardless of API asset order",
             "the same per-user installer keeps user data in %LOCALAPPDATA%\\crk-wraith",
         ],
