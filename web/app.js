@@ -223,6 +223,7 @@
     renderToday(snap.today);
     paintEvent(snap.event);
     renderSchedule(snap);
+    if (typeof paintFullAuto === 'function' && fullAutoInfo) paintFullAuto(fullAutoInfo);
     renderStopFrames(snap.stop_frames);
     $('#btnStart').disabled = !!(eng && eng.running) || !dev.connected;
     $('#btnStop').disabled = !(eng && eng.running);
@@ -1182,6 +1183,47 @@
   $('#routineAuto').addEventListener('change', (ev) => {
     setScheduleEnabled(ev.target.checked);
   });
+
+  /* 1.76.0: full auto toggle — the self-driving loop (kingdom, missions, gifts, arena, stages, collect, level up, repeat) */
+  let fullAutoInfo = { active: false };
+  function fullAutoOn() { return !!(fullAutoInfo && fullAutoInfo.active); }
+  function fullAutoLine(info) {
+    const f = info || {};
+    if (!f.active) return f.reason ? `full auto off · ${f.reason}` : 'full auto off';
+    const roundText = f.rounds > 0 ? `round ${f.round}/${f.rounds}` : `round ${f.round || 1}`;
+    const pass = f.passes ? ` · ${f.passes} passes` : '';
+    const tail = f.awaiting ? ' · pass running' : (f.reason && f.reason !== 'running' ? ` · ${f.reason}` : '');
+    return `full auto · ${f.phase_label || f.phase || 'starting'} · ${roundText}${pass}${tail}`;
+  }
+  function paintFullAuto(info) {
+    fullAutoInfo = info || { active: false };
+    const toggle = $('#fullAuto');
+    const row = $('#fullAutoState');
+    if (toggle && document.activeElement !== toggle) toggle.checked = fullAutoOn();
+    if (row) {
+      row.textContent = fullAutoLine(fullAutoInfo);
+      row.classList.toggle('on', fullAutoOn());
+    }
+  }
+  async function refreshFullAuto() {
+    try {
+      const info = await api('/api/fullauto/state');
+      paintFullAuto(info);
+    } catch (err) { /* the loop status is never worth a toast */ }
+  }
+  $('#fullAuto').addEventListener('change', async (ev) => {
+    const on = ev.target.checked;
+    try {
+      const info = await api(on ? '/api/fullauto/start' : '/api/fullauto/stop', { method: 'POST', body: on ? { rounds: 0 } : undefined });
+      paintFullAuto(info);
+      toast(on ? 'full auto on' : 'full auto off', 'ok');
+    } catch (err) {
+      ev.target.checked = !on;
+      toast(err.message, 'err');
+    }
+  });
+  setInterval(() => { if (!$('#fullAuto') || document.hidden) return; refreshFullAuto(); }, 5000);
+  refreshFullAuto();
 
   /* ── last stop frame thumbnail ───────────────────────────────── */
   let stopFrameKey = '';
@@ -3296,7 +3338,7 @@
       pill.dataset.state = 'idle';
       pillLabel.textContent = 'update';
     }
-    const entries = info.changelog || [];
+    const entries = (info.changelog || []).slice(0, 4);
     const rows = entries.map((entry, index) => {
       const bullets = entry.bullets || [];
       const show = index === 0 ? bullets.slice(0, 3) : bullets.slice(0, 1);

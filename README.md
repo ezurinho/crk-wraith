@@ -6,13 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.75.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-542%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.76.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-563%20passing-47d98a">
+</p>
+
+<p align="center">
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.76.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.75.0: run clock strip included): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.76.0: full auto toggle included): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -97,15 +101,23 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 - **Daily preset** — `presets/crk-daily.json`: schedule on (60 min, 08:00–23:00), placeholder webhook URL with all three events, stop frame on, `max_failures` 5, `recover_taps` `1120,640` then `1090,620`, `quiet_template` battle, `recover_max` 2. Replace the webhook URL before use.
 - **Speed hack** — `tools/crk_speed.lua` for GameGuardian (2.5× local time, farm only).
 
-## Quick start
+## Install (desktop app)
+
+1. Download `CRK-Wraith-Setup-1.76.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts, shows up in Settings > Apps (Uninstall) and has Open file location.
+3. Open **CRK Wraith** from the Start menu. The dashboard opens in its own native window (WebView2). No browser tab and no fixed port.
+
+Settings, templates, reports and history live in `%LOCALAPPDATA%\crk-wraith`, outside the program folder. An update, reinstall or uninstall keeps them.
+
+## Quick start (from source)
 
 ```pwsh
 cd crk-wraith
 pip install -r requirements.txt
-python -m crkwraith --autoconnect
+python -m crkwraith --desktop --autoconnect
 ```
 
-The dashboard opens at `http://127.0.0.1:8791/`.
+`--desktop` opens the same dashboard in a native window (needs `pywebview`). Without it the server serves `http://127.0.0.1:8791/` for a browser.
 
 1. MuMu 12 → **Settings → Other → ADB debugging** on. Keep the resolution fixed from now on.
 2. Run the command above. If the emulator is listening, the status pill turns **online** and the preview comes alive.
@@ -624,12 +636,14 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 542 tests
+python -m pytest -q   # 563 tests
 ```
 
-542 tests across thirty-one files:
+563 tests across thirty-three files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round176.py` | 9 | full auto plan order and repeat, bounded rounds, driver start / wait / next, device wait and error retry, stop, state persistence and boot resume, API routes, web toggle |
+| `tests/test_round176b.py` | 12 | desktop defaults and ephemeral port, no browser in the desktop path, data home and seed rules, installer contract (English, per-user, keeps data), build scripts and release workflow |
 | `tests/test_round175.py` | 6 | run clock helpers (24 hour buckets, empty state, peak pick, labels), strip markup and mount order, motion contract, ui_check coverage, version and bundled changelog |
 | `tests/test_round174.py` | 9 | automatic update check hooks (open, 10 min, focus, visibility), focus throttle, cache reuse / TTL / failure paths, local-only daily checklist helpers, eight items, date reset, accessibility and motion contract, bundled changelog starts with 1.74.0 |
 | `tests/test_adb.py` | 29 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
@@ -792,3 +806,9 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.76.0 changes
+
+- **Full auto** — the Routine card has a **full auto** toggle. It drives everything by itself: kingdom rewards, missions, gifts, arena, stages, collect rewards, level up, then the next round, with no manual input. One pass at a time, waits for a device, retries after an error, and resumes on its own when the app starts again if it was on. The line under it shows the current chore, round and reason.
+- API: `GET /api/fullauto/state`, `POST /api/fullauto/start`, `POST /api/fullauto/stop`.
+

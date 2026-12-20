@@ -1,0 +1,57 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build dependencies
+        run: python -m pip install fastapi uvicorn numpy opencv-python-headless pydantic "pywebview>=5" pyinstaller
+      - name: Build the desktop app folder
+        run: python scripts/build_exe.py
+      - name: Build the per-user installer
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6/ISCC.exe"
+          if (-not (Test-Path $compiler)) {
+            choco install innosetup -y --no-progress
+          }
+          python scripts/build_installer.py
+      - name: Check the installer and write checksums
+        shell: pwsh
+        run: |
+          $version = (python -c "import crkwraith; print(crkwraith.__version__)").Trim()
+          $tag = "v$version"
+          $setup = "dist/CRK-Wraith-Setup-$version.exe"
+          if (-not (Test-Path $setup)) { throw "Missing expected installer: $setup" }
+          if ((Get-Item $setup).Length -lt 1MB) { throw "Installer is too small" }
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          [System.IO.File]::WriteAllText((Join-Path $PWD "dist/SHA256SUMS.txt"), "$hash  CRK-Wraith-Setup-$version.exe`n", [System.Text.Encoding]::ASCII)
+          if (-not (gh release view $tag 2>$null)) { throw "Release $tag is missing. Create it as ezurinho first." }
+          gh release upload $tag $setup dist/SHA256SUMS.txt --clobber
+          $folder = Join-Path $env:RUNNER_TEMP "published"
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          gh release download $tag --pattern "CRK-Wraith-Setup-$version.exe" --pattern "SHA256SUMS.txt" --dir $folder --clobber
+          Push-Location $folder
+          $line = (Get-Content SHA256SUMS.txt -Raw).Trim()
+          $expected = $line.Split(" ")[0]
+          $actual = (Get-FileHash "CRK-Wraith-Setup-$version.exe" -Algorithm SHA256).Hash.ToLower()
+          if ($expected -ne $actual) { throw "Published installer hash does not match" }
+          Pop-Location
+          gh release view $tag --json tagName,isDraft,assets --jq '{tag: .tagName, draft: .isDraft, assets: [.assets[].name]}'
+        env:
+          GH_TOKEN: ${{ github.token }}

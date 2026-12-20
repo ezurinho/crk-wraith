@@ -267,6 +267,8 @@ class Config:
     daily_tap_goal: int = 0               # 0 = off; target for taps counted today
     save_stop_frame: bool = True          # keep the last frame as reports/stop-<stamp>.png on a natural stop
     stop_frame_keep: int = 10             # 1..50 stop frames kept under reports/
+    full_auto: bool = False               # self-driving loop: kingdom, missions, gifts, arena, stages, repeat
+    full_auto_rounds: int = 0             # 0 = keep repeating forever
     schedule_enabled: bool = False        # run routine automatically every schedule_every_min minutes
     schedule_every_min: int = 60          # 5..1440 minutes between automatic routine runs
     schedule_max_runs: int = 0            # 0 = unlimited; disarm the schedule after N automatic runs
@@ -371,6 +373,8 @@ class Config:
             daily_tap_goal=int(clamp(_as_int_default(self.daily_tap_goal, 0), 0, 1_000_000)),
             save_stop_frame=_as_bool(self.save_stop_frame),
             stop_frame_keep=int(clamp(_as_int_default(self.stop_frame_keep, 10), 1, 50)),
+            full_auto=_as_bool(self.full_auto),
+            full_auto_rounds=int(clamp(_as_int_default(self.full_auto_rounds, 0), 0, 1000)),
             schedule_enabled=_as_bool(self.schedule_enabled),
             schedule_every_min=int(clamp(_as_int_default(self.schedule_every_min, 60), 5, 1440)),
             schedule_max_runs=int(clamp(_as_int_default(self.schedule_max_runs, 0), 0, 10000)),
@@ -418,6 +422,8 @@ class Config:
             "daily_tap_goal": self.daily_tap_goal,
             "save_stop_frame": self.save_stop_frame,
             "stop_frame_keep": self.stop_frame_keep,
+            "full_auto": self.full_auto,
+            "full_auto_rounds": self.full_auto_rounds,
             "schedule_enabled": self.schedule_enabled,
             "schedule_every_min": self.schedule_every_min,
             "schedule_max_runs": self.schedule_max_runs,
@@ -471,6 +477,8 @@ class Config:
             daily_tap_goal=_as_int_default(raw.get("daily_tap_goal"), 0),
             save_stop_frame=_as_bool(raw.get("save_stop_frame", True)),
             stop_frame_keep=_as_int_default(raw.get("stop_frame_keep", 10), 10),
+            full_auto=_as_bool(raw.get("full_auto", False)),
+            full_auto_rounds=_as_int_default(raw.get("full_auto_rounds"), 0),
             schedule_enabled=_as_bool(raw.get("schedule_enabled", False)),
             schedule_every_min=_as_int_default(raw.get("schedule_every_min"), 60),
             schedule_max_runs=_as_int_default(raw.get("schedule_max_runs", 0), 0),

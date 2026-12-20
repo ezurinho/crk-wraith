@@ -53,6 +53,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="print the run report for this home as a standalone html page and exit")
     parser.add_argument("--history-md", action="store_true",
                         help="print the finished-run history as a markdown sheet and exit")
+    parser.add_argument("--desktop", action="store_true",
+                        help="open the native desktop window (no browser, ephemeral local API)")
     parser.add_argument("--version", action="version", version=f"crk-wraith {__version__}")
     return parser
 
@@ -60,6 +62,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     home = Path(args.home) if args.home else default_home()
+    if getattr(sys, "frozen", False) and not args.home:
+        from .desktop import data_home, seed_home
+        home = data_home()
+        home.mkdir(parents=True, exist_ok=True)
+        seed_home(home)
     if args.adb:
         os.environ["CRK_WRAITH_ADB"] = args.adb     # detect_adb() reads this first
     if args.doctor:
@@ -100,6 +107,10 @@ def main(argv: list[str] | None = None) -> int:
             state.log.error(str(exc))
 
     app = create_app(state)
+    if args.desktop or (getattr(sys, "frozen", False) and not args.no_browser):
+        from .desktop import run_desktop
+        print(f"CRK Wraith {__version__} · desktop window · home {home}")
+        return run_desktop(state)
     url = f"http://{args.host}:{args.port}/"
     print(f"CRK Wraith {__version__} · {url} · home {home}")
     if not args.no_browser:

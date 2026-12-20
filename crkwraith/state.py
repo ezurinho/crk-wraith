@@ -60,6 +60,8 @@ class AppState:
         self._scheduled_runs = self._load_scheduled_runs()   # survives a restart, so a cap always holds
         self._schedule_stop = threading.Event()
         self._scheduler_thread: threading.Thread | None = None
+        self._fullauto_lock = threading.RLock()
+        self.fullauto = None
         self.device: Device | None = None
         self.hub: FrameHub | None = None
         self.engine: Engine | None = None
@@ -85,6 +87,10 @@ class AppState:
                 self.log.info(f"adb detected: {adb}")
             else:
                 self.log.warn("adb not found — set CRK_WRAITH_ADB or point the dashboard at it")
+        from .fullauto import FullAutoDriver
+        self.fullauto = FullAutoDriver(self)
+        if self.config.full_auto:
+            self.fullauto.start(self.config.full_auto_rounds)   # full auto was on: resume it at boot
         if self.engine is not None and self.config.schedule_enabled:
             self._next_run_at = time.time()      # schedule was on: resume it as soon as the server is up
 
@@ -437,6 +443,34 @@ class AppState:
                 self._schedule_warned = ""
         return self.snapshot()["engine"]
 
+    # -- full auto ---------------------------------------------------------
+    def _save_full_auto(self, on: bool) -> None:
+        with self._lock:
+            raw = self.config.to_json()
+            raw["full_auto"] = bool(on)
+            self._save_active(Config.from_json(raw))
+
+    def fullauto_start(self, rounds: int | None = None) -> dict:
+        with self._fullauto_lock:
+            cfg = self.config
+            self._save_full_auto(True)
+            with self._lock:
+                self.config.full_auto = True
+            self.fullauto.start(cfg.full_auto_rounds if rounds is None else int(rounds))
+            self.fullauto.tick()
+            return self.fullauto.status()
+
+    def fullauto_stop(self) -> dict:
+        with self._fullauto_lock:
+            self._save_full_auto(False)
+            with self._lock:
+                self.config.full_auto = False
+            self.fullauto.stop()
+            return self.fullauto.status()
+
+    def fullauto_status(self) -> dict:
+        return self.fullauto.status() if self.fullauto is not None else {}
+
     def engine_run_routine(self) -> dict:
         """Start one full routine pass: reset the scene when the device supports it and start the engine.
 
@@ -669,6 +703,8 @@ class AppState:
         while not self._schedule_stop.wait(SCHEDULE_TICK_S):
             try:
                 self.schedule_tick()
+                if self.fullauto is not None:
+                    self.fullauto.tick()
             except Exception as exc:            # a bad clock/config must never kill the timer thread
                 self.log.warn(f"schedule tick failed: {type(exc).__name__}: {exc}")
 

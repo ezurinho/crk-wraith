@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.76.0 — 2026-12-20
+
+### Added
+
+- **Full auto** — one toggle in the Routine card starts the self-driving loop: kingdom rewards, missions, gifts, arena, stages, collect rewards and level up, then the next round, with no manual input. `crkwraith/fullauto.py` holds the bounded `FullAutoPlan` state machine and `FullAutoDriver`, which starts one routine pass at a time, waits for it to end, waits for a device if none is connected, retries after an error and stops after a configured number of rounds (0 = forever). The setting is saved in the config (`full_auto`, `full_auto_rounds`) and resumes by itself when the app starts again.
+- **API** — `GET /api/fullauto/state`, `POST /api/fullauto/start` (`{rounds}`) and `POST /api/fullauto/stop`; the dashboard line shows the current chore, round, passes and reason.
+- **Tests** — `tests/test_round176.py` (plan order and repeat, bounded rounds, driver start/wait/next, device wait and error retry, stop, state persistence and boot resume, API routes, web toggle).
+- **Desktop app** — `crkwraith/desktop.py`: `--desktop` (the default in the packaged exe) opens the dashboard in a native WebView2 window owned by the process. The API listens on an ephemeral 127.0.0.1 port for the lifetime of the window; no browser tab and no fixed port. Frozen installs keep data in `%LOCALAPPDATA%\crk-wraith` and copy the bundled config and presets only when missing.
+- **Installer** — `installer/CRK-Wraith.iss` (Inno Setup 6, English only, per-user, no administrator prompt): installs to `%LOCALAPPDATA%\Programs\CRK Wraith`, adds Start menu and desktop shortcuts, shows in Settings > Apps with Uninstall, and keeps user data on update or uninstall. `scripts/build_exe.py` and `scripts/build_installer.py` build `dist/CRK-Wraith-Setup-1.76.0.exe`; `.github/workflows/windows-release.yml` builds it on a runner and uploads it with `SHA256SUMS.txt`.
+- **Tests** — `tests/test_round176b.py` (desktop defaults, ephemeral port, no browser in the desktop path, data home, seed rules, installer contract, build scripts, workflow).
+
 ## 1.75.0 — 2026-12-19
 
 ### Added

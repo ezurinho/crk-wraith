@@ -14,13 +14,23 @@ RELEASES_PAGE = "https://github.com/ezurinho/crk-wraith/releases"
 LATEST_URL = "https://api.github.com/repos/ezurinho/crk-wraith/releases/latest"
 LATEST_PAGE = "https://github.com/ezurinho/crk-wraith/releases/latest"
 CHANGELOG_PATH = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
-MAX_VERSIONS = 4
+MAX_VERSIONS = 12
 MAX_BULLETS = 3
 _VERSION_RE = re.compile(r"^##\s+([0-9]+\.[0-9]+\.[0-9]+)\b\s*(?:[—-]\s*(.*))?$")
 _MARKUP_RE = re.compile(r"[`*_]")
 
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
+    {
+        "version": "1.76.0",
+        "date": "2026-12-20",
+        "bullets": [
+            "full auto: kingdom, missions, gifts, arena, stages, collect, level up, repeat with no input",
+            "resumes by itself at boot when it was on; one routine pass at a time",
+            "live line in the Routine card shows the current chore, round and reason",
+            "desktop app with an English per-user installer: native window, no browser tab",
+        ],
+    },
     {
         "version": "1.75.0",
         "date": "2026-12-19",

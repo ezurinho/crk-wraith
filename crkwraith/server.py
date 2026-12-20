@@ -203,6 +203,33 @@ def create_app(state: AppState) -> FastAPI:
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @app.get("/api/fullauto/state")
+    def api_fullauto_state() -> dict:
+        """Full auto plan status: active, current phase, round, passes and reason."""
+        return state.fullauto_status()
+
+    @app.post("/api/fullauto/start")
+    def api_fullauto_start(body: dict | None = None) -> dict:
+        """Start the self-driving loop: kingdom, missions, gifts, arena, stages, collect, level up, repeat."""
+        rounds = None
+        if body:
+            try:
+                rounds = int(body.get("rounds", 0))
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(status_code=400, detail="rounds must be a number") from exc
+        try:
+            return state.fullauto_start(rounds)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/fullauto/stop")
+    def api_fullauto_stop() -> dict:
+        """Stop the self-driving loop after the current pass."""
+        try:
+            return state.fullauto_stop()
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.post("/api/webhook/test")
     def api_webhook_test(body: WebhookTestBody | None = None) -> dict:
         """POST a test notification now. Delivery problems come back as ok false, never a 500."""

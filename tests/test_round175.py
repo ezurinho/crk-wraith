@@ -93,6 +93,6 @@ def test_ui_check_covers_the_run_clock_strip():
 
 
 def test_version_and_bundled_changelog_start_with_1_75_0():
-    assert __version__ == "1.75.0"
-    assert BUNDLED[0]["version"] == "1.75.0"
-    assert any("run clock" in b for b in BUNDLED[0]["bullets"])
+    assert tuple(int(x) for x in __version__.split(".")) >= (1, 75, 0)
+    entry = next(e for e in BUNDLED if e["version"] == "1.75.0")
+    assert any("run clock" in b for b in entry["bullets"])

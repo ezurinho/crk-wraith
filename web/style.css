@@ -1007,3 +1007,9 @@ select.input { appearance: none; padding-right: 26px; }
   .daily-item, .daily-box { transition: none; }
   .daily-item:hover { transform: none; }
 }
+
+/* 1.76.0: full auto toggle */
+.full-auto-row { margin-top: -2px; }
+.full-auto-state { color: var(--muted); font-size: 11.5px; text-transform: lowercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.full-auto-state.on { color: var(--accent); }
+.full-auto-row .toggle { flex: 0 0 auto; }
