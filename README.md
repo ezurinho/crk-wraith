@@ -7,7 +7,7 @@
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
   <img alt="version" src="https://img.shields.io/badge/version-1.77.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-%20passing-47d98a">
+  <img alt="tests" src="https://img.shields.io/badge/tests-579%20passing-47d98a">
 </p>
 
 <p align="center">
