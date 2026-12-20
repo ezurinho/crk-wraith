@@ -150,6 +150,9 @@ def test_check_latest_parses_a_release_payload(monkeypatch):
         "download_url": "https://github.com/ezurinho/crk-wraith/releases/download/v1.6.0/crk-wraith-1.6.0.zip",
         "checksum_url": "",
         "asset": "crk-wraith-1.6.0.zip",
+        "installer_url": "https://github.com/ezurinho/crk-wraith/releases/download/v1.6.0/CRK-Wraith-Setup-1.6.0.exe",
+        "installer_asset": "CRK-Wraith-Setup-1.6.0.exe",
+        "installer_checksum_url": "",
     }
 
 
@@ -160,6 +163,10 @@ def test_check_latest_reads_the_real_zip_and_checksum_assets(monkeypatch):
         "assets": [
             {"name": "crk-wraith-1.6.0.zip",
              "browser_download_url": "https://github.com/ezurinho/crk-wraith/releases/download/v1.6.0/crk-wraith-1.6.0.zip"},
+            {"name": "CRK-Wraith-Setup-1.6.0.exe",
+             "browser_download_url": "https://github.com/ezurinho/crk-wraith/releases/download/v1.6.0/CRK-Wraith-Setup-1.6.0.exe"},
+            {"name": "SHA256SUMS.txt",
+             "browser_download_url": "https://github.com/ezurinho/crk-wraith/releases/download/v1.6.0/SHA256SUMS.txt"},
             {"name": "SHA256SUMS-crk.txt",
              "browser_download_url": "https://github.com/ezurinho/crk-wraith/releases/download/v1.6.0/SHA256SUMS-crk.txt"},
         ],
@@ -167,8 +174,11 @@ def test_check_latest_reads_the_real_zip_and_checksum_assets(monkeypatch):
     monkeypatch.setattr(changelog.urllib.request, "urlopen", lambda *_a, **_k: FakeResponse(payload))
     result = check_latest()
     assert result["download_url"].endswith("/crk-wraith-1.6.0.zip")
-    assert result["checksum_url"].endswith("/SHA256SUMS-crk.txt")
+    assert result["checksum_url"].endswith("/SHA256SUMS-crk.txt"), "the source zip checksum wins even when SHA256SUMS.txt is listed first"
     assert result["asset"] == "crk-wraith-1.6.0.zip"
+    assert result["installer_url"].endswith("/CRK-Wraith-Setup-1.6.0.exe")
+    assert result["installer_asset"] == "CRK-Wraith-Setup-1.6.0.exe"
+    assert result["installer_checksum_url"].endswith("/SHA256SUMS.txt")
     assert result["via"] == "api"
 
 

@@ -97,8 +97,8 @@ def test_css_animates_180ms_and_honours_reduced_motion():
 
 def test_update_panel_links_the_asset_and_checksum():
     js = _js()
-    assert "const zipUrl = (fresh && info.download_url)" in js
-    assert "info.checksum_url" in js and "SHA256SUMS" in js
+    assert "const zipUrl = (fresh && (info.installer_url || info.download_url))" in js
+    assert "info.checksum_url" in js and "info.installer_checksum_url" in js and "SHA256SUMS" in js
     assert "check the SHA-256" in js
 
 

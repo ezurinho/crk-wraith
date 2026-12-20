@@ -3405,14 +3405,18 @@
         + note + `<ul>${show.map((b) => `<li>${esc(b)}</li>`).join('')}</ul>`;
     });
     const releaseUrl = info.url || 'https://github.com/ezurinho/crk-wraith/releases';
-    const zipUrl = (fresh && info.download_url)
+    // 1.78.0: an installed desktop app updates with the Setup installer, not the source zip.
+    const setupName = info.installer_asset || `CRK-Wraith-Setup-${info.latest}.exe`;
+    const zipUrl = (fresh && (info.installer_url || info.download_url))
       || (fresh && releaseUrl.includes('/releases/tag/')
-        ? `${releaseUrl.replace('/releases/tag/', '/releases/download/')}/crk-wraith-${info.latest}.zip`
+        ? `${releaseUrl.replace('/releases/tag/', '/releases/download/')}/${setupName}`
         : releaseUrl);
-    const sumUrl = fresh && info.checksum_url
-      ? ` · <a class="changelog-link" href="${esc(info.checksum_url)}" target="_blank" rel="noopener">SHA256SUMS</a>`
+    const sumHref = info.installer_checksum_url || info.checksum_url || '';
+    const sumUrl = fresh && sumHref
+      ? ` · <a class="changelog-link" href="${esc(sumHref)}" target="_blank" rel="noopener">SHA256SUMS</a>`
       : '';
-    const assetNote = fresh && info.asset ? `<div class="changelog-note">asset ${esc(info.asset)} · check the SHA-256 before running</div>` : '';
+    const shownAsset = info.installer_asset || info.asset;
+    const assetNote = fresh && shownAsset ? `<div class="changelog-note">asset ${esc(shownAsset)} · check the SHA-256 before running</div>` : '';
     const link = fresh
       ? `${assetNote}<a class="changelog-link" href="${esc(zipUrl)}" target="_blank" rel="noopener">download v${esc(info.latest)} from github →</a>${sumUrl}`
       : '';

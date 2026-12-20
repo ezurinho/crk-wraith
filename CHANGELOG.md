@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.78.0 — 2026-12-20
+
+### Changed
+
+- **Update panel links the real installer** — an installed desktop app updates with `CRK-Wraith-Setup-<ver>.exe`, not the source zip. The panel renders the installer asset and its `SHA256SUMS.txt`; `crk-wraith-<ver>.zip` and `SHA256SUMS-crk.txt` stay for source installs.
+- **Deterministic checksum pick** — `_release_assets()` picks the checksum file by name (the `-crk` file for the zip, `SHA256SUMS.txt` for the installer), so API asset order never matters, and adds `installer_url`, `installer_asset` and `installer_checksum_url` to `update_info`.
+
+### Tests
+
+- `tests/test_round178.py` (5 tests): installer and checksum pick with reversed asset order, installer checksum download verified against `SHA256SUMS.txt`, fallback names when the payload has no assets, update panel hooks, `update_info` installer keys.
+
 ## 1.77.0 — 2026-12-20
 
 ### Added

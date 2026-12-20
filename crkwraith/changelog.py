@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.78.0",
+        "date": "2026-12-20",
+        "bullets": [
+            "update panel links the real installer (CRK-Wraith-Setup-<ver>.exe) and its SHA256SUMS.txt for installed apps",
+            "checksum asset is picked by name (SHA256SUMS-crk.txt for the source zip) regardless of API asset order",
+            "the same per-user installer keeps user data in %LOCALAPPDATA%\\crk-wraith",
+        ],
+    },
+    {
         "version": "1.77.0",
         "date": "2026-12-20",
         "bullets": [
@@ -132,11 +141,20 @@ def changelog_entries() -> list[dict]:
 
 
 def _release_assets(data: dict, latest: str) -> dict:
-    """Pick the zip and checksum assets out of a GitHub release payload."""
+    """Pick the installer, the source zip and their checksum assets out of a GitHub release payload.
+
+    An installed desktop app needs the installer (``CRK-Wraith-Setup-<ver>.exe``); its
+    SHA-256 lives in ``SHA256SUMS.txt``. The source zip hash lives in
+    ``SHA256SUMS-crk.txt``. Each checksum file is picked by name, so the order in
+    which the API returns the assets never matters.
+    """
     assets = data.get("assets") if isinstance(data, dict) else None
     zip_url = ""
-    checksum_url = ""
     asset_name = ""
+    setup_url = ""
+    setup_name = ""
+    setup_sums_url = ""
+    zip_sums_url = ""
     if isinstance(assets, list):
         for item in assets:
             if not isinstance(item, dict):
@@ -149,12 +167,28 @@ def _release_assets(data: dict, latest: str) -> dict:
             if low.endswith(".zip") and not zip_url:
                 if name == f"crk-wraith-{latest}.zip" or not asset_name:
                     zip_url, asset_name = url, name
-            elif "sha256" in low and not checksum_url:
-                checksum_url = url
+            elif low.endswith(".exe") and "setup" in low and not setup_url:
+                setup_url, setup_name = url, name
+            elif "sha256" in low:
+                if "crk" in low:
+                    zip_sums_url = zip_sums_url or url
+                else:
+                    setup_sums_url = setup_sums_url or url
+    checksum_url = zip_sums_url or setup_sums_url
     if not zip_url and latest:
         zip_url = f"https://github.com/ezurinho/crk-wraith/releases/download/v{latest}/crk-wraith-{latest}.zip"
         asset_name = f"crk-wraith-{latest}.zip"
-    return {"download_url": zip_url, "checksum_url": checksum_url, "asset": asset_name}
+    if not setup_url and latest:
+        setup_url = f"https://github.com/ezurinho/crk-wraith/releases/download/v{latest}/CRK-Wraith-Setup-{latest}.exe"
+        setup_name = f"CRK-Wraith-Setup-{latest}.exe"
+    return {
+        "download_url": zip_url,
+        "checksum_url": checksum_url,
+        "asset": asset_name,
+        "installer_url": setup_url,
+        "installer_asset": setup_name,
+        "installer_checksum_url": setup_sums_url,
+    }
 
 
 def _latest_from_page(timeout: float) -> dict:
@@ -229,6 +263,9 @@ def update_info(check: bool = False, use_cache: bool = False) -> dict:
         "download_url": "",
         "checksum_url": "",
         "asset": "",
+        "installer_url": "",
+        "installer_asset": "",
+        "installer_checksum_url": "",
         "via": "",
     }
     if not check:
@@ -254,6 +291,9 @@ def update_info(check: bool = False, use_cache: bool = False) -> dict:
     info["download_url"] = str(result.get("download_url") or "")
     info["checksum_url"] = str(result.get("checksum_url") or "")
     info["asset"] = str(result.get("asset") or "")
+    info["installer_url"] = str(result.get("installer_url") or "")
+    info["installer_asset"] = str(result.get("installer_asset") or "")
+    info["installer_checksum_url"] = str(result.get("installer_checksum_url") or "")
     info["via"] = str(result.get("via") or "")
     return info
 

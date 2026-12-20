@@ -81,7 +81,7 @@ def test_update_pill_only_shows_when_a_newer_release_exists():
     assert "pill.hidden = !fresh;" in js
     assert "retry update" not in js
     assert "const fresh = !!(info.update_available && info.latest);" in js
-    assert "/releases/download/" in js and "crk-wraith-${info.latest}.zip" in js
+    assert "/releases/download/" in js and "CRK-Wraith-Setup-${info.latest}.exe" in js
 
 
 def test_bundled_changelog_starts_with_1_67_0():

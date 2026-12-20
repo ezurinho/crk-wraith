@@ -190,5 +190,6 @@ def test_web_has_the_full_auto_toggle():
 def test_version_and_bundled_changelog_start_with_1_76_0():
     assert __version__ >= "1.76.0"
     assert BUNDLED[0]["version"] == __version__
-    assert any("full auto" in b.lower() for b in BUNDLED[0]["bullets"])
-    assert BUNDLED[1]["version"] == "1.76.0"
+    entry_176 = next(e for e in BUNDLED if e["version"] == "1.76.0")
+    assert any("full auto" in b.lower() for b in entry_176["bullets"])
+    assert BUNDLED[1]["version"] == "1.77.0"

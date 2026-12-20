@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.77.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-579%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.78.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-584%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.77.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.78.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.77.0: Auto card included): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.78.0: Auto card included): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -103,7 +103,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.77.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.78.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The dashboard opens in its own native window (WebView2). No browser tab and no fixed port.
 
@@ -806,6 +806,11 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.78.0 changes
+
+- **Update panel links the real installer** — an installed desktop app updates with `CRK-Wraith-Setup-<ver>.exe` (per-user, keeps user data in `%LOCALAPPDATA%\crk-wraith`), not the source zip. The update panel now points at the installer asset and its `SHA256SUMS.txt`; the source `crk-wraith-<ver>.zip` and `SHA256SUMS-crk.txt` stay available for source installs.
+- **Deterministic checksum pick** — the checksum file is chosen by name (`SHA256SUMS-crk.txt` for the source zip, `SHA256SUMS.txt` for the installer), so the order in which the GitHub API returns the release assets no longer matters. `GET /api/update?check=true` adds `installer_url`, `installer_asset` and `installer_checksum_url`.
 
 ## What 1.77.0 changes
 
