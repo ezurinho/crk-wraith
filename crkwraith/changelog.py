@@ -22,6 +22,16 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.77.0",
+        "date": "2026-12-20",
+        "bullets": [
+            "full auto top bot: attaches to the game in front, opens it only when closed, plays, repeats",
+            "stops by itself at the daily round budget, after the set rounds, or when the game window is lost",
+            "Auto card in Simple and Advanced: state, rounds today, next action, last decision and decision history",
+            "update e2e: download, SHA-256 check against SHA256SUMS.txt, swap and restart keeping user data",
+        ],
+    },
+    {
         "version": "1.76.0",
         "date": "2026-12-20",
         "bullets": [
@@ -246,3 +256,109 @@ def update_info(check: bool = False, use_cache: bool = False) -> dict:
     info["asset"] = str(result.get("asset") or "")
     info["via"] = str(result.get("via") or "")
     return info
+
+
+def fetch_checksums(text: str) -> dict[str, str]:
+    """Parse a SHA256SUMS.txt text (``<hex>  <name>`` per line) into {name: hex}."""
+    out: dict[str, str] = {}
+    for line in str(text or "").splitlines():
+        parts = line.strip().split()
+        if len(parts) >= 2 and len(parts[0]) == 64:
+            out[parts[-1].lstrip("*/")] = parts[0].lower()
+    return out
+
+
+def download_and_verify(download_url: str, checksum_url: str, dest_dir: Path, timeout: float = 30.0) -> dict:
+    """Download the update archive and its SHA256SUMS.txt, verify the SHA-256, keep it only when it matches.
+
+    Never raises: returns ``{ok, path, asset, sha256, bytes, error}``. A mismatch or a
+    missing checksum removes the partial file so a bad archive is never installed.
+    """
+    import hashlib
+    import os
+    import urllib.request
+
+    dest = Path(dest_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    asset = str(download_url or "").rsplit("/", 1)[-1].split("?")[0]
+    def fail(error: str, sha: str = "", size: int = 0) -> dict:
+        return {"ok": False, "path": "", "asset": asset, "sha256": sha, "bytes": size, "error": error}
+
+    if not download_url or not checksum_url or not asset:
+        return fail("the release has no download or checksum link")
+    headers = {"User-Agent": f"crk-wraith/{__version__}"}
+    final = dest / asset
+    partial = dest / (asset + ".part")
+    try:
+        req = urllib.request.Request(checksum_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout) as res:
+            sums = fetch_checksums(res.read().decode("utf-8", errors="replace"))
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        return fail(f"could not read SHA256SUMS.txt: {exc}")
+    expected = sums.get(asset)
+    if not expected:
+        return fail(f"SHA256SUMS.txt has no line for {asset}")
+    digest = hashlib.sha256()
+    size = 0
+    try:
+        req = urllib.request.Request(download_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout) as res, partial.open("wb") as out:
+            while True:
+                chunk = res.read(1 << 16)
+                if not chunk:
+                    break
+                out.write(chunk)
+                digest.update(chunk)
+                size += len(chunk)
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        partial.unlink(missing_ok=True)
+        return fail(f"download failed: {exc}", size=size)
+    got = digest.hexdigest()
+    if got != expected:
+        partial.unlink(missing_ok=True)
+        return fail(f"sha256 mismatch for {asset}: expected {expected}, got {got}", sha=got)
+    os.replace(partial, final)
+    return {"ok": True, "path": str(final), "asset": asset, "sha256": got, "bytes": size, "error": ""}
+
+
+def swap_program(archive: Path, program_dir: Path) -> dict:
+    """Extract the verified zip to a staging folder and swap it into the program folder.
+
+    The old program folder is renamed aside first and removed only after the new files
+    are in place; user data lives in %LOCALAPPDATA%\\crk-wraith, outside this folder, so
+    it is never touched. Returns ``{ok, program, error}`` and never raises.
+    """
+    import shutil
+    import zipfile
+
+    archive = Path(archive)
+    program = Path(program_dir)
+    staging = program.with_name(program.name + ".new")
+    backup = program.with_name(program.name + ".old")
+    try:
+        if staging.exists():
+            shutil.rmtree(staging)
+        staging.mkdir(parents=True)
+        with zipfile.ZipFile(archive) as zf:
+            root = staging.resolve()
+            for member in zf.namelist():
+                target = (staging / member).resolve()
+                if root not in target.parents and target != root:
+                    raise ValueError(f"unsafe path in archive: {member}")
+            zf.extractall(staging)
+        if backup.exists():
+            shutil.rmtree(backup)
+        if program.exists():
+            program.rename(backup)
+        try:
+            staging.rename(program)
+        except OSError:
+            if backup.exists() and not program.exists():
+                backup.rename(program)
+            raise
+        if backup.exists():
+            shutil.rmtree(backup, ignore_errors=True)
+        return {"ok": True, "program": str(program), "error": ""}
+    except (OSError, zipfile.BadZipFile, ValueError) as exc:
+        shutil.rmtree(staging, ignore_errors=True)
+        return {"ok": False, "program": str(program), "error": f"swap failed: {exc}"}

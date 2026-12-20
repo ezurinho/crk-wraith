@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.77.0 — 2026-12-20
+
+### Added
+
+- **Autonomous top bot** — full auto is no longer just a routine pass repeated: `crkwraith/fullauto.py` is now a top-level state machine (`starting → playing → waiting → playing → stopped`). Before every pass it reads the foreground package: when Cookie Run: Kingdom is already in front it attaches immediately and **never relaunches the game**; when another app is in front it sends one open over adb (`monkey -p com.devsisters.ck`), waits with a growing backoff (10 s, 20 s, 30 s, 40 s, 50 s, 60 s) and stops with `game window lost` when the game stays away past the limit. A pass that cannot start backs off 2 s / 5 s / 15 s instead of hammering the emulator.
+- **Daily round budget** — `full_auto_daily_rounds` (0 = unlimited) stops the top bot with `daily budget reached (N rounds today)`. The count is saved per local day in `reports/fullauto_day.json`, so a restart keeps the day's total. `full_auto_launch` (default on) allows the device open when the game is closed.
+- **Auto card** — a new card in Simple and Advanced: state pill (idle / playing / waiting device / waiting game / retrying / stopped), rounds today against the budget, round, passes, chore, next action, last decision and the decision history (last 12, 160 ms slide-in, off under reduced motion). It holds the full auto toggle, the rounds-per-day field and the open-if-closed toggle.
+- **Update end to end** — `changelog.download_and_verify()` downloads the newer release zip and its `SHA256SUMS.txt`, checks the SHA-256 while streaming and keeps the file only when it matches; `changelog.swap_program()` extracts to a staging folder and swaps it into the program folder while user data stays in `%LOCALAPPDATA%\crk-wraith`. New endpoint `POST /api/update/download`.
+
+### Tests
+
+- `tests/test_round177.py` (15 tests): attach without relaunch, full chore walk with round count and day file, open only when another app is in front, no repeated open during the wait, lost window stop, open game off, daily budget + remembered across a restart, retry backoff 2/5/15 s, status fields, config round trip, state start with the saved budget, Auto card in Simple and Advanced, version/changelog, update download + SHA-256 + swap + restart keeping data, tampered archive rejected, update payload URLs.
+
 ## 1.76.0 — 2026-12-20
 
 ### Added

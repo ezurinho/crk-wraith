@@ -1184,7 +1184,7 @@
     setScheduleEnabled(ev.target.checked);
   });
 
-  /* 1.76.0: full auto toggle — the self-driving loop (kingdom, missions, gifts, arena, stages, collect, level up, repeat) */
+  /* 1.77.0: Auto card — autonomous top bot (check device, open the game, play, repeat) */
   let fullAutoInfo = { active: false };
   function fullAutoOn() { return !!(fullAutoInfo && fullAutoInfo.active); }
   function fullAutoLine(info) {
@@ -1195,14 +1195,44 @@
     const tail = f.awaiting ? ' · pass running' : (f.reason && f.reason !== 'running' ? ` · ${f.reason}` : '');
     return `full auto · ${f.phase_label || f.phase || 'starting'} · ${roundText}${pass}${tail}`;
   }
+  function hhmmss(at) {
+    const d = new Date((Number(at) || 0) * 1000);
+    const p2 = (n) => String(n).padStart(2, '0');
+    return `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+  }
   function paintFullAuto(info) {
     fullAutoInfo = info || { active: false };
+    const f = fullAutoInfo;
     const toggle = $('#fullAuto');
     const row = $('#fullAutoState');
     if (toggle && document.activeElement !== toggle) toggle.checked = fullAutoOn();
     if (row) {
-      row.textContent = fullAutoLine(fullAutoInfo);
+      row.textContent = fullAutoLine(f);
       row.classList.toggle('on', fullAutoOn());
+    }
+    const pill = $('#autoPill');
+    if (pill) {
+      const st = f.state || (f.active ? 'running' : 'idle');
+      pill.textContent = st.replace(/_/g, ' ');
+      pill.className = `pill ${st === 'playing' ? 'ok' : (st === 'stopped' ? 'err' : (st === 'waiting_device' || st === 'waiting_game' || st === 'retrying' ? 'warn' : ''))}`;
+    }
+    const set = (id, text) => { const el = $(id); if (el) el.textContent = text; };
+    const daily = Number(f.daily_rounds || 0);
+    set('#autoToday', daily > 0 ? `${Number(f.rounds_today || 0)} / ${daily}` : `${Number(f.rounds_today || 0)} / unlimited`);
+    set('#autoRound', f.round ? (f.rounds > 0 ? `${f.round} / ${f.rounds}` : String(f.round)) : '—');
+    set('#autoPasses', String(Number(f.passes || 0)));
+    set('#autoPhase', f.phase || '—');
+    set('#autoState', (f.state || 'idle').replace(/_/g, ' '));
+    set('#autoNext', f.next_action || '—');
+    set('#autoLast', f.last_decision || 'idle — nothing started yet');
+    const hist = $('#autoHistory');
+    if (hist) {
+      const rows = Array.isArray(f.history) ? f.history.slice().reverse() : [];
+      if (!rows.length) {
+        hist.innerHTML = '<div class="auto-empty">no decisions yet</div>';
+      } else {
+        hist.innerHTML = rows.map((item) => `<div class="auto-history-row"><time>${esc(hhmmss(item.at))}</time><b>${esc(String(item.state || '').replace(/_/g, ' '))}</b><span>${esc(String(item.detail || ''))}</span></div>`).join('');
+      }
     }
   }
   async function refreshFullAuto() {
@@ -1222,6 +1252,33 @@
       toast(err.message, 'err');
     }
   });
+  async function saveAutoConfig(patch) {
+    try {
+      const cfg = await api('/api/config');
+      await api('/api/config', { method: 'PUT', body: Object.assign({}, cfg, patch) });
+      toast('auto settings saved', 'ok');
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }
+  async function loadAutoConfig() {
+    try {
+      const cfg = await api('/api/config');
+      const daily = $('#autoDailyRounds');
+      if (daily && document.activeElement !== daily) daily.value = cfg.full_auto_daily_rounds ?? 0;
+      const launch = $('#autoLaunch');
+      if (launch) launch.checked = cfg.full_auto_launch ?? true;
+    } catch (err) { /* settings stay as they are */ }
+  }
+  const autoDaily = $('#autoDailyRounds');
+  if (autoDaily) autoDaily.addEventListener('change', (ev) => {
+    const n = Math.max(0, Math.min(1000, Math.round(Number(ev.target.value || 0))));
+    ev.target.value = n;
+    saveAutoConfig({ full_auto_daily_rounds: n });
+  });
+  const autoLaunch = $('#autoLaunch');
+  if (autoLaunch) autoLaunch.addEventListener('change', (ev) => saveAutoConfig({ full_auto_launch: ev.target.checked }));
+  loadAutoConfig();
   setInterval(() => { if (!$('#fullAuto') || document.hidden) return; refreshFullAuto(); }, 5000);
   refreshFullAuto();
 

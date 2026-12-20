@@ -201,14 +201,6 @@
                 </div>
               </div>
               <div class="routine-schedule" id="routineSchedule">auto off</div>
-              <div class="routine-schedule full-auto-row">
-                <label class="toggle" title="self-driving loop: kingdom, missions, gifts, arena, stages, collect, level up, repeat">
-                  <input type="checkbox" id="fullAuto">
-                  <span class="track"></span>
-                  <span class="label">full auto</span>
-                </label>
-                <span class="full-auto-state" id="fullAutoState">full auto off</span>
-              </div>
               <div class="routine-stop" id="routineStop">idle — no stop reason yet</div>
               <div class="routine-steps" id="routineTimeline"><div class="routine-empty">no steps yet — start the engine or run routine once</div></div>
               <div class="routine-timing" id="routineTiming"></div>
@@ -272,6 +264,45 @@
               </div>
               <div class="run-detail" id="runDetail" hidden></div>
               <div class="routine-history" id="runsBody"><div class="routine-empty">no finished runs yet</div></div>
+            </div>
+
+            <div class="card auto-card" id="autoCard">
+              <div class="card-head">
+                <div class="card-title">Auto <span class="muted">— top bot: check device, open the game, play, repeat</span></div>
+                <div class="card-tools">
+                  <span class="pill" id="autoPill">idle</span>
+                </div>
+              </div>
+              <div class="auto-top">
+                <label class="toggle" title="self-driving top bot: attach to the running game, play kingdom, missions, gifts, arena, stages, collect, level up, repeat">
+                  <input type="checkbox" id="fullAuto">
+                  <span class="track"></span>
+                  <span class="label">full auto</span>
+                </label>
+                <span class="full-auto-state" id="fullAutoState">full auto off</span>
+              </div>
+              <div class="auto-grid">
+                <div class="auto-cell"><span>rounds today</span><b id="autoToday">0</b></div>
+                <div class="auto-cell"><span>round</span><b id="autoRound">—</b></div>
+                <div class="auto-cell"><span>passes</span><b id="autoPasses">0</b></div>
+                <div class="auto-cell"><span>chore</span><b id="autoPhase">—</b></div>
+              </div>
+              <div class="kv"><span>state</span><code id="autoState">idle</code></div>
+              <div class="kv"><span>next</span><code id="autoNext">turn full auto on</code></div>
+              <div class="kv"><span>last decision</span><code id="autoLast">idle — nothing started yet</code></div>
+              <div class="auto-settings">
+                <label class="field">
+                  <span>Rounds per day (0 = unlimited)</span>
+                  <input class="input sm" id="autoDailyRounds" type="number" min="0" max="1000" step="1">
+                  <span class="muted">the top bot stops by itself after this many rounds in a day</span>
+                </label>
+                <label class="toggle auto-launch" title="open Cookie Run: Kingdom over adb when another app is in front">
+                  <input type="checkbox" id="autoLaunch">
+                  <span class="track"></span>
+                  <span class="label">open the game if closed</span>
+                </label>
+              </div>
+              <div class="auto-history" id="autoHistory"><div class="auto-empty">no decisions yet</div></div>
             </div>
 
             <div class="card" id="dailyCard">

@@ -1,21 +1,37 @@
-"""Full self-driving Cookie Run Kingdom loop.
+"""Autonomous top bot for Cookie Run: Kingdom.
 
-One ``FullAutoPlan`` walks the daily chores in order and repeats:
+The top bot drives the whole session with no input:
 
-  kingdom -> missions -> gifts -> arena -> stages -> collect -> level_up -> kingdom
+  check device -> check game in front (launch it when closed) -> play a routine
+  pass -> next chore -> next round -> repeat
 
-Each phase is a short routine pass (the same engine that ``run routine once``
-drives). ``FullAutoDriver`` owns the timing: it starts a pass when the engine
-is idle and the device is connected, never starts a second pass while one is
-running, waits ``wait_s`` after a pass ends, and stops cleanly when the plan is
-finished or the user turns it off. The plan is pure and takes an explicit
-clock, so tests drive it without an emulator.
+``FullAutoPlan`` is the pure, bounded state machine (chores in order, rounds,
+daily round budget, a short history of decisions). ``FullAutoDriver`` connects it
+to the real ``AppState``/engine:
+
+* never relaunches the game while it is already in front (the package is read
+  from the device before every pass; the launch is sent only when another
+  package is focused);
+* waits for the device and for the game with a backoff instead of hammering
+  the emulator, and stops with ``game window lost`` when the game stays away
+  past the limit;
+* stops at the daily round budget (saved per local day in
+  ``reports/fullauto_day.json`` so a restart keeps the count) or when the user
+  turns it off;
+* never starts a second pass while one is running;
+* keeps a short decision history (state, detail, time) for the Auto card.
+
+Everything is pure enough to test with a fake clock and a fake device.
 """
 from __future__ import annotations
 
+import datetime
+import json
 import threading
 import time
+from pathlib import Path
 
+APP_PACKAGE = "com.devsisters.ck"
 PHASES: tuple[str, ...] = ("kingdom", "missions", "gifts", "arena", "stages", "collect", "level_up")
 PHASE_LABEL: dict[str, str] = {
     "kingdom": "kingdom — collect kingdom rewards",
@@ -28,6 +44,15 @@ PHASE_LABEL: dict[str, str] = {
 }
 MAX_ROUNDS_DEFAULT = 0          # 0 = keep repeating forever
 PAUSE_AFTER_PASS_S = 5.0        # small gap between two routine passes
+GAME_WAIT_S = 10.0              # wait after asking the device to open the game
+GAME_WAIT_MAX_S = 60.0
+LOST_WINDOW_LIMIT_S = 180.0     # game not in front this long -> stop ("game window lost")
+RETRY_BACKOFF_S: tuple[float, ...] = (2.0, 5.0, 15.0)
+HISTORY_MAX = 12
+
+
+def _today(moment: float) -> str:
+    return datetime.date.fromtimestamp(moment).isoformat()
 
 
 class FullAutoPlan:
@@ -36,27 +61,67 @@ class FullAutoPlan:
     def __init__(self, rounds: int = MAX_ROUNDS_DEFAULT, wait_s: float = PAUSE_AFTER_PASS_S) -> None:
         self.rounds = max(0, int(rounds))
         self.wait_s = max(0.0, float(wait_s))
+        self.daily_rounds = 0               # 0 = no daily cap
+        self.rounds_today = 0
+        self.day = ""
         self.active = False
         self.index = 0
         self.round = 0
         self.passes = 0
         self.reason = "idle"
+        self.state = "idle"
+        self.next_action = "turn full auto on"
+        self.last_decision = "idle — nothing started yet"
         self.started_at = 0.0
         self.next_at = 0.0
+        self.history: list[dict] = []
 
     # -- control ---------------------------------------------------------
     def start(self, now: float) -> None:
+        moment = float(now)
         self.active = True
         self.index = 0
         self.round = 1
         self.passes = 0
         self.reason = "running"
-        self.started_at = float(now)
-        self.next_at = float(now)
+        self.state = "starting"
+        self.next_action = "check the device and the game"
+        self.started_at = moment
+        self.next_at = moment
+        self._roll_day(moment)
 
     def stop(self, reason: str = "stopped by hand") -> None:
         self.active = False
+        self.state = "stopped"
         self.reason = reason
+        self.next_action = "turn full auto on"
+
+    def note(self, state: str, detail: str, now: float | None = None) -> None:
+        """Record a decision: state, human detail and time; logged once per change."""
+        moment = float(now) if now is not None else self.started_at
+        changed = state != self.state or detail != self.last_decision
+        self.state = state
+        self.last_decision = detail
+        if changed:
+            self.history.append({"at": round(moment, 3), "state": state, "detail": detail})
+            if len(self.history) > HISTORY_MAX:
+                del self.history[:-HISTORY_MAX]
+
+    # -- daily budget ----------------------------------------------------
+    def _roll_day(self, now: float) -> None:
+        today = _today(float(now))
+        if today != self.day:
+            self.day = today
+            self.rounds_today = 0
+
+    def count_round(self, now: float) -> None:
+        self._roll_day(now)
+        self.rounds_today += 1
+
+    def budget_left(self) -> int | None:
+        if not self.daily_rounds:
+            return None
+        return max(0, self.daily_rounds - self.rounds_today)
 
     # -- steps -----------------------------------------------------------
     def phase(self) -> str | None:
@@ -67,24 +132,33 @@ class FullAutoPlan:
     def due(self, now: float) -> bool:
         return self.active and float(now) >= self.next_at
 
-    def done_pass(self, now: float) -> None:
-        """A routine pass ended: move to the next chore, or the next round."""
+    def done_pass(self, now: float) -> bool:
+        """A routine pass ended: move to the next chore, or the next round.
+
+        Returns True when a full round of chores just finished.
+        """
         if not self.active:
-            return
+            return False
         self.passes += 1
         self.index += 1
+        wrapped = False
         if self.index >= len(PHASES):
+            wrapped = True
             self.index = 0
             if self.rounds and self.round >= self.rounds:
                 self.active = False
+                self.state = "stopped"
                 self.reason = f"finished {self.rounds} round{'s' if self.rounds != 1 else ''}"
-                return
+                self.next_action = "turn full auto on"
+                return True
             self.round += 1
         self.next_at = float(now) + self.wait_s
+        return wrapped
 
     def status(self) -> dict:
         return {
             "active": self.active,
+            "state": self.state,
             "phase": self.phase(),
             "phase_label": PHASE_LABEL.get(self.phase() or "", ""),
             "round": self.round,
@@ -92,71 +166,258 @@ class FullAutoPlan:
             "passes": self.passes,
             "phases": list(PHASES),
             "reason": self.reason,
+            "next_action": self.next_action,
+            "last_decision": self.last_decision,
+            "history": list(self.history),
+            "rounds_today": self.rounds_today,
+            "daily_rounds": self.daily_rounds,
+            "day": self.day,
         }
 
 
 class FullAutoDriver:
     """Connects the plan to the real AppState/engine. Never starts two passes at once."""
 
-    def __init__(self, state, wait_s: float = PAUSE_AFTER_PASS_S, clock=time.time) -> None:
+    def __init__(self, state, wait_s: float = PAUSE_AFTER_PASS_S, clock=time.time,
+                 day_path: Path | None = None, game_package: str = APP_PACKAGE) -> None:
         self._state = state
         self._clock = clock
         self._lock = threading.RLock()
         self._awaiting = False
+        self._day_path = Path(day_path) if day_path is not None else None
+        self._game_package = game_package
+        self._game_wait = GAME_WAIT_S
+        self._lost_since: float | None = None
+        self._launch_tried_at = 0.0
+        self._launch_attempts = 0
+        self._errors = 0
+        self._launch_enabled = True
         self.plan = FullAutoPlan(wait_s=wait_s)
 
-    def start(self, rounds: int = MAX_ROUNDS_DEFAULT) -> dict:
+    # -- daily count on disk ----------------------------------------------
+    def _load_day(self, now: float) -> None:
+        plan = self.plan
+        today = _today(now)
+        plan.day = today
+        plan.rounds_today = 0
+        if self._day_path is None:
+            return
+        try:
+            raw = json.loads(self._day_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if isinstance(raw, dict) and str(raw.get("day") or "") == today:
+            try:
+                plan.rounds_today = max(0, int(raw.get("rounds") or 0))
+            except (TypeError, ValueError):
+                plan.rounds_today = 0
+
+    def _save_day(self) -> None:
+        if self._day_path is None:
+            return
+        try:
+            self._day_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._day_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"day": self.plan.day, "rounds": self.plan.rounds_today}), encoding="utf-8")
+            tmp.replace(self._day_path)
+        except OSError:
+            pass
+
+    # -- control ---------------------------------------------------------
+    def start(self, rounds: int = MAX_ROUNDS_DEFAULT, daily_rounds: int | None = None) -> dict:
         with self._lock:
             self._awaiting = False
+            self._lost_since = None
+            self._errors = 0
+            now = self._clock()
+            self._load_day(now)
             self.plan.rounds = max(0, int(rounds))
-            self.plan.start(self._clock())
-            self._state.log.info("full auto on — kingdom, missions, gifts, arena, stages, collect, level up")
-            return dict(self.plan.status(), awaiting=self._awaiting)
-
+            if daily_rounds is not None:
+                self.plan.daily_rounds = max(0, int(daily_rounds))
+            self.plan.start(now)
+            self.plan.note("starting", "full auto on — top bot checks the device and the game", now)
+            self._say("full auto on — top bot: check device, check game, play, repeat")
+            return self._status()
     def stop(self) -> dict:
         with self._lock:
             self._awaiting = False
+            self._lost_since = None
             if self.plan.active:
+                now = self._clock()
                 self.plan.stop()
-                self._state.log.info("full auto off")
-            return dict(self.plan.status(), awaiting=self._awaiting)
+                self.plan.note("stopped", "stopped by hand", now)
+                self._say("full auto off")
+                self._say("full auto off — stopped by hand")
+            return self._status()
 
     def status(self) -> dict:
         with self._lock:
-            return dict(self.plan.status(), awaiting=self._awaiting)
+            return self._status()
 
+    def _status(self) -> dict:
+        return dict(self.plan.status(), awaiting=self._awaiting, game_wait_s=self._game_wait)
+
+    def _say(self, line: str) -> None:
+        log = getattr(self._state, "log", None)
+        if log is not None:
+            try:
+                log.info(line)
+            except Exception:
+                pass
+
+    def _log_warn(self, line: str) -> None:
+        log = getattr(self._state, "log", None)
+        if log is not None:
+            try:
+                log.warn(line)
+            except Exception:
+                pass
+
+    # -- game presence ---------------------------------------------------
+    def _foreground(self, device) -> str | None:
+        reader = getattr(device, "foreground_package", None)
+        if not callable(reader):
+            return None
+        try:
+            return reader()
+        except Exception:
+            return None
+
+    def _open_game(self, device) -> str:
+        """Ask the device to bring the game to the front; returns what was tried."""
+        launcher = getattr(device, "launch_game", None)
+        try:
+            if callable(launcher):
+                launcher()
+                return "launch_game"
+            if hasattr(device, "shell"):
+                device.shell("monkey", "-p", self._game_package, "-c", "android.intent.category.LAUNCHER", "1")
+                return "monkey"
+        except Exception as exc:
+            return f"launch failed: {exc}"
+        return "no launch path"
+
+    # -- one tick ----------------------------------------------------------
     def tick(self, now: float | None = None) -> dict:
         """One pass of the driver; safe with a fake clock. Never raises."""
         moment = self._clock() if now is None else float(now)
         with self._lock:
             plan = self.plan
             if not plan.active:
-                return dict(plan.status(), awaiting=self._awaiting)
+                return self._status()
             state = self._state
             engine = getattr(state, "engine", None)
             device = getattr(state, "device", None)
             running = bool(engine is not None and engine.running)
+
+            # 1. a pass is on the device: wait for it to end, then move on
             if self._awaiting:
                 if running:
-                    return dict(plan.status(), awaiting=True)
+                    return self._status()
                 self._awaiting = False
                 ended = getattr(getattr(engine, "stats", None), "stop_reason", "") or "done"
-                plan.done_pass(moment)
-                state.log.info(f"full auto: pass {plan.passes} done ({ended})")
+                wrapped = plan.done_pass(moment)
+                if wrapped:
+                    plan.count_round(moment)
+                    self._save_day()
+                self._say(f"full auto: pass {plan.passes} done ({ended})")
                 if not plan.active:
-                    state.log.info(f"full auto: {plan.reason}")
-                    return dict(plan.status(), awaiting=False)
-            if running or not plan.due(moment):
-                return dict(plan.status(), awaiting=self._awaiting)
+                    plan.note("stopped", plan.reason, moment)
+                    self._say(f"full auto: {plan.reason}")
+                    return self._status()
+                left = plan.budget_left()
+                budget = f" · {plan.rounds_today}/{plan.daily_rounds} rounds today" if left is not None else ""
+                plan.note("waiting", f"pass {plan.passes} done ({ended}) — next {PHASES[plan.index]}{budget}", moment)
+                return self._status()
+
+            if running:
+                return self._status()
+
+            # 2. new local day -> the round count starts again
+            plan._roll_day(moment)
+            if plan.day != _today(moment):
+                self._load_day(moment)
+
+            # 3. daily budget: stop when a new round would start past the cap
+            if plan.index == 0 and plan.daily_rounds and plan.rounds_today >= plan.daily_rounds:
+                many = "s" if plan.daily_rounds != 1 else ""
+                plan.stop(f"daily budget reached ({plan.daily_rounds} round{many} today)")
+                plan.note("stopped", plan.reason, moment)
+                self._say(f"full auto: {plan.reason}")
+                return self._status()
+
+            # 4. device
             if device is None or not getattr(device, "connected", False):
                 plan.reason = "waiting for a device"
-                return dict(plan.status(), awaiting=False)
+                plan.next_action = "connect to MuMu over adb (port 16384)"
+                if plan.state != "waiting_device" or plan.last_decision != "no device connected — waiting":
+                    plan.note("waiting_device", "no device connected — waiting", moment)
+                    self._say("full auto: waiting for a device")
+                return self._status()
+
+            # 5. game in front (never relaunch when it is already there)
+            fg = self._foreground(device)
+            if fg is not None and fg != self._game_package:
+                if self._lost_since is None:
+                    self._lost_since = moment
+                    self._launch_attempts = 0
+                waited = moment - self._lost_since
+                if waited > LOST_WINDOW_LIMIT_S or (self._launch_enabled and self._launch_attempts >= 6):
+                    plan.stop("game window lost")
+                    plan.note("stopped", f"game window lost — {fg} stayed in front for {int(waited)} s", moment)
+                    self._log_warn(f"full auto: {plan.reason}")
+                    return self._status()
+                if not self._launch_enabled:
+                    plan.next_action = "bring CookieRun Kingdom to the front (auto open is off)"
+                    if plan.state != "waiting_game":
+                        plan.note("waiting_game", f"game not in front ({fg}) — waiting for the game", moment)
+                    plan.reason = "waiting for the game"
+                    return self._status()
+                if waited > LOST_WINDOW_LIMIT_S or self._launch_attempts >= 6:
+                    plan.stop("game window lost")
+                    plan.note("stopped", f"game window lost — {fg} stayed in front for {int(waited)} s", moment)
+                    self._log_warn(f"full auto: {plan.reason}")
+                    return self._status()
+                if (now is None or moment >= self._launch_tried_at) and self._launch_enabled:
+                    what = self._open_game(device)
+                    self._launch_attempts += 1
+                    wait = min(GAME_WAIT_MAX_S, self._game_wait * max(1, self._launch_attempts))
+                    self._launch_tried_at = moment + wait
+                    detail = f"game not in front ({fg}) — open sent ({what}), waiting {int(wait)} s"
+                    plan.note("waiting_game", detail, moment)
+                    plan.next_action = "bring CookieRun Kingdom to the front"
+                    self._say(f"full auto: {detail}")
+                plan.reason = "waiting for the game"
+                return self._status()
+            if fg == self._game_package:
+                if self._lost_since is not None:
+                    plan.note("running", "game in front — attaching", moment)
+                self._lost_since = None
+                self._launch_attempts = 0
+
+            if not plan.due(moment):
+                return self._status()
+
+            # 6. start one routine pass (same engine as Run routine once)
             try:
                 state.engine_run_routine()
-            except Exception as exc:                # StateError or a device error: wait and retry
+            except Exception as exc:                # StateError or a device error: back off and retry
+                wait = max(plan.wait_s, RETRY_BACKOFF_S[min(self._errors, len(RETRY_BACKOFF_S) - 1)])
+                self._errors += 1
                 plan.reason = f"waiting: {exc}"
-                plan.next_at = moment + max(1.0, plan.wait_s)
-                return dict(plan.status(), awaiting=False)
+                plan.next_at = moment + wait
+                plan.next_action = f"retry {PHASES[plan.index]} in {int(wait)} s"
+                detail = f"routine did not start ({exc}) — retry in {int(wait)} s"
+                if detail != plan.last_decision:
+                    self._say(f"full auto: {detail}")
+                plan.note("retrying", detail, moment)
+                return self._status()
+            self._errors = 0
             self._awaiting = True
             plan.reason = "running"
-            return dict(plan.status(), awaiting=True)
+            plan.next_action = f"wait for {PHASES[plan.index]} pass to end"
+            left = plan.budget_left()
+            budget = f" · {plan.rounds_today}/{plan.daily_rounds} rounds today" if left is not None else ""
+            detail = f"pass {plan.passes + 1} started — {PHASES[plan.index]} (round {plan.round}){budget}"
+            plan.note("playing", detail, moment)
+            return self._status()

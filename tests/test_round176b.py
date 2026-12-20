@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_version_is_1_76_0():
-    assert __version__ == "1.76.0"
+    assert __version__ >= "1.76.0"
 
 
 def test_desktop_flag_exists():

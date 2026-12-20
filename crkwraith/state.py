@@ -88,9 +88,11 @@ class AppState:
             else:
                 self.log.warn("adb not found — set CRK_WRAITH_ADB or point the dashboard at it")
         from .fullauto import FullAutoDriver
-        self.fullauto = FullAutoDriver(self)
+        self.fullauto = FullAutoDriver(self, day_path=self.reports_dir / "fullauto_day.json")
+        self._sync_fullauto_config()
         if self.config.full_auto:
             self.fullauto.start(self.config.full_auto_rounds)   # full auto was on: resume it at boot
+            self.fullauto.tick()
         if self.engine is not None and self.config.schedule_enabled:
             self._next_run_at = time.time()      # schedule was on: resume it as soon as the server is up
 
@@ -444,19 +446,28 @@ class AppState:
         return self.snapshot()["engine"]
 
     # -- full auto ---------------------------------------------------------
+    def _sync_fullauto_config(self) -> None:
+        if self.fullauto is None:
+            return
+        cfg = self.config
+        self.fullauto.plan.daily_rounds = int(getattr(cfg, "full_auto_daily_rounds", 0) or 0)
+        self.fullauto._launch_enabled = bool(getattr(cfg, "full_auto_launch", True))
+
     def _save_full_auto(self, on: bool) -> None:
         with self._lock:
             raw = self.config.to_json()
             raw["full_auto"] = bool(on)
             self._save_active(Config.from_json(raw))
 
-    def fullauto_start(self, rounds: int | None = None) -> dict:
+    def fullauto_start(self, rounds: int | None = None, daily_rounds: int | None = None) -> dict:
         with self._fullauto_lock:
             cfg = self.config
             self._save_full_auto(True)
             with self._lock:
                 self.config.full_auto = True
-            self.fullauto.start(cfg.full_auto_rounds if rounds is None else int(rounds))
+            self._sync_fullauto_config()
+            self.fullauto.start(cfg.full_auto_rounds if rounds is None else int(rounds), daily_rounds=daily_rounds)
+            self._sync_fullauto_config()
             self.fullauto.tick()
             return self.fullauto.status()
 

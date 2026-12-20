@@ -111,6 +111,21 @@ def create_app(state: AppState) -> FastAPI:
     def api_update(check: bool = Query(default=False)) -> dict:
         return update_info(check=bool(check), use_cache=True)
 
+    @app.post("/api/update/download")
+    def api_update_download() -> dict:
+        """Download the newer release archive and verify its SHA-256 against SHA256SUMS.txt."""
+        import tempfile
+
+        from .changelog import download_and_verify
+
+        info = update_info(check=True, use_cache=True)
+        if not info.get("update_available"):
+            return {"ok": False, "error": "no newer release is available", "asset": "", "path": ""}
+        target = Path(tempfile.gettempdir()) / "crk-wraith-update" / str(info.get("latest") or "latest")
+        result = download_and_verify(info.get("download_url", ""), info.get("checksum_url", ""), target)
+        result["latest"] = str(info.get("latest") or "")
+        return result
+
     # -- device --------------------------------------------------------
     @app.post("/api/device/connect")
     def api_connect(body: ConnectBody) -> dict:
