@@ -1222,6 +1222,9 @@
     set('#autoRound', f.round ? (f.rounds > 0 ? `${f.round} / ${f.rounds}` : String(f.round)) : '—');
     set('#autoPasses', String(Number(f.passes || 0)));
     set('#autoPhase', f.phase || '—');
+    set('#autoTime', f.time_today || '0s');
+    set('#autoSessions', String(Number(f.sessions_today || 0)));
+    set('#autoLastStop', f.last_stop || 'nothing stopped yet');
     set('#autoState', (f.state || 'idle').replace(/_/g, ' '));
     set('#autoNext', f.next_action || '—');
     set('#autoLast', f.last_decision || 'idle — nothing started yet');

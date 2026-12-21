@@ -55,6 +55,18 @@ def _today(moment: float) -> str:
     return datetime.date.fromtimestamp(moment).isoformat()
 
 
+def span_text(seconds: float) -> str:
+    """Human span for the day counter: 45s, 12m, 1h 05m, 2h."""
+    total = max(0, round(float(seconds or 0)))
+    if total < 60:
+        return f"{total}s"
+    minutes = total // 60
+    if minutes < 60:
+        return f"{minutes}m"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h" if minutes == 0 else f"{hours}h {minutes:02d}m"
+
+
 class FullAutoPlan:
     """Pure, bounded state machine for the full-auto loop."""
 
@@ -75,6 +87,13 @@ class FullAutoPlan:
         self.started_at = 0.0
         self.next_at = 0.0
         self.history: list[dict] = []
+        # 1.79: the day's activity survives restarts (time in auto, sessions,
+        # passes and why the last session stopped).
+        self.passes_today = 0
+        self.seconds_today = 0.0
+        self.sessions_today = 0
+        self.last_stop = ""
+        self._last_tick = 0.0
 
     # -- control ---------------------------------------------------------
     def start(self, now: float) -> None:
@@ -89,12 +108,24 @@ class FullAutoPlan:
         self.started_at = moment
         self.next_at = moment
         self._roll_day(moment)
+        self.sessions_today += 1
+        self._last_tick = moment
 
     def stop(self, reason: str = "stopped by hand") -> None:
         self.active = False
         self.state = "stopped"
         self.reason = reason
+        self.last_stop = str(reason or "")
         self.next_action = "turn full auto on"
+
+    def credit_time(self, now: float) -> None:
+        """Add the time since the last tick to today's auto time while active."""
+        moment = float(now)
+        if self.active and self._last_tick > 0 and moment > self._last_tick:
+            step = moment - self._last_tick
+            if step <= 30.0:
+                self.seconds_today += step
+        self._last_tick = moment
 
     def note(self, state: str, detail: str, now: float | None = None) -> None:
         """Record a decision: state, human detail and time; logged once per change."""
@@ -113,6 +144,10 @@ class FullAutoPlan:
         if today != self.day:
             self.day = today
             self.rounds_today = 0
+            self.passes_today = 0
+            self.seconds_today = 0.0
+            self.sessions_today = 0
+            self.last_stop = ""
 
     def count_round(self, now: float) -> None:
         self._roll_day(now)
@@ -140,6 +175,7 @@ class FullAutoPlan:
         if not self.active:
             return False
         self.passes += 1
+        self.passes_today += 1
         self.index += 1
         wrapped = False
         if self.index >= len(PHASES):
@@ -172,6 +208,11 @@ class FullAutoPlan:
             "rounds_today": self.rounds_today,
             "daily_rounds": self.daily_rounds,
             "day": self.day,
+            "passes_today": self.passes_today,
+            "seconds_today": round(self.seconds_today, 1),
+            "time_today": span_text(self.seconds_today),
+            "sessions_today": self.sessions_today,
+            "last_stop": self.last_stop,
         }
 
 
@@ -200,6 +241,10 @@ class FullAutoDriver:
         today = _today(now)
         plan.day = today
         plan.rounds_today = 0
+        plan.passes_today = 0
+        plan.seconds_today = 0.0
+        plan.sessions_today = 0
+        plan.last_stop = ""
         if self._day_path is None:
             return
         try:
@@ -207,10 +252,17 @@ class FullAutoDriver:
         except (OSError, ValueError):
             return
         if isinstance(raw, dict) and str(raw.get("day") or "") == today:
-            try:
-                plan.rounds_today = max(0, int(raw.get("rounds") or 0))
-            except (TypeError, ValueError):
-                plan.rounds_today = 0
+            def _num(key: str) -> float:
+                try:
+                    return max(0.0, float(raw.get(key) or 0))
+                except (TypeError, ValueError):
+                    return 0.0
+
+            plan.rounds_today = int(_num("rounds"))
+            plan.passes_today = int(_num("passes"))
+            plan.seconds_today = _num("seconds")
+            plan.sessions_today = int(_num("sessions"))
+            plan.last_stop = str(raw.get("last_stop") or "")
 
     def _save_day(self) -> None:
         if self._day_path is None:
@@ -218,7 +270,15 @@ class FullAutoDriver:
         try:
             self._day_path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self._day_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"day": self.plan.day, "rounds": self.plan.rounds_today}), encoding="utf-8")
+            payload = {
+                "day": self.plan.day,
+                "rounds": self.plan.rounds_today,
+                "passes": self.plan.passes_today,
+                "seconds": round(self.plan.seconds_today, 1),
+                "sessions": self.plan.sessions_today,
+                "last_stop": self.plan.last_stop,
+            }
+            tmp.write_text(json.dumps(payload), encoding="utf-8")
             tmp.replace(self._day_path)
         except OSError:
             pass
@@ -235,6 +295,7 @@ class FullAutoDriver:
             if daily_rounds is not None:
                 self.plan.daily_rounds = max(0, int(daily_rounds))
             self.plan.start(now)
+            self._save_day()
             self.plan.note("starting", "full auto on — top bot checks the device and the game", now)
             self._say("full auto on — top bot: check device, check game, play, repeat")
             return self._status()
@@ -244,7 +305,9 @@ class FullAutoDriver:
             self._lost_since = None
             if self.plan.active:
                 now = self._clock()
+                self.plan.credit_time(now)
                 self.plan.stop()
+                self._save_day()
                 self.plan.note("stopped", "stopped by hand", now)
                 self._say("full auto off")
                 self._say("full auto off — stopped by hand")
@@ -305,6 +368,8 @@ class FullAutoDriver:
             plan = self.plan
             if not plan.active:
                 return self._status()
+            # 1.79: time in auto counts toward today's total (capped 30 s gap).
+            plan.credit_time(moment)
             state = self._state
             engine = getattr(state, "engine", None)
             device = getattr(state, "device", None)
@@ -322,12 +387,14 @@ class FullAutoDriver:
                     self._save_day()
                 self._say(f"full auto: pass {plan.passes} done ({ended})")
                 if not plan.active:
+                    self._save_day()
                     plan.note("stopped", plan.reason, moment)
                     self._say(f"full auto: {plan.reason}")
                     return self._status()
                 left = plan.budget_left()
                 budget = f" · {plan.rounds_today}/{plan.daily_rounds} rounds today" if left is not None else ""
                 plan.note("waiting", f"pass {plan.passes} done ({ended}) — next {PHASES[plan.index]}{budget}", moment)
+                self._save_day()
                 return self._status()
 
             if running:
@@ -342,6 +409,7 @@ class FullAutoDriver:
             if plan.index == 0 and plan.daily_rounds and plan.rounds_today >= plan.daily_rounds:
                 many = "s" if plan.daily_rounds != 1 else ""
                 plan.stop(f"daily budget reached ({plan.daily_rounds} round{many} today)")
+                self._save_day()
                 plan.note("stopped", plan.reason, moment)
                 self._say(f"full auto: {plan.reason}")
                 return self._status()
@@ -364,6 +432,7 @@ class FullAutoDriver:
                 waited = moment - self._lost_since
                 if waited > LOST_WINDOW_LIMIT_S or (self._launch_enabled and self._launch_attempts >= 6):
                     plan.stop("game window lost")
+                    self._save_day()
                     plan.note("stopped", f"game window lost — {fg} stayed in front for {int(waited)} s", moment)
                     self._log_warn(f"full auto: {plan.reason}")
                     return self._status()
@@ -375,6 +444,7 @@ class FullAutoDriver:
                     return self._status()
                 if waited > LOST_WINDOW_LIMIT_S or self._launch_attempts >= 6:
                     plan.stop("game window lost")
+                    self._save_day()
                     plan.note("stopped", f"game window lost — {fg} stayed in front for {int(waited)} s", moment)
                     self._log_warn(f"full auto: {plan.reason}")
                     return self._status()

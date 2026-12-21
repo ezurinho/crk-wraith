@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.78.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-584%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.79.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-590%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.78.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.79.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.78.0: Auto card included): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.79.0: Auto card with day stats): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -103,7 +103,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.78.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.79.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The dashboard opens in its own native window (WebView2). No browser tab and no fixed port.
 
@@ -806,6 +806,11 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.79.0 changes
+
+- **Day stats in the Auto card** — `time today` (`1h 05m`), `sessions` and a `last stop` line (`game window lost`, `stopped by hand`, `daily budget reached …`). The plan counts active time (a gap over 30 s between ticks is not counted), passes of the day, sessions started and the last stop reason; helpers `span_text(seconds)` and `FullAutoPlan.credit_time(now)`.
+- **Day file holds the whole day** — `reports/fullauto_day.json` stores `rounds`, `passes`, `seconds`, `sessions`, `last_stop`; a restart resumes them, midnight resets them, every stop saves at once.
 
 ## What 1.78.0 changes
 

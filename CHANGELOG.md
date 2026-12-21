@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.79.0 — 2026-12-21
+
+### Added
+
+- **Day stats in the Auto card** — two new cells, `time today` and `sessions`, plus a `last stop` line: `time today 1h 05m`, `sessions 3`, `last stop game window lost`. The plan counts the time a session is active (a gap longer than 30 s between two ticks is not counted), the passes of the day, the sessions started and the reason the last session stopped. Pure helpers `span_text(seconds)` (`45s`, `12m`, `1h 05m`, `2h`) and `FullAutoPlan.credit_time(now)`.
+- **The day file keeps the whole day** — `reports/fullauto_day.json` now stores `rounds`, `passes`, `seconds`, `sessions` and `last_stop`; a restart resumes all of them when the date matches, and midnight resets them. Every stop (by hand, budget, `game window lost`, finished rounds) writes the file at once.
+
+### Tests
+
+- **Fix from 1.78.0** — `tools/ui_check.py` still expected the update link to point at the source zip; it now checks the Setup installer link, its `SHA256SUMS.txt` link and the `asset …` note (329 checks pass). `span_text` drops a redundant `int(round(...))` so `ruff` is clean; README test badge set to 590.
+- `tests/test_round179.py` (6 tests): `span_text` units, plan counts passes/sessions/last stop, `credit_time` adds seconds and ignores gaps over 30 s, a new day resets every counter, the driver writes the day file and a fresh driver resumes it after a restart, the Auto card carries the new cells and lines.
+
 ## 1.78.0 — 2026-12-20
 
 ### Changed

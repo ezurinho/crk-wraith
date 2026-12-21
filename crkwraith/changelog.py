@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.79.0",
+        "date": "2026-12-21",
+        "bullets": [
+            "day stats in the Auto card: time in auto today, sessions, passes and the last stop reason",
+            "the day file keeps rounds, passes, seconds, sessions and last stop across restarts and resets at midnight",
+            "a finished session saves its totals right away; a gap longer than 30 s between ticks is not counted",
+        ],
+    },
+    {
         "version": "1.78.0",
         "date": "2026-12-20",
         "bullets": [

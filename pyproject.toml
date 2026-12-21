@@ -1,6 +1,6 @@
 [project]
 name = "crk-wraith"
-version = "1.78.0"
+version = "1.79.0"
 description = "Cookie Run Kingdom autoplay for MuMu Player — ADB capture, template match, tap, with a desktop dashboard."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -79,6 +79,11 @@ def main() -> int:
                     if upd_route["mode"] == "newer":
                         body = {"version": __version__, "checked": True, "latest": "9.9.9", "update_available": True,
                                 "url": "https://github.com/ezurinho/crk-wraith/releases/tag/v9.9.9", "error": "",
+                                "download_url": "https://github.com/ezurinho/crk-wraith/releases/download/v9.9.9/crk-wraith-9.9.9.zip",
+                                "checksum_url": "https://github.com/ezurinho/crk-wraith/releases/download/v9.9.9/SHA256SUMS-crk.txt",
+                                "installer_url": "https://github.com/ezurinho/crk-wraith/releases/download/v9.9.9/CRK-Wraith-Setup-9.9.9.exe",
+                                "installer_asset": "CRK-Wraith-Setup-9.9.9.exe",
+                                "installer_checksum_url": "https://github.com/ezurinho/crk-wraith/releases/download/v9.9.9/SHA256SUMS.txt",
                                 "changelog": []}
                     elif upd_route["mode"] == "error":
                         body = {"version": __version__, "checked": True, "latest": "", "update_available": False,
@@ -295,8 +300,13 @@ def main() -> int:
                 check(page.title() == "update v9.9.9 · CRK Wraith", "the tab title announces the newer version")
                 check(any("update v9.9.9 is out" in text for text in page.locator(".toast").all_inner_texts()),
                       "a toast announces the newer release")
-                check("/releases/download/v9.9.9/crk-wraith-9.9.9.zip" in page.get_attribute("#updList .changelog-link", "href"),
-                      "update link points at the newer zip")
+                check("/releases/download/v9.9.9/CRK-Wraith-Setup-9.9.9.exe" in page.get_attribute("#updList .changelog-link", "href"),
+                      "update link points at the newer installer (1.78: Setup exe, not the source zip)")
+                upd_links = page.evaluate("() => [...document.querySelectorAll('#updList .changelog-link')].map(a => a.getAttribute('href'))")
+                check(any(link.endswith("/v9.9.9/SHA256SUMS.txt") for link in upd_links),
+                      f"update panel also links its SHA256SUMS.txt ({upd_links})")
+                check("asset CRK-Wraith-Setup-9.9.9.exe" in page.inner_text("#updList"),
+                      "update panel names the installer asset")
                 check(page.locator("#todayStrip .today-cell:visible").count() == 3,
                       "today strip shows three header cells while the goal is off")
                 check(page.locator("#todayStrip").inner_text().count("today") == 3, "today cells are labelled runs, taps and failures")
