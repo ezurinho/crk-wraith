@@ -277,7 +277,13 @@ def main() -> int:
                 wait_until(page, "() => !document.querySelector('#updatePanel').hidden")
                 wait_until(page, "() => document.querySelectorAll('#updList li').length >= 3")
                 check(page.inner_text("#updCurrent") == f"v{__version__}", "update panel shows the current version")
-                check(page.inner_text("#updStatus").startswith("up to date"),
+                # The automatic check calls GitHub; wait for it to settle instead of racing it.
+                try:
+                    wait_until(page, "() => document.querySelector('#updStatus').textContent.trim().startsWith('up to date')", 20000)
+                    settled = True
+                except Exception:
+                    settled = False
+                check(settled and page.inner_text("#updStatus").startswith("up to date"),
                       "the automatic check reports up to date without pressing anything")
                 bullets = page.evaluate("() => [...document.querySelectorAll('#updList li')].map(li => li.textContent)")
                 check(3 <= len(bullets) <= 12, f"changelog stays short ({len(bullets)} bullets over 4 versions max)")
