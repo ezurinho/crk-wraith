@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.83.0 — 2026-12-21
+
+### Added
+
+- **Copy settings in the Auto card** — the new `copy settings` button next to `copy day` copies a plain-text summary of the auto settings: `crk wraith auto settings`, `rounds per day 10 · open the game if closed yes`, and the day so far with the same budget text the left today cell shows (`today 2 / 10 · 8 left · ~40m`, `today 3 / unlimited · unlimited`, `today 4 / 4 · done today`). A clipboard failure shows `clipboard blocked — settings summary not saved`.
+- **`settings_text()` on the server** — `crkwraith/fullauto.py` builds the text from the plan counters and `budget_text()`; `GET /api/fullauto/state` carries it as `settings_report`. Junk counters clamp to zero.
+
+### Tests
+
+- `tests/test_round183.py` (5 tests): full day and switches, unlimited/launch off/done, junk clamping, driver status carries `settings_report`, the Auto card button and its handler, version pin 1.83.0.
+- `tools/ui_check.py`: copy settings button copies the summary onto the clipboard and confirms with a toast.
+
 ## 1.82.0 — 2026-12-21
 
 ### Added

@@ -1271,6 +1271,20 @@
     }
     toast(ok ? 'day summary copied' : 'clipboard blocked — day summary not saved', ok ? 'ok' : 'err');
   });
+  if ($('#autoCopySettings')) $('#autoCopySettings').addEventListener('click', async () => {
+    const text = (fullAutoInfo && fullAutoInfo.settings_report) || '';
+    if (!text) {
+      toast('no auto settings yet', 'err');
+      return;
+    }
+    let ok = false;
+    try {
+      ok = await copyText(text);
+    } catch (err) {
+      ok = false;
+    }
+    toast(ok ? 'settings summary copied' : 'clipboard blocked — settings summary not saved', ok ? 'ok' : 'err');
+  });
   $('#fullAuto').addEventListener('change', async (ev) => {
     const on = ev.target.checked;
     try {

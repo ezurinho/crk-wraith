@@ -135,7 +135,7 @@ def test_auto_card_has_export_day_button_and_version():
     assert "day csv saved" in app
     assert "text/csv" in app
     assert "autoExportDay" in check
-    assert __version__ == "1.82.0"
+    assert __version__ == "1.83.0"
 
 
 if __name__ == "__main__":

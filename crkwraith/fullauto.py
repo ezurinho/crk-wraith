@@ -137,6 +137,33 @@ def budget_text(rounds_today, daily_rounds, seconds: float) -> str:
     return f"{left} left"
 
 
+def settings_text(daily_rounds, rounds_today, seconds: float, launch_enabled: bool = True) -> str:
+    """Plain-text summary of the auto settings, for the copy settings button.
+
+    Line one names the summary, line two carries the two Auto card switches
+    (rounds per day and open the game if closed) and line three the day so
+    far with the same budget text the left today cell shows.
+    """
+
+    def _count(value) -> int:
+        try:
+            return max(0, int(float(value or 0)))
+        except (TypeError, ValueError):
+            return 0
+
+    daily = _count(daily_rounds)
+    today = _count(rounds_today)
+    per_day = f"{daily}" if daily else "unlimited"
+    launch = "yes" if launch_enabled else "no"
+    spent = f"{today} / {daily}" if daily else f"{today} / unlimited"
+    left = budget_text(today, daily, seconds)
+    return "\n".join([
+        "crk wraith auto settings",
+        f"rounds per day {per_day} · open the game if closed {launch}",
+        f"today {spent} · {left}",
+    ]) + "\n"
+
+
 class FullAutoPlan:
     """Pure, bounded state machine for the full-auto loop."""
 
@@ -394,7 +421,10 @@ class FullAutoDriver:
             return self._status()
 
     def _status(self) -> dict:
-        return dict(self.plan.status(), awaiting=self._awaiting, game_wait_s=self._game_wait)
+        plan = self.plan
+        return dict(self.plan.status(), awaiting=self._awaiting, game_wait_s=self._game_wait,
+                    settings_report=settings_text(plan.daily_rounds, plan.rounds_today,
+                                                  plan.seconds_today, self._launch_enabled))
 
     def _say(self, line: str) -> None:
         log = getattr(self._state, "log", None)

@@ -841,6 +841,24 @@ def main() -> int:
                                  ".some(t => t.textContent.includes('day summary copied'))")
                 check(True, "copy day confirms with a toast")
 
+                # ── copy settings: the Auto card copies the auto settings summary ──
+                page.evaluate("() => { window.__copied = null; }")
+                page.click("#autoCopySettings")
+                wait_until(page, "() => typeof window.__copied === 'string' && window.__copied.length > 0")
+                copied_settings = page.evaluate("() => window.__copied")
+                check(copied_settings.startswith("crk wraith auto settings")
+                      and "rounds per day " in copied_settings
+                      and "open the game if closed " in copied_settings
+                      and "today " in copied_settings,
+                      f"copy settings puts the auto settings summary on the clipboard ({copied_settings.splitlines()[1]})")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('settings summary copied'))")
+                check(True, "copy settings confirms with a toast")
+                settings_state = get_json(base, "/api/fullauto/state")
+                check("settings_report" in settings_state
+                      and settings_state["settings_report"] == copied_settings,
+                      "full auto state carries the settings summary the button copies")
+
                 # ── export day: the Auto card downloads today's decisions as CSV ──
                 check(page.locator("#autoExportDay").count() == 1,
                       "export day button sits next to copy day")
