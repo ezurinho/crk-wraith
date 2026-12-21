@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.83.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-610%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.84.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-617%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.83.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.84.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.83.0: Auto card with day stats, **left today**, **copy day**, **copy settings** and **export day**): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.84.0: Auto card with day stats, **left today**, **this week** and **copy day**, **copy settings** and **export day**): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -103,7 +103,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.83.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.84.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The dashboard opens in its own native window (WebView2). No browser tab and no fixed port.
 
@@ -642,6 +642,8 @@ python -m pytest -q   # 563 tests
 563 tests across thirty-three files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round184.py` | 7 | this week cell: week text with all parts, singular and partial parts, empty and junk, ISO week rollover on the plan, driver keeps week counters across days and exposes `week_report`, Auto card cell and version pin 1.84.0, update reads keep the newest answer |
+| `tests/test_round183.py` | 5 | copy settings in the Auto card: summary with switches and today's budget, unlimited and done, junk clamping, driver status carries `settings_report`, button and handler |
 | `tests/test_round176.py` | 9 | full auto plan order and repeat, bounded rounds, driver start / wait / next, device wait and error retry, stop, state persistence and boot resume, API routes, web toggle |
 | `tests/test_round176b.py` | 12 | desktop defaults and ephemeral port, no browser in the desktop path, data home and seed rules, installer contract (English, per-user, keeps data), build scripts and release workflow |
 | `tests/test_round175.py` | 6 | run clock helpers (24 hour buckets, empty state, peak pick, labels), strip markup and mount order, motion contract, ui_check coverage, version and bundled changelog |
@@ -806,6 +808,11 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.84.0 changes
+
+- **Fixed: the automatic update check could end up saying `latest changes`** — the cached changelog read and the automatic GitHub check start together on boot; if the cached reply arrived last it overwrote the checked result. A sequence number now drops any reply older than the newest request.
+- **This week in the Auto card** — the new `this week` cell shows the week's activity since Monday: `12 rounds · 34 passes · 2h 10m`, or `no rounds this week` when the week is empty. Built by `week_text()` in `crkwraith/fullauto.py` and carried in `GET /api/fullauto/state` as `week_report`; the day file keeps the week counters across restarts on the same ISO week.
 
 ## What 1.83.0 changes
 

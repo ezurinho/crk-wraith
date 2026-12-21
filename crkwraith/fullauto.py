@@ -55,6 +55,40 @@ def _today(moment: float) -> str:
     return datetime.date.fromtimestamp(moment).isoformat()
 
 
+def _week(moment: float) -> str:
+    """ISO week key for the weekly counters: 2026-W52."""
+    day = datetime.date.fromtimestamp(moment)
+    year, week, _ = day.isocalendar()
+    return f"{year}-W{week:02d}"
+
+
+def week_text(rounds, passes, seconds: float) -> str:
+    """Text for the this-week cell: '12 rounds · 34 passes · 2h 10m'."""
+
+    def _count(value) -> int:
+        try:
+            return max(0, int(float(value or 0)))
+        except (TypeError, ValueError):
+            return 0
+
+    r = _count(rounds)
+    p = _count(passes)
+    try:
+        secs = max(0.0, float(seconds or 0))
+    except (TypeError, ValueError):
+        secs = 0.0
+    if r == 0 and p == 0 and secs <= 0:
+        return "no rounds this week"
+    parts = []
+    if r > 0:
+        parts.append(f"{r} round{'s' if r != 1 else ''}")
+    if p > 0:
+        parts.append(f"{p} pass{'es' if p != 1 else ''}")
+    if secs > 0:
+        parts.append(span_text(secs))
+    return " · ".join(parts) if parts else "no rounds this week"
+
+
 def span_text(seconds: float) -> str:
     """Human span for the day counter: 45s, 12m, 1h 05m, 2h."""
     total = max(0, round(float(seconds or 0)))
@@ -191,6 +225,11 @@ class FullAutoPlan:
         self.sessions_today = 0
         self.last_stop = ""
         self._last_tick = 0.0
+        # 1.84: the week's activity (ISO week) so the Auto card can show it.
+        self.week = ""
+        self.week_rounds = 0
+        self.week_passes = 0
+        self.week_seconds = 0.0
 
     # -- control ---------------------------------------------------------
     def start(self, now: float) -> None:
@@ -222,6 +261,7 @@ class FullAutoPlan:
             step = moment - self._last_tick
             if step <= 30.0:
                 self.seconds_today += step
+                self.week_seconds += step
         self._last_tick = moment
 
     def note(self, state: str, detail: str, now: float | None = None) -> None:
@@ -236,7 +276,16 @@ class FullAutoPlan:
                 del self.history[:-HISTORY_MAX]
 
     # -- daily budget ----------------------------------------------------
+    def _roll_week(self, now: float) -> None:
+        week = _week(float(now))
+        if week != self.week:
+            self.week = week
+            self.week_rounds = 0
+            self.week_passes = 0
+            self.week_seconds = 0.0
+
     def _roll_day(self, now: float) -> None:
+        self._roll_week(now)
         today = _today(float(now))
         if today != self.day:
             self.day = today
@@ -249,6 +298,7 @@ class FullAutoPlan:
     def count_round(self, now: float) -> None:
         self._roll_day(now)
         self.rounds_today += 1
+        self.week_rounds += 1
 
     def budget_left(self) -> int | None:
         if not self.daily_rounds:
@@ -273,6 +323,7 @@ class FullAutoPlan:
             return False
         self.passes += 1
         self.passes_today += 1
+        self.week_passes += 1
         self.index += 1
         wrapped = False
         if self.index >= len(PHASES):
@@ -316,6 +367,11 @@ class FullAutoPlan:
             "day_csv": day_csv(self.day, self.history),
             "day_export": f"crk-wraith-auto-{self.day or 'today'}.csv",
             "budget_left": budget_text(self.rounds_today, self.daily_rounds, self.seconds_today),
+            "week": self.week,
+            "week_rounds": self.week_rounds,
+            "week_passes": self.week_passes,
+            "week_seconds": round(self.week_seconds, 1),
+            "week_report": week_text(self.week_rounds, self.week_passes, self.week_seconds),
         }
 
 
@@ -342,6 +398,7 @@ class FullAutoDriver:
     def _load_day(self, now: float) -> None:
         plan = self.plan
         today = _today(now)
+        plan._roll_week(now)
         plan.day = today
         plan.rounds_today = 0
         plan.passes_today = 0
@@ -354,13 +411,21 @@ class FullAutoDriver:
             raw = json.loads(self._day_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return
-        if isinstance(raw, dict) and str(raw.get("day") or "") == today:
-            def _num(key: str) -> float:
-                try:
-                    return max(0.0, float(raw.get(key) or 0))
-                except (TypeError, ValueError):
-                    return 0.0
+        if not isinstance(raw, dict):
+            return
 
+        def _num(key: str) -> float:
+            try:
+                return max(0.0, float(raw.get(key) or 0))
+            except (TypeError, ValueError):
+                return 0.0
+
+        # The week counters survive across days of the same week.
+        if str(raw.get("week") or "") == plan.week:
+            plan.week_rounds = int(_num("week_rounds"))
+            plan.week_passes = int(_num("week_passes"))
+            plan.week_seconds = _num("week_seconds")
+        if str(raw.get("day") or "") == today:
             plan.rounds_today = int(_num("rounds"))
             plan.passes_today = int(_num("passes"))
             plan.seconds_today = _num("seconds")
@@ -380,6 +445,10 @@ class FullAutoDriver:
                 "seconds": round(self.plan.seconds_today, 1),
                 "sessions": self.plan.sessions_today,
                 "last_stop": self.plan.last_stop,
+                "week": self.plan.week,
+                "week_rounds": self.plan.week_rounds,
+                "week_passes": self.plan.week_passes,
+                "week_seconds": round(self.plan.week_seconds, 1),
             }
             tmp.write_text(json.dumps(payload), encoding="utf-8")
             tmp.replace(self._day_path)

@@ -1225,6 +1225,7 @@
     set('#autoTime', f.time_today || '0s');
     set('#autoSessions', String(Number(f.sessions_today || 0)));
     set('#autoLeft', f.budget_left || 'unlimited');
+    set('#autoWeek', f.week_report || 'no rounds this week');
     set('#autoLastStop', f.last_stop || 'nothing stopped yet');
     set('#autoState', (f.state || 'idle').replace(/_/g, ' '));
     set('#autoNext', f.next_action || '—');
@@ -3468,9 +3469,17 @@
     document.title = fresh ? `update v${info.latest} · CRK Wraith` : 'CRK Wraith';
   }
 
+  // 1.84.0: two update reads start together on boot (cached changelog and the
+  // automatic GitHub check). A sequence number keeps the older answer from
+  // overwriting the newer one, so a slow unchecked reply can no longer hide
+  // the "up to date" line the automatic check already painted.
+  let updateSeq = 0;
   async function loadUpdate(check = false) {
+    const my = ++updateSeq;
     try {
-      state.update = await api(`/api/update${check ? '?check=1' : ''}`);
+      const info = await api(`/api/update${check ? '?check=1' : ''}`);
+      if (my !== updateSeq) return;
+      state.update = info;
       renderUpdate();
     } catch (err) {
       toast(`update info failed: ${err.message}`, 'err');
@@ -3491,8 +3500,11 @@
     const now = Date.now();
     if (!force && now - updateAutoAt < UPDATE_FOCUS_GAP_MS) return null;
     updateAutoAt = now;
+    const my = ++updateSeq;
     try {
-      state.update = await api('/api/update?check=1');
+      const info = await api('/api/update?check=1');
+      if (my !== updateSeq) return null;
+      state.update = info;
       renderUpdate();
     } catch (err) {
       return null;

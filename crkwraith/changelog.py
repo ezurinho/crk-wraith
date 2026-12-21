@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.84.0",
+        "date": "2026-12-21",
+        "bullets": [
+            "this week cell in the Auto card: rounds, passes and auto time since Monday (resets every ISO week)",
+            "week_text() builds the text on the server and travels in the full auto status as week_report",
+            "the week counters survive restarts across days of the same week",
+        ],
+    },
+    {
         "version": "1.83.0",
         "date": "2026-12-21",
         "bullets": [
@@ -111,14 +120,6 @@ BUNDLED: list[dict] = [
             "automatic update check on open, every 10 minutes and when the window regains focus",
             "update pill, toast and tab title appear by themselves when a newer release exists",
             "daily checklist card: eight Cookie Run: Kingdom dailies, reset every day, saved on this PC",
-        ],
-    },
-    {
-        "version": "1.73.0",
-        "date": "2026-12-20",
-        "bullets": [
-            "latest vs average card: newest finished run against the average of every older run",
-            "time, taps, failures and recoveries in one strip, green when lower, red when higher",
         ],
     },
     {

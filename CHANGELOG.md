@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.84.0 — 2026-12-21
+
+### Added
+
+- **This week in the Auto card** — new `this week` cell next to `left today` shows the week's activity since Monday: `12 rounds · 34 passes · 2h 10m` (only the parts above zero), `no rounds this week` when the week is empty. Counters follow the ISO week (Monday 00:00 local) and reset when the week changes.
+- **`week_text()` on the server** — `crkwraith/fullauto.py` builds the text from the plan counters (`week_rounds`, `week_passes`, `week_seconds`) and `GET /api/fullauto/state` carries it as `week_report`, with the raw counters as `week_rounds`, `week_passes`, `week_seconds` and `week`. The day file also stores them, so a restart on another day of the same week keeps the week totals.
+
+- **Fixed: the automatic update check could end up saying `latest changes`** — on boot the dashboard starts two update reads (cached changelog and the automatic GitHub check). If the cached reply arrived last, it overwrote the checked result and the `up to date` line disappeared until the next check. A sequence number (`updateSeq`) now drops any reply older than the newest request, so the checked answer always wins.
+
+### Tests
+
+- `tests/test_round184.py` (7 tests): week text with all parts, single round and singular pass, empty and junk, plan week rollover and persistence through the driver, Auto card cell and version pin 1.84.0, update reads keep the newest answer.
+
 ## 1.83.0 — 2026-12-21
 
 ### Added

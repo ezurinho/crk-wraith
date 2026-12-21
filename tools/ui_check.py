@@ -873,6 +873,12 @@ def main() -> int:
                       f"left today cell shows the remaining daily budget ({left_text})")
                 check("budget_left" in state_csv and state_csv["budget_left"] == left_text,
                       "full auto state carries the left-today text")
+                week_cell = page.inner_text("#autoWeek")
+                check(page.locator("#autoWeek").count() == 1
+                      and (week_cell == "no rounds this week" or "round" in week_cell),
+                      f"this week cell shows the weekly totals ({week_cell})")
+                check("week_report" in state_csv and state_csv["week_report"] == week_cell,
+                      "full auto state carries the this-week text")
                 if len(state_csv["day_csv"].splitlines()) > 1:
                     with page.expect_download() as csv_download:
                         page.click("#autoExportDay")
