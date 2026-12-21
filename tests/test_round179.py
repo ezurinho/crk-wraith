@@ -195,7 +195,7 @@ def test_auto_card_carries_the_new_cells_and_version():
     assert "set('#autoTime', f.time_today || '0s');" in app
     assert "set('#autoSessions', String(Number(f.sessions_today || 0)));" in app
     assert "set('#autoLastStop', f.last_stop || 'nothing stopped yet');" in app
-    assert __version__ == "1.79.0"
+    assert __version__ >= "1.79.0"
 
 
 if __name__ == "__main__":

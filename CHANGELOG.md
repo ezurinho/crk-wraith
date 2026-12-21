@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.80.0 — 2026-12-21
+
+### Added
+
+- **Copy day in the Auto card** — new `copy day` button in the card header puts a plain-text summary of today's auto day on the clipboard: `crk wraith auto day 2026-12-21`, `rounds 2 / 10 · passes 14 · time today 1h 05m · sessions 3`, `last stop game window lost`. Nothing to copy when the day is empty (`nothing stopped yet`, `0 / unlimited`); clipboard denial shows a toast instead of failing silently.
+- **`day_report()` on the server** — `crkwraith/fullauto.py` builds the text from the plan counters (same formatting as `span_text`), and `GET /api/fullauto/state` carries it as `day_report`. The button never builds text from the DOM.
+
+### Tests
+
+- `tests/test_round180.py` (5 tests): `day_report` units, unlimited/empty/junk input, status carries `day_report`, a restart keeps the summary, the Auto card button and its handler, version pin 1.80.0.
+- `tools/ui_check.py` (331 checks): `copy day` puts the summary on the clipboard and confirms with a toast.
+
 ## 1.79.0 — 2026-12-21
 
 ### Added

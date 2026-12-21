@@ -822,6 +822,19 @@ def main() -> int:
                                  ".some(t => t.textContent.includes('log copied'))")
                 check(True, "copy log confirms with a toast")
 
+                # ── copy day: the Auto card copies a plain-text summary of today ──
+                page.evaluate("() => { window.__copied = null; }")
+                page.click("#autoCopyDay")
+                wait_until(page, "() => typeof window.__copied === 'string' && window.__copied.length > 0")
+                copied_day = page.evaluate("() => window.__copied")
+                check(copied_day.startswith("crk wraith auto day ")
+                      and "rounds " in copied_day and "time today " in copied_day
+                      and "last stop " in copied_day,
+                      f"copy day puts the auto day summary on the clipboard ({copied_day.splitlines()[0]})")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('day summary copied'))")
+                check(True, "copy day confirms with a toast")
+
                 # ── run report: markdown download + JSON shape ──
                 check(page.locator("#btnReport").count() == 1, "run report button is in the log card")
                 with page.expect_download() as report_download:

@@ -1244,6 +1244,20 @@
       paintFullAuto(info);
     } catch (err) { /* the loop status is never worth a toast */ }
   }
+  if ($('#autoCopyDay')) $('#autoCopyDay').addEventListener('click', async () => {
+    const text = (fullAutoInfo && fullAutoInfo.day_report) || '';
+    if (!text) {
+      toast('no auto day yet', 'err');
+      return;
+    }
+    let ok = false;
+    try {
+      ok = await copyText(text);
+    } catch (err) {
+      ok = false;
+    }
+    toast(ok ? 'day summary copied' : 'clipboard blocked — day summary not saved', ok ? 'ok' : 'err');
+  });
   $('#fullAuto').addEventListener('change', async (ev) => {
     const on = ev.target.checked;
     try {

@@ -67,6 +67,28 @@ def span_text(seconds: float) -> str:
     return f"{hours}h" if minutes == 0 else f"{hours}h {minutes:02d}m"
 
 
+def day_report(day: str, rounds_today: int, daily_rounds: int, passes_today: int,
+               seconds: float, sessions_today: int, last_stop: str) -> str:
+    """Plain-text summary of the auto day, for the copy day button."""
+
+    def _count(value) -> int:
+        try:
+            return max(0, int(float(value or 0)))
+        except (TypeError, ValueError):
+            return 0
+
+    rounds = _count(rounds_today)
+    daily = _count(daily_rounds)
+    budget = f"{rounds} / {daily}" if daily else f"{rounds} / unlimited"
+    lines = [
+        f"crk wraith auto day {str(day or '').strip() or '-'}",
+        f"rounds {budget} · passes {_count(passes_today)} · "
+        f"time today {span_text(seconds)} · sessions {_count(sessions_today)}",
+        f"last stop {str(last_stop or '').strip() or 'nothing stopped yet'}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 class FullAutoPlan:
     """Pure, bounded state machine for the full-auto loop."""
 
@@ -213,6 +235,9 @@ class FullAutoPlan:
             "time_today": span_text(self.seconds_today),
             "sessions_today": self.sessions_today,
             "last_stop": self.last_stop,
+            "day_report": day_report(self.day, self.rounds_today, self.daily_rounds,
+                                     self.passes_today, self.seconds_today,
+                                     self.sessions_today, self.last_stop),
         }
 
 
