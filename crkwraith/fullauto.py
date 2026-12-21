@@ -112,6 +112,31 @@ def day_csv(day: str, history) -> str:
     return "\n".join(rows) + "\n"
 
 
+def budget_text(rounds_today, daily_rounds, seconds: float) -> str:
+    """Text for the left-today cell: '6 left · ~14m', '6 left', 'done today', 'unlimited'."""
+
+    def _count(value) -> int:
+        try:
+            return max(0, int(float(value or 0)))
+        except (TypeError, ValueError):
+            return 0
+
+    daily = _count(daily_rounds)
+    if daily <= 0:
+        return "unlimited"
+    rounds = _count(rounds_today)
+    left = max(0, daily - rounds)
+    if left == 0:
+        return "done today"
+    try:
+        secs = max(0.0, float(seconds or 0))
+    except (TypeError, ValueError):
+        secs = 0.0
+    if rounds > 0 and secs > 0:
+        return f"{left} left · ~{span_text(secs / rounds * left)}"
+    return f"{left} left"
+
+
 class FullAutoPlan:
     """Pure, bounded state machine for the full-auto loop."""
 
@@ -263,6 +288,7 @@ class FullAutoPlan:
                                      self.sessions_today, self.last_stop),
             "day_csv": day_csv(self.day, self.history),
             "day_export": f"crk-wraith-auto-{self.day or 'today'}.csv",
+            "budget_left": budget_text(self.rounds_today, self.daily_rounds, self.seconds_today),
         }
 
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.82.0 — 2026-12-21
+
+### Added
+
+- **Left today in the Auto card** — the new `left today` cell shows the rounds left in the daily budget and, once there is a pace, an estimate of the time to finish it: `6 left · ~14m` (hours past 60 minutes, `6 left` with no pace yet, `done today` when the budget is spent, `unlimited` with no daily cap).
+- **`budget_text()` on the server** — `crkwraith/fullauto.py` builds the text from the plan counters and `span_text()`; `GET /api/fullauto/state` carries it as `budget_left`. Junk counters clamp to zero.
+
+### Tests
+
+- `tests/test_round182.py` (5 tests): units and pace cases, unlimited/done/junk input, status carries `budget_left`, a restart keeps the value, the Auto card cell and its handler, version pin 1.82.0.
+- `tools/ui_check.py`: left today cell present and equal to `budget_left` in the state.
+
 ## 1.81.0 — 2026-12-21
 
 ### Added

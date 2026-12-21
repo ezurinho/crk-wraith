@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.82.0",
+        "date": "2026-12-21",
+        "bullets": [
+            "left today cell in the Auto card: rounds left in the daily budget plus an ETA (6 left · ~14m)",
+            "budget_text() builds the text on the server and travels in the full auto status as budget_left",
+            "unlimited, done today and no-pace-yet cases stay plain",
+        ],
+    },
+    {
         "version": "1.81.0",
         "date": "2026-12-21",
         "bullets": [

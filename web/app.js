@@ -1224,6 +1224,7 @@
     set('#autoPhase', f.phase || '—');
     set('#autoTime', f.time_today || '0s');
     set('#autoSessions', String(Number(f.sessions_today || 0)));
+    set('#autoLeft', f.budget_left || 'unlimited');
     set('#autoLastStop', f.last_stop || 'nothing stopped yet');
     set('#autoState', (f.state || 'idle').replace(/_/g, ' '));
     set('#autoNext', f.next_action || '—');

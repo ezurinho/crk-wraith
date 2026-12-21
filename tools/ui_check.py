@@ -843,6 +843,12 @@ def main() -> int:
                       state_csv.get("day_export", "").startswith("crk-wraith-auto-") and
                       state_csv.get("day_export", "").endswith(".csv"),
                       "full auto state carries the day csv and its file name")
+                left_text = page.inner_text("#autoLeft")
+                check(page.locator("#autoLeft").count() == 1
+                      and (left_text == "unlimited" or left_text == "done today" or left_text.endswith(" left") or " left · ~" in left_text),
+                      f"left today cell shows the remaining daily budget ({left_text})")
+                check("budget_left" in state_csv and state_csv["budget_left"] == left_text,
+                      "full auto state carries the left-today text")
                 if len(state_csv["day_csv"].splitlines()) > 1:
                     with page.expect_download() as csv_download:
                         page.click("#autoExportDay")
