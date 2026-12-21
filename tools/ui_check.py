@@ -835,6 +835,29 @@ def main() -> int:
                                  ".some(t => t.textContent.includes('day summary copied'))")
                 check(True, "copy day confirms with a toast")
 
+                # ── export day: the Auto card downloads today's decisions as CSV ──
+                check(page.locator("#autoExportDay").count() == 1,
+                      "export day button sits next to copy day")
+                state_csv = get_json(base, "/api/fullauto/state")
+                check("day_csv" in state_csv and state_csv["day_csv"].startswith("day,time,state,detail") and
+                      state_csv.get("day_export", "").startswith("crk-wraith-auto-") and
+                      state_csv.get("day_export", "").endswith(".csv"),
+                      "full auto state carries the day csv and its file name")
+                if len(state_csv["day_csv"].splitlines()) > 1:
+                    with page.expect_download() as csv_download:
+                        page.click("#autoExportDay")
+                    wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                     ".some(t => t.textContent.includes('day csv saved'))")
+                    csv_text = Path(csv_download.value.path()).read_text(encoding="utf-8")
+                    check(csv_text.startswith("day,time,state,detail\n") and
+                          csv_download.value.suggested_filename.endswith(".csv"),
+                          "export day downloads the CSV with the stamped name")
+                else:
+                    page.click("#autoExportDay")
+                    wait_until(page, "() => [...document.querySelectorAll('.toast.err')]"
+                                     ".some(t => t.textContent.includes('no auto decisions to export yet'))")
+                    check(True, "export day with an empty history shows a toast and downloads nothing")
+
                 # ── run report: markdown download + JSON shape ──
                 check(page.locator("#btnReport").count() == 1, "run report button is in the log card")
                 with page.expect_download() as report_download:

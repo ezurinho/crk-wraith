@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.81.0 — 2026-12-21
+
+### Added
+
+- **Export day in the Auto card** — new `export day` button next to `copy day` downloads `crk-wraith-auto-<day>.csv` with one row per auto decision (`day,time,state,detail`) from the plan history: time as `HH:MM:SS`, state, and a quoted detail with commas and quotes folded. An empty day shows `no auto decisions to export yet` and downloads nothing; a saved file shows `day csv saved (N decisions)`.
+- **`day_csv()` on the server** — `crkwraith/fullauto.py` builds the CSV from the plan history; `GET /api/fullauto/state` carries it as `day_csv` and the file name as `day_export`. Bad entries are skipped; junk time becomes an empty stamp.
+
+### Tests
+
+- `tests/test_round181.py` (5 tests): CSV header and rows with quoting, empty and junk input, status carries `day_csv`/`day_export`, a restart keeps the export, the Auto card button and its handler, version pin 1.81.0.
+- `tools/ui_check.py`: export day button present, state carries the CSV, download or empty-day toast.
+
 ## 1.80.0 — 2026-12-21
 
 ### Added

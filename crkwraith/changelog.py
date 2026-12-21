@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.81.0",
+        "date": "2026-12-21",
+        "bullets": [
+            "export day: downloads crk-wraith-auto-<day>.csv with one row per auto decision (day, time, state, detail)",
+            "day_csv() builds the CSV on the server; the status carries it with the file name in day_export",
+            "an empty day shows a toast and downloads nothing",
+        ],
+    },
+    {
         "version": "1.80.0",
         "date": "2026-12-21",
         "bullets": [

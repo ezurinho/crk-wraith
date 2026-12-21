@@ -89,6 +89,29 @@ def day_report(day: str, rounds_today: int, daily_rounds: int, passes_today: int
     return "\n".join(lines) + "\n"
 
 
+def day_csv(day: str, history) -> str:
+    """CSV of today's auto decisions (time, state, detail), for the export day button."""
+
+    def _clean(value) -> str:
+        text = str(value or "").replace('"', "'")
+        return " ".join(text.split())
+
+    rows = ["day,time,state,detail"]
+    label = str(day or "").strip() or "-"
+    for item in history if isinstance(history, list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            at = float(item.get("at") or 0)
+            stamp = datetime.datetime.fromtimestamp(at).strftime("%H:%M:%S")
+        except (TypeError, ValueError, OSError, OverflowError):
+            stamp = "-"
+        state = " ".join(_clean(item.get("state")).replace(",", " ").split()) or "-"
+        detail = " ".join(_clean(item.get("detail")).replace(",", " ").split())
+        rows.append(f'{label},{stamp},{state},"{detail}"')
+    return "\n".join(rows) + "\n"
+
+
 class FullAutoPlan:
     """Pure, bounded state machine for the full-auto loop."""
 
@@ -238,6 +261,8 @@ class FullAutoPlan:
             "day_report": day_report(self.day, self.rounds_today, self.daily_rounds,
                                      self.passes_today, self.seconds_today,
                                      self.sessions_today, self.last_stop),
+            "day_csv": day_csv(self.day, self.history),
+            "day_export": f"crk-wraith-auto-{self.day or 'today'}.csv",
         }
 
 

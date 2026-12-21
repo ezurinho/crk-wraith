@@ -1244,6 +1244,18 @@
       paintFullAuto(info);
     } catch (err) { /* the loop status is never worth a toast */ }
   }
+  if ($('#autoExportDay')) $('#autoExportDay').addEventListener('click', () => {
+    const info = fullAutoInfo || {};
+    const csv = (fullAutoInfo && fullAutoInfo.day_csv) || '';
+    const lines = String(csv).trim().split('\n').filter(Boolean);
+    if (lines.length < 2) {
+      toast('no auto decisions to export yet', 'err');
+      return;
+    }
+    const name = String((fullAutoInfo && fullAutoInfo.day_export) || 'crk-wraith-auto-today.csv').replace(/[^a-z0-9._-]/gi, '-');
+    downloadText(name, csv, 'text/csv');
+    toast(`day csv saved (${lines.length - 1} decisions)`, 'ok');
+  });
   if ($('#autoCopyDay')) $('#autoCopyDay').addEventListener('click', async () => {
     const text = (fullAutoInfo && fullAutoInfo.day_report) || '';
     if (!text) {
