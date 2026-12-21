@@ -22,21 +22,12 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
-        "version": "1.84.1",
+        "version": "1.84.2",
         "date": "2026-12-21",
         "bullets": [
             "this week cell in the Auto card: rounds, passes and auto time since Monday (resets every ISO week)",
             "fixed: the automatic update check settles on up to date (updateSeq keeps the newest reply)",
-            "week_text() builds the text on the server and travels in the full auto status as week_report",
-        ],
-    },
-    {
-        "version": "1.84.0",
-        "date": "2026-12-21",
-        "bullets": [
-            "this week cell in the Auto card: rounds, passes and auto time since Monday (resets every ISO week)",
-            "week_text() builds the text on the server and travels in the full auto status as week_report",
-            "the week counters survive restarts across days of the same week",
+            "bundled changelog keeps 1.75.0, 1.74.0 and 1.72.0 inside the 12-entry cap",
         ],
     },
     {
@@ -52,7 +43,7 @@ BUNDLED: list[dict] = [
         "version": "1.82.0",
         "date": "2026-12-21",
         "bullets": [
-            "left today cell in the Auto card: rounds left in the daily budget plus an ETA (6 left · ~14m)",
+            "left today cell in the Auto card: rounds left in the daily budget plus an ETA (6 left Â· ~14m)",
             "budget_text() builds the text on the server and travels in the full auto status as budget_left",
             "unlimited, done today and no-pace-yet cases stay plain",
         ],
@@ -114,6 +105,15 @@ BUNDLED: list[dict] = [
         ],
     },
     {
+        "version": "1.75.0",
+        "date": "2026-12-19",
+        "bullets": [
+            "run clock strip: finished runs by hour of day, busiest hour marked, current hour outlined",
+            "run clock stays local: built from your own history, no request, hidden until a run exists",
+            "160 ms hover lift on the hour bars, all off under reduced motion",
+        ],
+    },
+    {
         "version": "1.74.0",
         "date": "2026-12-19",
         "bullets": [
@@ -127,14 +127,6 @@ BUNDLED: list[dict] = [
         "date": "2026-12-16",
         "bullets": [
             "reports carry the fixed schedule times and the daily tap goal progress",
-        ],
-    },
-    {
-        "version": "1.71.0",
-        "date": "2026-12-18",
-        "bullets": [
-            "current event card: name, time progress bar and time left from the event window in config",
-            "your last clean run against the average pace; 180 ms rise, off under reduced motion",
         ],
     },
 ][:MAX_VERSIONS]

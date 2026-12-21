@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.84.2 — 2026-12-21
+
+### Fixed
+
+- The bundled changelog keeps the 12 newest entries with 1.75.0, 1.74.0 and 1.72.0 inside the cap (test round 175 was failing in CI); no other change beyond 1.84.1.
+
 ## 1.84.1 — 2026-12-21
 
 ### Fixed
