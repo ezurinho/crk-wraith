@@ -28,7 +28,7 @@ def test_auto_update_check_runs_on_open_interval_and_focus():
         "const UPDATE_EVERY_MS = 10 * 60 * 1000;",
         "const UPDATE_FOCUS_GAP_MS = 60 * 1000;",
         "async function autoCheckUpdate(force = false)",
-        "state.update = await api('/api/update?check=1');",
+        "const info = await api('/api/update?check=1');",
         "if (!force && now - updateAutoAt < UPDATE_FOCUS_GAP_MS) return null;",
         "toast(`update v${info.latest} is out · open update`, 'ok');",
         "autoCheckUpdate(true);",
@@ -175,7 +175,7 @@ def test_daily_checklist_has_accessible_buttons_and_motion_contract():
 def test_bundled_changelog_includes_1_74_0():
     assert any(entry["version"] == "1.74.0" for entry in BUNDLED)
     assert len(BUNDLED) >= 4
-    assert [e["version"] for e in BUNDLED][:4] == ["1.84.0", "1.83.0", "1.82.0", "1.81.0"]
+    assert [e["version"] for e in BUNDLED][:4] == ["1.84.1", "1.84.0", "1.83.0", "1.82.0"]
     text = " ".join(next(e for e in BUNDLED if e["version"] == "1.74.0")["bullets"]).lower()
     assert "automatic update check" in text and "daily checklist" in text
     assert any(e["version"] == "1.72.0" for e in BUNDLED)

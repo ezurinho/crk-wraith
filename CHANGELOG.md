@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.84.1 — 2026-12-21
+
+### Fixed
+
+- The round 174 test pins the automatic update hook to `const info = await api('/api/update?check=1');`, the line the sequence guard from 1.84.0 introduced, so CI is green again.
+
 ## 1.84.0 — 2026-12-21
 
 ### Added

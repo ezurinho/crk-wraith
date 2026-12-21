@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.84.1",
+        "date": "2026-12-21",
+        "bullets": [
+            "this week cell in the Auto card: rounds, passes and auto time since Monday (resets every ISO week)",
+            "fixed: the automatic update check settles on up to date (updateSeq keeps the newest reply)",
+            "week_text() builds the text on the server and travels in the full auto status as week_report",
+        ],
+    },
+    {
         "version": "1.84.0",
         "date": "2026-12-21",
         "bullets": [
@@ -102,15 +111,6 @@ BUNDLED: list[dict] = [
             "resumes by itself at boot when it was on; one routine pass at a time",
             "live line in the Routine card shows the current chore, round and reason",
             "desktop app with an English per-user installer: native window, no browser tab",
-        ],
-    },
-    {
-        "version": "1.75.0",
-        "date": "2026-12-19",
-        "bullets": [
-            "run clock strip: finished runs by hour of day, busiest hour marked, current hour outlined",
-            "run clock stays local: built from your own history, no request, hidden until a run exists",
-            "160 ms hover lift on the hour bars, all off under reduced motion",
         ],
     },
     {
