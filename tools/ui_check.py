@@ -124,6 +124,37 @@ def main() -> int:
                 check(page.evaluate("() => getComputedStyle(document.body).fontVariantNumeric.includes('tabular-nums')"),
                       "tabular numbers are on")
 
+                # ── UI refresh: skip link, transport bar, live badges, aria ──
+                check(page.locator(".skip-link").count() == 1
+                      and page.get_attribute(".skip-link", "href") == "#main"
+                      and page.locator("main#main").count() == 1,
+                      "skip link points at the main content")
+                check(page.evaluate("() => document.querySelector('#enginePill').closest('#transport') !== null")
+                      and page.locator("#enginePill").count() == 1,
+                      "engine state pill lives in the sticky transport bar")
+                check(page.evaluate("() => document.querySelector('#transport').dataset.state") == "idle"
+                      and "press start engine" in page.inner_text("#transportNote"),
+                      "transport bar starts idle and says what to do next")
+                check(page.inner_text("#engineNow").startswith("idle"),
+                      "engine card carries a plain state sentence")
+                check(page.locator("#navActionCount").inner_text() == "4"
+                      and page.locator("#navTplCount").inner_text() == "4",
+                      "sidebar nav shows action and template counts")
+                check(page.evaluate("() => document.querySelector('#previewLive').hidden === false"),
+                      "live badge shows on the connected preview")
+                check(page.get_attribute("#toasts", "aria-live") == "polite"
+                      and page.get_attribute("#routineStop", "aria-live") == "polite",
+                      "toasts and the routine stop line announce changes")
+                check(page.locator(".brand-mark svg path").count() >= 2,
+                      "brand mark draws the cookie ghost")
+                check(page.locator("#btnEmptyConnect").count() == 1,
+                      "empty preview offers one connect action")
+                check(page.evaluate("""() => {
+                  const rules = [];
+                  for (const s of document.styleSheets) { try { rules.push(...[...s.cssRules].map(r => r.cssText)); } catch (e) {} }
+                  return rules.some(t => t.includes(':focus-visible') && t.includes('outline'));
+                }"""), "stylesheet carries visible focus rings")
+
                 # ── simple / advanced mode: simple by default, toggle, remembered ──
                 check(page.evaluate("() => document.documentElement.dataset.mode") == "simple",
                       "simple mode is the default")
@@ -200,6 +231,10 @@ def main() -> int:
                       return rects.filter(r => r.right > window.innerWidth + 1 || r.left < -1).length;
                     }""")
                     check(clipped == 0, f"no card or button pushed off screen at {vw}x{vh}")
+                    check(page.evaluate("""() => {
+                      const r = document.querySelector('#transport').getBoundingClientRect();
+                      return r.right <= window.innerWidth + 1 && r.left >= -1 && r.height > 20;
+                    }"""), f"transport bar stays on screen at {vw}x{vh}")
                 page.set_viewport_size({"width": 1600, "height": 1000})
                 page.wait_for_timeout(120)
 
@@ -338,6 +373,8 @@ def main() -> int:
                 page.click('#dailyList .daily-item[data-item="energy"]')
                 wait_until(page, "() => document.querySelector('#dailyPill').textContent === '2/8'")
                 check(page.inner_text("#dailyLine") == "2 of 8 done · 6 left", "ticking two items updates the progress line")
+                check(page.evaluate("() => document.querySelector('#dailyBar').style.width") == "25%",
+                      "daily progress bar follows the ticked items")
                 check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true"
                       and "done" in page.get_attribute('#dailyList .daily-item[data-item="login"]', "class"),
                       "a ticked daily is pressed and marked done")
@@ -460,6 +497,10 @@ def main() -> int:
                 check(probe_hits >= 1, f"probe finds at least one hit on the home scene ({probe_hits})")
                 page.click("#btnStart")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                wait_until(page, "() => document.querySelector('#transport').dataset.state === 'running'")
+                check("running" in page.inner_text("#transportNote")
+                      and page.inner_text("#engineNow").startswith("running"),
+                      "transport bar and engine card switch to running")
                 wait_until(page, "() => document.querySelector('#stFires').textContent.includes('×')", timeout=8000)
                 fires = page.inner_text("#stFires")
                 check("play ×" in fires, f"engine fires are counted per action ({fires})")
@@ -483,6 +524,9 @@ def main() -> int:
                 page.click("#btnStop")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'")
                 check(get_json(base, "/api/state")["engine"]["running"] is False, "stop button stops the engine")
+                check(page.evaluate("() => document.querySelector('#transport').dataset.state") == "idle"
+                      and "press start engine" in page.inner_text("#transportNote"),
+                      "transport bar returns to idle after stop")
                 with page.expect_download() as download_info:
                     page.click("#btnLogExport")
                 download = download_info.value
@@ -497,6 +541,9 @@ def main() -> int:
                 wait_until(page, "() => !document.querySelector('#btnPause').disabled")
                 page.click("#btnPause")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'paused (manual)'")
+                wait_until(page, "() => document.querySelector('#transport').dataset.state === 'paused'")
+                check("resume" in page.inner_text("#transportNote"),
+                      "transport bar shows the paused state and the resume hint")
                 paused_state = wait_json(base, "/api/state",
                                          lambda s: s["engine"]["running"] is True and s["engine"]["paused"] is True)
                 check(paused_state["engine"]["running"] is True and paused_state["engine"]["paused"] is True,
@@ -507,6 +554,8 @@ def main() -> int:
                 check(True, "paused pill shows Resume on the button and confirms with a toast")
                 page.click("#btnPause")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                wait_until(page, "() => document.querySelector('#transport').dataset.state === 'running'")
+                check(True, "transport bar returns to running after resume")
                 resumed_state = wait_json(base, "/api/state",
                                           lambda s: s["engine"]["running"] is True and s["engine"]["paused"] is False)
                 check(resumed_state["engine"]["paused"] is False and resumed_state["engine"]["running"] is True,
@@ -974,8 +1023,13 @@ def main() -> int:
                 page.keyboard.press("2")
                 wait_until(page, "() => document.querySelector('#view-actions').classList.contains('active')")
                 check(page.text_content("#viewTitle") == "Actions", "number key switches views")
+                check(page.get_attribute('.nav-btn[data-view="actions"]', "aria-current") == "page"
+                      and page.get_attribute('.nav-btn[data-view="control"]', "aria-current") is None,
+                      "active nav item carries aria-current")
                 page.keyboard.press("1")
                 wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
+                check(page.get_attribute('.nav-btn[data-view="control"]', "aria-current") == "page",
+                      "aria-current follows the view back to control")
 
                 # ── actions editor: add, validation error, save, export, import ──
                 page.click('.nav-btn[data-view="actions"]')
@@ -998,6 +1052,11 @@ def main() -> int:
                     "() => { const h = [...document.querySelectorAll('#actionsTable thead th')]"
                     ".map(t => t.textContent.trim()); return h.indexOf('gate') === h.indexOf('template') + 1; }"),
                     "gate column sits right after the template column")
+                check("4 actions" in page.inner_text("#actionsSummary")
+                      and "4 on" in page.inner_text("#actionsSummary"),
+                      "actions summary names the total and enabled count")
+                check(page.locator(".settings-section-title").count() >= 6,
+                      "engine settings are grouped into named sections")
                 page.click("#btnAddAction")
                 wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 5")
                 last_name = page.locator("#actionsBody tr:last-child .a-name")
@@ -1202,6 +1261,9 @@ def main() -> int:
                 wait_until(page, "() => !document.querySelector('#todayGoalCell').hidden")
                 check(page.inner_text("#todayGoalText").endswith("/ 400 taps"),
                       f"a saved daily tap goal shows today progress ({page.inner_text('#todayGoalText')})")
+                check(page.evaluate("() => { const w = document.querySelector('#todayGoalBar').style.width;"
+                                    " return w.endsWith('%') && parseFloat(w) > 0; }"),
+                      "today goal cell draws a progress bar")
                 check(page.inner_text("#todayGoalPct").endswith("%"),
                       "the goal cell shows the percentage reached today")
                 page.wait_for_timeout(900)
@@ -1430,6 +1492,11 @@ def main() -> int:
                 page.click('.nav-btn[data-view="templates"]')
                 wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 4")
                 check(page.evaluate("() => document.querySelectorAll('#tplGrid .tpl img').length") == 4, "templates grid lists four cards")
+                check(page.locator("#tplGrid .tpl-use").count() == 4
+                      and "used by play" in page.inner_text("#tplGrid"),
+                      "template cards name what uses each crop")
+                check("4 templates" in page.inner_text("#tplViewSummary"),
+                      "templates header counts used and unused crops")
                 # rename the first template: the server repoints config references
                 dialog_text["value"] = "renamed-tpl"
                 page.locator("#tplGrid .tpl .tpl-ren").first.click()
@@ -1624,6 +1691,9 @@ def main() -> int:
                 log_counts = get_json(base, "/api/events?since=0")["events"]
                 kinds = {ev["level"] for ev in log_counts}
                 check("tap" in kinds and "info" in kinds, f"log has info and tap lines ({sorted(kinds)})")
+                tap_count = page.inner_text('#logFilters .filter-btn[data-filter="tap"] .fc')
+                check(tap_count.isdigit() and int(tap_count) >= 1,
+                      f"log filter chips carry live counts ({tap_count})")
                 page.click('#logFilters .filter-btn[data-filter="tap"]')
                 check(page.evaluate(
                     "() => document.querySelector('#log').dataset.filter === 'tap'"

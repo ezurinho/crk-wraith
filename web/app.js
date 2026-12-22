@@ -83,7 +83,12 @@
   /* ── navigation ──────────────────────────────────────────────── */
   function setView(name) {
     state.view = name;
-    $$('.nav-btn').forEach((btn) => btn.classList.toggle('active', btn.dataset.view === name));
+    $$('.nav-btn').forEach((btn) => {
+      const on = btn.dataset.view === name;
+      btn.classList.toggle('active', on);
+      if (on) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+    });
     $$('.view').forEach((section) => section.classList.toggle('active', section.id === `view-${name}`));
     const [title, sub] = VIEWS[name];
     $('#viewTitle').textContent = title;
@@ -131,6 +136,60 @@
   $('#btnMode').addEventListener('click', () => applyMode(state.mode === 'advanced' ? 'simple' : 'advanced', true));
 
   /* ── snapshot rendering ──────────────────────────────────────── */
+  function setNum(sel, value) {
+    const el = $(sel);
+    if (!el) return;
+    const next = String(value);
+    if (el.textContent === next) return;
+    el.textContent = next;
+    el.classList.remove('bump');
+    void el.offsetWidth;
+    el.classList.add('bump');
+  }
+
+  function setTransport(eng, dev) {
+    const bar = $('#transport');
+    if (!bar) return;
+    const running = !!(eng && eng.running);
+    const paused = !!(eng && eng.paused);
+    const dry = !!(eng && eng.dry);
+    const stateName = !dev.connected ? 'offline' : paused ? 'paused' : running ? (dry ? 'dry' : 'running') : 'idle';
+    bar.dataset.state = stateName;
+    bar.classList.toggle('running', running && !paused && !dry);
+    bar.classList.toggle('paused', paused);
+    bar.classList.toggle('dry', running && dry && !paused);
+    const note = $('#transportNote');
+    if (note) {
+      let text;
+      if (!dev.connected) text = 'no device — connect MuMu to start';
+      else if (paused) text = 'paused — press resume to keep going';
+      else if (running && dry) text = 'dry run — matching and logging, no taps';
+      else if (running) text = eng.last_action ? `running — last match ${eng.last_action} at ${Number(eng.last_score || 0).toFixed(2)}` : 'running — waiting for a match';
+      else if (eng && eng.stop_reason) text = `stopped — ${eng.stop_reason}`;
+      else if (eng && eng.ended_at) text = 'stopped by hand — press start engine to go again';
+      else text = 'ready — press start engine';
+      note.textContent = text;
+    }
+    const last = $('#transportLast');
+    if (last) last.textContent = eng && eng.last_action ? `${eng.last_action} · ${Number(eng.last_score || 0).toFixed(2)}` : '—';
+    const fps = $('#transportFps');
+    if (fps) fps.textContent = eng && eng.fps ? Number(eng.fps).toFixed(1) : '0';
+    const navDot = $('#navEngineDot');
+    if (navDot) navDot.className = `nav-badge${running ? (paused ? ' paused' : ' on') : ''}`;
+    const now = $('#engineNow');
+    if (now) {
+      let line;
+      if (!eng) line = 'idle — waiting for a start';
+      else if (paused) line = `paused — ${eng.paused_manual ? 'you pressed pause' : 'the game lost focus'}`;
+      else if (running) line = eng.dry ? 'dry run — matching only, no taps' : (eng.last_action ? `running — last match ${eng.last_action} at ${Number(eng.last_score || 0).toFixed(2)}` : 'running — waiting for a match');
+      else if (eng.stop_reason) line = `stopped — ${eng.stop_reason}`;
+      else if (eng.ended_at) line = 'stopped by hand';
+      else line = 'idle — waiting for a start';
+      now.textContent = line;
+      now.dataset.state = !eng ? 'idle' : paused ? 'paused' : running ? (eng.dry ? 'dry' : 'running') : eng.stop_reason ? 'stopped' : 'idle';
+    }
+  }
+
   function renderSnapshot() {
     const snap = state.snapshot;
     if (!snap) return;
@@ -161,10 +220,10 @@
     if (!eng) {
       pill.textContent = 'idle';
       pill.className = 'pill';
-      $('#stTicks').textContent = '0';
-      $('#stTaps').textContent = '0';
-      $('#stIdle').textContent = '0';
-      $('#stFps').textContent = '0';
+      setNum('#stTicks', '0');
+      setNum('#stTaps', '0');
+      setNum('#stIdle', '0');
+      setNum('#stFps', '0');
       $('#stLast').textContent = '—';
       $('#stTarget').textContent = '—';
       $('#stMissing').textContent = '—';
@@ -185,10 +244,10 @@
         pill.textContent = 'idle';
         pill.className = 'pill';
       }
-      $('#stTicks').textContent = eng.ticks;
-      $('#stTaps').textContent = eng.taps;
-      $('#stIdle').textContent = eng.idle;
-      $('#stFps').textContent = eng.fps ? eng.fps.toFixed(1) : '0';
+      setNum('#stTicks', eng.ticks);
+      setNum('#stTaps', eng.taps);
+      setNum('#stIdle', eng.idle);
+      setNum('#stFps', eng.fps ? eng.fps.toFixed(1) : '0');
       $('#stLast').textContent = eng.last_action
         ? `${eng.last_action} · ${eng.last_score.toFixed(2)}`
         : '—';
@@ -218,6 +277,7 @@
       errEl.textContent = errText;
       setStopReason(eng.stop_reason);
     }
+    setTransport(eng, dev);
     renderRoutine(eng, dev);
     refreshTemplateHealth(snap);
     renderToday(snap.today);
@@ -225,6 +285,10 @@
     renderSchedule(snap);
     if (typeof paintFullAuto === 'function' && fullAutoInfo) paintFullAuto(fullAutoInfo);
     renderStopFrames(snap.stop_frames);
+    const navActions = $('#navActionCount');
+    if (navActions) navActions.textContent = String(((snap.config || {}).actions || []).length);
+    const navTpls = $('#navTplCount');
+    if (navTpls) navTpls.textContent = String((snap.templates || []).length);
     $('#btnStart').disabled = !!(eng && eng.running) || !dev.connected;
     $('#btnStop').disabled = !(eng && eng.running);
     // pause only applies to a live engine; the label flips to Resume while held
@@ -236,8 +300,12 @@
     if (eng && eng.running) $('#dryToggle').checked = !!eng.dry;
 
     // preview
+    const previewBox = $('#preview');
+    const liveBadge = $('#previewLive');
     if (dev.connected) {
       $('#previewEmpty').hidden = true;
+      if (previewBox) previewBox.classList.add('has-stream');
+      if (liveBadge) liveBadge.hidden = false;
       if (!state.streamOn) {
         stream.src = `/api/stream?t=${Date.now()}`;
         state.streamOn = true;
@@ -245,6 +313,8 @@
       $('#previewMeta').textContent = `${dev.width}×${dev.height} · MJPEG live · ${dev.demo ? 'demo feed' : dev.serial}`;
     } else {
       $('#previewEmpty').hidden = false;
+      if (previewBox) previewBox.classList.remove('has-stream');
+      if (liveBadge) liveBadge.hidden = true;
       if (state.streamOn) {
         stream.removeAttribute('src');
         state.streamOn = false;
@@ -339,7 +409,9 @@
     const note = String(run.note || '').trim();
     const selected = runKey(run) === selectedRunKey;
     const pinned = isPinned(run);
+    const kind = !String(run.stop_reason || '').trim() ? 'clean' : ((Number(run.failures) || 0) > 0 ? 'failed' : 'stopped');
     return `<div class="run-row${selected ? ' selected' : ''}${pinned ? ' pinned' : ''}" role="button" tabindex="0" aria-pressed="${selected}" data-run-index="${index}" title="${esc(clockText(run.started_at))} → ${esc(clockText(run.ended_at))}${note ? ` · ${esc(note)}` : ''} · click for details">`
+      + `<span class="run-dot ${kind}" aria-hidden="true"></span>`
       + `<span class="run-time">${esc(clockText(run.ended_at))}</span>`
       + `<span class="run-meta">${seconds.toFixed(1)}s · ${Number(run.taps) || 0} taps · ${Number(run.failures) || 0} fail${rec ? ` · ${rec} rec` : ''}</span>`
       + (tag ? `<span class="run-tag">${esc(tag)}</span>` : '')
@@ -984,6 +1056,7 @@
         ? `stopped — ${reason}`
         : (eng && eng.ended_at ? 'stopped by hand' : 'idle — no stop reason yet');
     stopEl.classList.toggle('done', !running && !!reason);
+    stopEl.classList.toggle('running', running);
     const recent = (eng && eng.recent) || [];
     const history = (eng && eng.history) || [];
     const ctrl = historyControls();
@@ -1104,10 +1177,10 @@
   /* ── today summary strip ─────────────────────────────────────── */
   function renderToday(today) {
     const t = today || {};
-    $('#todayRuns').textContent = String(Number(t.runs) || 0);
-    $('#todayTaps').textContent = String(Number(t.taps) || 0);
+    setNum('#todayRuns', String(Number(t.runs) || 0));
+    setNum('#todayTaps', String(Number(t.taps) || 0));
     const failures = Number(t.failures) || 0;
-    $('#todayFailures').textContent = String(failures);
+    setNum('#todayFailures', String(failures));
     $('#todayFailuresCell').classList.toggle('bad', failures > 0);
     const goal = Number(t.tap_goal) || 0;
     $('#todayGoalCell').hidden = goal <= 0;
@@ -1117,6 +1190,8 @@
       $('#todayGoalPct').textContent = `${pct}%`;
       $('#todayGoalText').textContent = `${tapsNow} / ${goal} taps`;
       $('#todayGoalCell').classList.toggle('ok', tapsNow >= goal);
+      const bar = $('#todayGoalBar');
+      if (bar) bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
     }
   }
 
@@ -1706,6 +1781,27 @@
   }
 
   /* ── log ─────────────────────────────────────────────────────── */
+  function updateLogCounts() {
+    const box = $('#log');
+    if (!box) return;
+    const counts = { all: 0, info: 0, tap: 0, warn: 0, error: 0 };
+    for (const line of box.querySelectorAll('.log-line')) {
+      counts.all += 1;
+      for (const level of ['info', 'tap', 'warn', 'error']) {
+        if (line.classList.contains(level)) counts[level] += 1;
+      }
+    }
+    $$('#logFilters .filter-btn').forEach((btn) => {
+      let badge = btn.querySelector('.fc');
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'fc';
+        btn.appendChild(badge);
+      }
+      badge.textContent = String(counts[btn.dataset.filter] || 0);
+    });
+  }
+
   function appendLog(events) {
     const box = $('#log');
     const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 24;
@@ -1718,6 +1814,7 @@
       box.appendChild(line);
     }
     while (box.children.length > 400) box.firstElementChild.remove();
+    updateLogCounts();
     if (stick) box.scrollTop = box.scrollHeight;
   }
 
@@ -1751,6 +1848,7 @@
   $('#btnClearLog').addEventListener('click', () => {
     const box = $('#log');
     box.innerHTML = '<div class="log-empty">log cleared</div>';
+    updateLogCounts();
   });
 
   /* ── device + engine controls ────────────────────────────────── */
@@ -1817,6 +1915,8 @@
       btn.disabled = false;
     }
   });
+
+  if ($('#btnEmptyConnect')) $('#btnEmptyConnect').addEventListener('click', () => $('#btnAutoConnect').click());
 
   $('#btnConnect').addEventListener('click', async () => {
     const raw = $('#portInput').value.trim();
@@ -2488,6 +2588,11 @@
     cfg.actions.forEach((action, index) => body.appendChild(actionRow(action, index, cfg.actions.length)));
     $('#actionsEmpty').hidden = cfg.actions.length > 0;
     $('#actionsTable').hidden = cfg.actions.length === 0;
+    const summary = $('#actionsSummary');
+    if (summary) {
+      const on = cfg.actions.filter((a) => a.enabled).length;
+      summary.textContent = `${cfg.actions.length} ${cfg.actions.length === 1 ? 'action' : 'actions'} · ${on} on`;
+    }
     updateHint();
   }
 
@@ -3192,27 +3297,50 @@
   /* ── templates grid ──────────────────────────────────────────── */
   let templatesKey = '';
 
+  function templateUsage(name) {
+    const cfg = (state.snapshot && state.snapshot.config) || {};
+    const used = [];
+    for (const action of cfg.actions || []) {
+      if (action.template === name) used.push(action.name);
+      if (action.gate_template === name) used.push(`gate of ${action.name}`);
+    }
+    if (cfg.stop_template === name) used.push('stop');
+    if (cfg.quiet_template === name) used.push('quiet');
+    return used;
+  }
+
   function renderTemplates(list) {
-    const key = list.map((t) => `${t.name}:${t.updated}`).join('|');
+    const usage = new Map(list.map((t) => [t.name, templateUsage(t.name)]));
+    const key = list.map((t) => `${t.name}:${t.updated}:${(usage.get(t.name) || []).join(',')}`).join('|');
     if (key === templatesKey) return;
     templatesKey = key;
 
     const grid = $('#tplGrid');
     grid.innerHTML = '';
     $('#tplEmpty').hidden = list.length > 0;
+    const usedCount = list.filter((t) => (usage.get(t.name) || []).length).length;
+    const summary = $('#tplViewSummary');
+    if (summary) {
+      summary.textContent = list.length
+        ? `${list.length} ${list.length === 1 ? 'template' : 'templates'} · ${usedCount} used · ${list.length - usedCount} unused`
+        : 'no templates yet';
+    }
     for (const tpl of list) {
+      const used = usage.get(tpl.name) || [];
+      const useText = used.length ? `used by ${used.join(', ')}` : 'unused';
       const card = document.createElement('div');
       card.className = 'tpl';
       card.innerHTML = `
         <div class="tpl-thumb">
           <img src="/api/templates/${encodeURIComponent(tpl.name)}?t=${tpl.updated}" alt="${esc(tpl.name)}" loading="lazy">
+          <span class="tpl-use${used.length ? ' on' : ''}">${esc(useText)}</span>
         </div>
         <div class="tpl-info">
           <div class="tpl-name" title="${esc(tpl.name)}">${esc(tpl.name)}.png</div>
           <span class="tpl-dims">${tpl.width}×${tpl.height}</span>
           <div class="tpl-actions">
-            <button class="btn sm icon ghost tpl-ren" title="Rename template">✎</button>
-            <button class="btn sm icon ghost danger tpl-del" title="Delete template">✕</button>
+            <button class="btn sm icon ghost tpl-ren" title="Rename template" aria-label="Rename ${esc(tpl.name)}">✎</button>
+            <button class="btn sm icon ghost danger tpl-del" title="Delete template" aria-label="Delete ${esc(tpl.name)}">✕</button>
           </div>
         </div>`;
       card.querySelector('.tpl-ren').addEventListener('click', async () => {
@@ -3597,6 +3725,8 @@
     if (pill) pill.textContent = `${day.done.length}/${DAILY_ITEMS.length}`;
     const line = $('#dailyLine');
     if (line) line.textContent = dailyLine(day.done.length);
+    const bar = $('#dailyBar');
+    if (bar) bar.style.width = `${Math.round((day.done.length / DAILY_ITEMS.length) * 100)}%`;
     const card = $('#dailyCard');
     if (card) card.dataset.done = String(day.done.length);
   }
@@ -3688,6 +3818,7 @@
   initMode();
   setView('control');
   paintDaily();
+  updateLogCounts();
   loadUpdate(false);
   autoCheckUpdate(true);
   pollState();

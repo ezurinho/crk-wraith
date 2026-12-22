@@ -23,10 +23,10 @@ match → `input tap`, with a FastAPI + vanilla JS dashboard. Version lives in
 | `crkwraith/events.py` | `EventLog` ring buffer |
 | `crkwraith/demo.py` | `DemoDevice` 1280×720 synthetic screen, package `com.devsisters.ck` |
 | `crkwraith/cli.py` | entry point (port 8791) |
-| `web/` | `index.html`, `style.css`, `app.js` — no build step; Control column carries the Routine card (run routine once, step timeline, stop reason, run history) |
+| `web/` | `index.html`, `style.css`, `app.js` — no build step; sticky transport bar (engine state + Start / Stop / Pause), Control column carries the Engine, Device, Routine (run routine once, step timeline, stop reason, run history), Auto, Daily and Probe cards; Actions view groups settings into six named sections; Templates cards show usage badges |
 | `tools/crk_speed.lua` | GameGuardian 2.5× speed script |
 | `tools/ui_check.py`, `render_dashboard.py`, `demo_server.py`, `seed_demo.py` | headless Chromium e2e checks and 1920/1366 renders against a throwaway `--demo` server |
-| `tests/` | pytest suite (649 tests across forty-two files) |
+| `tests/` | pytest suite (660 tests across forty-three files) |
 | `docs/` | `ARCHITECTURE.md`, `TEMPLATE_GUIDE.md`, `renders/` |
 | `config/`, `templates/` | runtime state, gitignored |
 
@@ -37,8 +37,8 @@ pip install -r requirements.txt
 python -m crkwraith --autoconnect            # dashboard on http://127.0.0.1:8791/
 python -m crkwraith --demo                   # synthetic device, no emulator
 python -m crkwraith --demo --no-browser --port 8792
-python -m pytest -q                          # 649 tests
-python tools/ui_check.py                     # headless end-to-end dashboard check (344 checks)
+python -m pytest -q                          # 660 tests
+python tools/ui_check.py                     # headless end-to-end dashboard check (371 checks)
 python tools/render_dashboard.py             # dark renders at 1920x1080, 1366x768 and 1280x800
 ```
 
@@ -60,7 +60,7 @@ with Playwright and runs `python tools/ui_check.py`.
 - **Engine semantics.** First enabled action in config order that matches above its threshold and is off cooldown wins the tick. A matched-but-cooling action counts as activity (not idle). Target = `tap` override, else centre + `offset`, then ± `tap_jitter_px`. Stop reasons are strings in `stats.stop_reason` and surface in `/api/state`. Stuck recovery (`stuck_after_ticks`, `recover_max`, `recover_tap` / `recover_taps` sequence) taps a blind point after N idle ticks, bounded per run; `quiet_template` marks an expected idle screen (battle) so it never trips. `max_failures` caps consecutive failed ticks; per-action `settle_ms` overrides `post_tap_ms`; `stats.stop_kind` names how the run ended. `stats.recent` keeps the last 12 steps and `Engine.history()` the last 20 finished runs; `/api/routine/run` resets the scene when the device has `reset_scene()` and fails closed when the routine cannot end.
 - **Probe must agree with the engine.** It uses the same `best_score`, the same scale, the same ROI, and returns the predicted tap point (tap override, else centre + offset). Adding a match feature means routing it through `matcher.py` so both get it.
 - **Web has no build step.** `web/index.html` loads `/assets/style.css` and `/assets/app.js`. Escape anything inserted via `innerHTML` with the `esc()` helper. State polls every 600 ms, events every 800 ms, cursor-based. No frameworks, no bundler.
-- **Visual rules.** Dark by default; RGB is an optional skin through `:root[data-theme="rgb"]` and the animated `--crk-hue` (static under reduce-motion, saved in `localStorage` `crk-theme`). No gradients, no box-shadow/text-shadow accents. Labels are lowercase through CSS `text-transform`, numbers use `tabular-nums`. Transitions touch only `transform`/`opacity` at 120–220 ms; `prefers-reduced-motion: reduce` disables animation and transitions. `tools/ui_check.py` asserts these rules, keep it passing.
+- **Visual rules.** Dark by default; RGB is an optional skin through `:root[data-theme="rgb"]` and the animated `--crk-hue` (static under reduce-motion, saved in `localStorage` `crk-theme`). No gradients, no box-shadow/text-shadow accents. Labels are lowercase through CSS `text-transform`, numbers use `tabular-nums`. Transitions touch only `transform`/`opacity` at 120–220 ms (`.btn` transitions stay transform/opacity only); `prefers-reduced-motion: reduce` disables animation and transitions. The UI refresh layer lives at the end of `style.css`: warm dark tokens (`--panel`, `--panel-2`, `--line`, `--text`, `--muted`, `--dim`), the cookie-ghost brand mark, the sticky transport bar (`#transport` with `data-state` idle / running / paused / dry / offline), skip link, `:focus-visible` rings, `aria-current` on the active nav button, `aria-live` on `#toasts` and `#routineStop`, and progress bars for the daily checklist and today goal. Keep the existing CSS hook lines that tests pin; add overrides at the end instead of rewriting them. `tools/ui_check.py` asserts these rules, keep it passing.
 - **Update check.** `crkwraith/changelog.py` owns parsing and the GitHub lookup; `/api/update` must never 500 on network errors (they go into `error`). Do not add network calls without `check=true`.
 - **Renders.** `python tools/render_dashboard.py` writes `docs/renders/{control,actions}-{1920x1080,1366x768}.png` plus `rgb-1920x1080.png`; look at them before pushing UI changes. The actions table has a 1260 px minimum width and scrolls inside its card on narrow screens.
 - **Tests.** New behaviour gets a test in the matching file: `test_config.py` for validation/round-trip, `test_matcher.py` for scoring/ROI, `test_engine.py` for loop behaviour (use a seeded `random.Random` when jitter is involved and a demo/tmp device), `test_probe.py` for probe rows, `test_server.py` for routes with `TestClient` + `AppState(tmp_path, demo=True)`. Never hit a real emulator in tests.
