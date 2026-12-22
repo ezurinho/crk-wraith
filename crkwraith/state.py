@@ -24,6 +24,7 @@ from .probe import check_templates, probe_actions
 from .report import breakdown_history, build_report, render_markdown
 from .scheduler import day_allowed, in_window, next_clock_at, next_eligible_at, parse_times
 from .templates import TemplateStore
+from .updater import Updater
 from .webhook import WebhookNotifier
 
 MAX_PIXEL_DIM = 8192
@@ -104,6 +105,7 @@ class AppState:
             self.fullauto.tick()
         if self.engine is not None and self.config.schedule_enabled:
             self._next_run_at = time.time()      # schedule was on: resume it as soon as the server is up
+        self.updater = Updater(self)
 
     # -- scheduler counter on disk --------------------------------------
     def _load_scheduled_runs(self) -> int:
@@ -417,6 +419,7 @@ class AppState:
 
     def shutdown(self) -> None:
         """Stop the scheduler and the engine before the server process exits."""
+        self.updater.stop()
         self.scheduler_stop()
         with self._lock:
             engine = self.engine
@@ -1168,4 +1171,5 @@ class AppState:
                 "today": self._today_summary(),
                 "event": self._event_summary(),
                 "stop_frames": self.list_stop_frames(),
+                "updater": self.updater.status_dict(),
             }

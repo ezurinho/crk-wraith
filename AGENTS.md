@@ -18,15 +18,17 @@ match → `input tap`, with a FastAPI + vanilla JS dashboard. Version lives in
 | `crkwraith/state.py` | `AppState` composition root + `StateError`: scheduler thread (`schedule_tick`, `scheduler_start/stop`), webhook notifier + `webhook_test`, stop-frame save/list/name-check, today summary |
 | `crkwraith/scheduler.py` | pure clock helpers: `parse_hhmm`, `in_window`, `seconds_to_window`, `next_eligible_at` |
 | `crkwraith/webhook.py` | `webhook_payload`, `post_webhook` (3 s timeout, never raises), `WebhookNotifier` (off-thread delivery, log-once failures, `test`) |
-| `crkwraith/changelog.py` | short changelog parser, bundled fallback, optional GitHub latest-release check |
-| `crkwraith/server.py` | FastAPI app, routes (`/api/update`), MJPEG generator, lifespan shutdown |
+| `crkwraith/changelog.py` | short changelog parser, bundled fallback, GitHub latest-release check, download + SHA-256/size/digest checks |
+| `crkwraith/updater.py` | auto-update: pick the asset (Setup exe when frozen, source zip from source), download + verify, source file swap and rollback, hidden PowerShell helper for the installed app, background check/install loop, pending marker |
+| `crkwraith/updater_helper.py` | hidden helper for source runs: wait for the app to exit, swap files, start the app, roll back when it dies |
+| `crkwraith/server.py` | FastAPI app, routes (`/api/update`, `/api/update/apply`, `/api/update/download`), MJPEG generator, lifespan shutdown |
 | `crkwraith/events.py` | `EventLog` ring buffer |
 | `crkwraith/demo.py` | `DemoDevice` 1280×720 synthetic screen, package `com.devsisters.ck` |
 | `crkwraith/cli.py` | entry point (port 8791) |
 | `web/` | `index.html`, `style.css`, `app.js` — no build step; sticky transport bar (engine state + Start / Stop / Pause), Control column carries the Engine, Device, Routine (run routine once, step timeline, stop reason, run history), Auto, Daily and Probe cards; Actions view groups settings into six named sections; Templates cards show usage badges |
 | `tools/crk_speed.lua` | GameGuardian 2.5× speed script |
 | `tools/ui_check.py`, `render_dashboard.py`, `demo_server.py`, `seed_demo.py` | headless Chromium e2e checks and 1920/1366 renders against a throwaway `--demo` server |
-| `tests/` | pytest suite (660 tests across forty-three files) |
+| `tests/` | pytest suite (689 tests across forty-four files) |
 | `docs/` | `ARCHITECTURE.md`, `TEMPLATE_GUIDE.md`, `renders/` |
 | `config/`, `templates/` | runtime state, gitignored |
 
@@ -37,8 +39,8 @@ pip install -r requirements.txt
 python -m crkwraith --autoconnect            # dashboard on http://127.0.0.1:8791/
 python -m crkwraith --demo                   # synthetic device, no emulator
 python -m crkwraith --demo --no-browser --port 8792
-python -m pytest -q                          # 660 tests
-python tools/ui_check.py                     # headless end-to-end dashboard check (371 checks)
+python -m pytest -q                          # 689 tests
+python tools/ui_check.py                     # headless end-to-end dashboard check (375 checks)
 python tools/render_dashboard.py             # dark renders at 1920x1080, 1366x768 and 1280x800
 ```
 

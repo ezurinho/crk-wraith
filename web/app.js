@@ -357,6 +357,7 @@
       pollFails = 0;
       setServerDown(false);
       renderSnapshot();
+      syncUpdater();
     } catch (err) {
       // dashboard stays up; after two misses say so instead of freezing silently
       pollFails += 1;
@@ -3577,6 +3578,38 @@
       pill.dataset.state = 'idle';
       pillLabel.textContent = 'update';
     }
+    // 1.86.0: auto-update row: the server downloads, checks the SHA-256, installs and restarts.
+    const up = info.updater || {};
+    const upState = up.state || 'idle';
+    const upBusy = upState === 'checking' || upState === 'downloading' || upState === 'verifying' || upState === 'installing';
+    const applyBox = $('#updApply');
+    const applyText = $('#updApplyText');
+    const applyBtn = $('#btnUpdateApply');
+    if (applyBox && applyText && applyBtn) {
+      const upLatest = up.latest || info.latest || '';
+      const upLines = {
+        checking: 'checking github for a newer version…',
+        downloading: `downloading v${upLatest}…`,
+        verifying: `checking the SHA-256 of v${upLatest}…`,
+        installing: `installing v${upLatest} — the app restarts by itself`,
+        ready: up.message || `v${upLatest} is ready`,
+        waiting: up.message || `v${upLatest} is out — waiting for the bot to stop`,
+      };
+      let applyLine = upLines[upState] || '';
+      let applyClass = 'update-apply-text';
+      if (upState === 'error' && up.error) {
+        applyLine = `update failed: ${up.error}`;
+        applyClass = 'update-apply-text err';
+      } else if (!applyLine) {
+        applyLine = up.auto ? 'updates install by themselves when the bot is idle' : 'auto update is off — press update now';
+      }
+      applyText.textContent = applyLine;
+      applyText.className = applyClass;
+      applyBox.hidden = !fresh && upState === 'idle';
+      applyBtn.hidden = upBusy;
+      applyBtn.disabled = upBusy;
+      applyBtn.textContent = upState === 'error' ? 'try again' : 'update now';
+    }
     const entries = (info.changelog || []).slice(0, 4);
     const rows = entries.map((entry, index) => {
       const bullets = entry.bullets || [];
@@ -3621,6 +3654,20 @@
     } catch (err) {
       toast(`update info failed: ${err.message}`, 'err');
     }
+  }
+
+  // 1.86.0: the snapshot carries the updater status; repaint the panel only when it changes.
+  let updaterSeen = '';
+  function syncUpdater() {
+    const up = state.snapshot && state.snapshot.updater;
+    if (!up || !state.update) return;
+    const cur = state.update.updater || {};
+    const key = [up.state || 'idle', up.latest || '', up.message || '', up.error || ''].join('|');
+    if (key === updaterSeen) return;
+    if (Number(up.at || 0) < Number(cur.at || 0)) return;
+    updaterSeen = key;
+    state.update.updater = up;
+    renderUpdate();
   }
 
   /* ── automatic update check (1.74.0) ───────────────────────────── */
@@ -3804,6 +3851,29 @@
       state.updateBusy = false;
       btn.disabled = false;
       btn.textContent = 'check github';
+    }
+  });
+
+  $('#btnUpdateApply').addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    if (state.updateBusy) return;
+    state.updateBusy = true;
+    const btn = $('#btnUpdateApply');
+    btn.disabled = true;
+    btn.textContent = 'starting…';
+    try {
+      const res = await api('/api/update/apply', { method: 'POST' });
+      if (state.update && res) {
+        state.update.updater = Object.assign({}, state.update.updater || {}, res);
+        renderUpdate();
+      }
+      if (res && res.ok === false && res.error) toast('update failed: ' + res.error, 'err');
+    } catch (err) {
+      toast('update failed: ' + err.message, 'err');
+      btn.disabled = false;
+      btn.textContent = 'update now';
+    } finally {
+      state.updateBusy = false;
     }
   });
 

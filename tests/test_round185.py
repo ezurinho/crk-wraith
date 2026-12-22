@@ -205,7 +205,7 @@ def test_auto_card_has_session_field_and_toggle_honours_it():
     assert ".auto-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));" in css
     assert html.index('class="auto-fields"') < html.index('id="autoDailyRounds"') < html.index('id="autoRounds"') < html.index('class="toggle auto-launch"')
     assert "autoRounds" in check and "full_auto_rounds" in check
-    assert __version__ == "1.85.0"
+    assert __version__ == "1.86.0"
 
 
 if __name__ == "__main__":

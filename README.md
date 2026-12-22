@@ -6,12 +6,12 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.85.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-660%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.86.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-689%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.85.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.86.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
@@ -86,6 +86,7 @@ Actions / Schedule / Config / History tables — no remote assets.
 - **Fires per action** — the Engine card shows `fires — play ×3 · claim ×1`, counted every time an action fires (dry run included; a `tap_all` batch counts once).
 - **RGB panel theme** — the `rgb` button switches the accent set to a hue that animates across brand mark, slider knobs, probe bars and the 1 px shell frame (`@property --crk-hue`, 12 s loop). Dark is the default; the choice is saved in `localStorage` (`crk-theme`). Under `prefers-reduced-motion: reduce` the hue stays fixed and no transition or animation runs.
 - **Automatic update check** — the dashboard checks GitHub by itself on open, every 10 minutes, and when the window regains focus or the tab becomes visible again (throttled to one automatic check per minute). When a newer release exists the pill shows `update vX.Y.Z`, the tab title becomes `update vX.Y.Z · CRK Wraith`, and a toast says `update vX.Y.Z is out · open update`; when the version is current or the check fails nothing shows. The server caches the last good answer for 60 s (`update_info(..., use_cache=True)`), so focus bursts never burn the GitHub rate limit.
+- **Auto-update** — the app updates itself: on boot and every 10 minutes it asks GitHub for the latest release, downloads the right file (Setup exe when installed, source zip from source), checks the SHA-256 against the release checksum file and the GitHub API digest and size, checks the file contents, then installs and restarts. The installed app runs the Setup exe hidden from a PowerShell helper; source runs swap the app files with a hidden Python helper and keep user data, `.venv` and `.git`. A failed install rolls back to the old version; a bad file fails closed and is deleted. While the bot is running the update waits. The update panel has `update now` and shows the live state.
 - **Update button** — `update` opens a short changelog (newest four versions, max three bullets each) and the download link points at the real release asset plus `SHA256SUMS-crk.txt`; **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
 - **Daily checklist** — the card under Routine lists the eight Cookie Run: Kingdom dailies (login reward + mail, spend energy below cap, daily quests, free shop pulls, guild check-in, arena tickets, guild battle, event dailies). Click to tick; the line reads `2 of 8 done · 6 left` or `all done today · next reset at midnight`; saved in `localStorage` (`crk-daily-v1`) with the local date so a new day starts fresh; **reset** clears today. Local only, visible in Simple and Advanced.
 - **Headless report** — `python -m crkwraith --report --home <dir>` prints the run report markdown for that home (config, actions, schedule, today, persisted run history, templates, stop frames) and exits 0; `--report-json` prints the same report as JSON and `--report-html` prints it as the
@@ -107,7 +108,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.85.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.86.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The dashboard opens in its own native window (WebView2). No browser tab and no fixed port.
 
@@ -560,7 +561,9 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | GET | `/assets/{asset}` | `style.css`, `app.js` from `web/` |
 | GET | `/api/state` | Version, device, engine stats, templates, config (`no-store`) |
 | GET | `/api/adb` | Detected adb path and whether one was found |
-| GET | `/api/update?check=false` | `{version, changelog, latest, update_available, url, checked, error, download_url, checksum_url, asset, via}`; `check=true` asks GitHub `releases/latest` (4 s timeout, errors returned in `error`); the asset URL and `SHA256SUMS-crk.txt` come from the release assets, and when the API fails the releases page redirect supplies the tag |
+| GET | `/api/update?check=false` | `{version, changelog, latest, update_available, url, checked, error, download_url, checksum_url, asset, size, digest, installer_url, installer_asset, installer_size, installer_digest, installer_checksum_url, via, updater}`; `check=true` asks GitHub `releases/latest` (4 s timeout, errors returned in `error`); the asset URLs, sizes and API digests come from the release assets, and when the API fails the releases page redirect supplies the tag |
+| POST | `/api/update/apply` | Start the auto-update in the background (`updater.apply()`): `{ok, state, latest, message, error}`; progress shows in `GET /api/update` and `/api/state` `updater` |
+| POST | `/api/update/download` | Download the newer source zip to a temp folder and check its SHA-256, size, GitHub digest and `__version__`: `{ok, path, asset, sha256, bytes, latest, error}` |
 | POST | `/api/device/connect` | `{ adb_path?, port? }` |
 | GET | `/api/frame` | Current frame, JPEG |
 | GET | `/api/stream` | MJPEG live feed |
@@ -640,14 +643,15 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 660 tests
+python -m pytest -q   # 689 tests
 ```
 
-660 tests across forty-three files:
+689 tests across forty-four files:
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_ui_refresh.py` | 11 | UI refresh hooks: dark colour-scheme meta and skip link, transport bar ids and state helpers, cookie-ghost brand mark, nav badges and `aria-current`, focus rings and skip-link styles, no gradients or glows, six named settings sections with sticky table header and save bar, template usage badges, live log counts and progress bars, `aria-live` regions and icon labels, ui_check coverage |
 | `tests/test_round185.py` | 8 | rounds this session: session label clamps, settings text session line, driver status reports the limit, plan stops after the session limit, config round-trip and clamp, live sync on `set_config` keeping an explicit start override, `/api/fullauto/start` without body uses the saved limit, Auto card field and toggle pins, version 1.85.0 |
+| `tests/test_round186.py` | 29 | auto-update: release asset `size` and `digest`, `parse_digest` and allowed URLs, asset choice for frozen and source, zip version/files/path checks, installer `MZ` check, download digest/size/cap/URL checks, source and frozen `download_update`, source swap keeps data/.venv/.git, swap rollback, restore, helper flow and rollback, pending marker boot reconcile, pid helpers, helper main, updater install/busy/error/boot/apply/auto loop, server endpoints, UI hooks, release workflows, CLI/desktop hooks, version and docs |
 | `tests/test_round184.py` | 7 | this week cell: week text with all parts, singular and partial parts, empty and junk, ISO week rollover on the plan, driver keeps week counters across days and exposes `week_report`, Auto card cell and version pin 1.84.0, update reads keep the newest answer |
 | `tests/test_round183.py` | 5 | copy settings in the Auto card: summary with switches and today's budget, unlimited and done, junk clamping, driver status carries `settings_report`, button and handler |
 | `tests/test_round176.py` | 9 | full auto plan order and repeat, bounded rounds, driver start / wait / next, device wait and error retry, stop, state persistence and boot resume, API routes, web toggle |
@@ -687,7 +691,7 @@ python -m pytest -q   # 660 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 371 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 375 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 
@@ -814,6 +818,17 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.86.0 changes
+
+- **Auto-update installs by itself** — the server checks GitHub on boot and every 10 minutes (`crkwraith/updater.py`; off in `--demo` and `--routine`). When a newer release exists it picks the Setup exe for the installed desktop app (frozen) or the source zip for a source run, downloads it to `updates/<ver>/`, checks the SHA-256 against `SHA256SUMS.txt` / `SHA256SUMS-crk.txt` and against the GitHub API asset `digest` and `size`, checks the file (the zip must hold the expected `__version__` and safe paths; the installer must be a Windows `MZ` program), then installs and restarts. No manual steps.
+- **Installed app runs the Setup exe hidden** — a hidden PowerShell helper waits for the app to exit, copies the app folder to `CRK Wraith.update-old`, runs `CRK-Wraith-Setup-<ver>.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS=no /SP-`, restores the backup and starts the old app when the installer fails, and starts the new app when it works.
+- **Source runs swap their own files** — `crkwraith/updater_helper.py` waits for the app to exit, moves the old app files to `<folder>.old`, moves the new files in, starts the new app and rolls back when it exits with an error. User data (`config/`, `templates/`, `reports/`, `profiles/`), `.venv/` and `.git/` are never touched.
+- **Fail closed** — only https links on GitHub hosts (loopback http for local checks), the checksum file and the GitHub digest must agree, the size must match, downloads have a size cap, and a bad file is deleted and never installed. While the bot is running the update waits; a manual `update now` says `the bot is running - stop it first`.
+- **Update panel** — new `update now` button and live status (`checking`, `downloading vX.Y.Z…`, `checking the SHA-256 of vX.Y.Z…`, `installing vX.Y.Z — the app restarts by itself`, errors). `POST /api/update/apply` starts it; `GET /api/update` and `GET /api/state` carry the `updater` block.
+- **Pending marker** — `updates/pending.json` is written before the install; the next boot cleans the backup and old update files after a good update, or logs that the update did not finish and rolled back.
+- **Every tag gets both files** — `windows-release.yml` now also runs on `v*.*.*` tags, and both release workflows wait up to two minutes for the release created by ezurinho.
+- **Fixed** — `swap_program` replaced the whole program folder (it would delete user data on a source run); the new source swap only touches app files. The download had no size cap, no URL check, no GitHub digest cross-check and no version check inside the zip.
 
 ## What 1.85.0 changes
 

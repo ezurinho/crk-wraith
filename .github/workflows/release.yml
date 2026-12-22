@@ -90,6 +90,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="${GITHUB_REF_NAME#v}"
+          for attempt in $(seq 1 30); do
+            if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then break; fi
+            sleep 4
+          done
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "::error::Release $GITHUB_REF_NAME is missing. Create it as ezurinho with the tag, then rerun this workflow."
             exit 1

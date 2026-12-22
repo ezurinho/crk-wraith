@@ -110,6 +110,8 @@ def main(argv: list[str] | None = None) -> int:
         warning = f"warning: --host {args.host} exposes the dashboard beyond this PC (the API has no auth)"
         print(warning, file=sys.stderr)
         state.log.warn(warning)
+    if not state.demo:
+        state.updater.start()
     app = create_app(state, host=args.host)
     if args.desktop or (getattr(sys, "frozen", False) and not args.no_browser):
         from .desktop import run_desktop
@@ -119,5 +121,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"CRK Wraith {__version__} · {url} · home {home}")
     if not args.no_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    config = uvicorn.Config(app, host=args.host, port=args.port, log_level="warning", timeout_graceful_shutdown=3)
+    server = uvicorn.Server(config)
+    state.updater.set_exit_hook(lambda: setattr(server, "should_exit", True), hard_exit=True)
+    server.run()
     return 0

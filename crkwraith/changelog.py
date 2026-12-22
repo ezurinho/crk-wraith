@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.86.0",
+        "date": "2026-12-22",
+        "bullets": [
+            "auto-update now installs new versions by itself: download, SHA-256 check, install, restart",
+            "installed app runs the Setup file silently; source runs swap files and keep config, templates and reports",
+            "bad files, wrong versions and broken installs fail closed and roll back to the old version",
+        ],
+    },
+    {
         "version": "1.85.0",
         "date": "2026-12-22",
         "bullets": [
@@ -55,15 +64,6 @@ BUNDLED: list[dict] = [
             "left today cell in the Auto card: rounds left in the daily budget plus an ETA (6 left Â· ~14m)",
             "budget_text() builds the text on the server and travels in the full auto status as budget_left",
             "unlimited, done today and no-pace-yet cases stay plain",
-        ],
-    },
-    {
-        "version": "1.81.0",
-        "date": "2026-12-21",
-        "bullets": [
-            "export day: downloads crk-wraith-auto-<day>.csv with one row per auto decision (day, time, state, detail)",
-            "day_csv() builds the CSV on the server; the status carries it with the file name in day_export",
-            "an empty day shows a toast and downloads nothing",
         ],
     },
     {
@@ -178,19 +178,57 @@ def changelog_entries() -> list[dict]:
     return parsed or [dict(item) for item in BUNDLED]
 
 
+def parse_digest(value: str) -> str:
+    """'sha256:<hex>' or a bare 64-char hex -> lowercase hex; anything else -> ''."""
+    text = str(value or "").strip().lower()
+    if text.startswith("sha256:"):
+        text = text[len("sha256:"):]
+    if len(text) == 64 and all(ch in "0123456789abcdef" for ch in text):
+        return text
+    return ""
+
+
+def is_allowed_url(url: str) -> bool:
+    """Only https on github.com hosts, or http on this PC (tests and local checks)."""
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(str(url or "").strip())
+    except ValueError:
+        return False
+    host = (parts.hostname or "").lower()
+    if not host:
+        return False
+    if parts.scheme == "https":
+        return host == "github.com" or host.endswith(".github.com") or host.endswith(".githubusercontent.com")
+    if parts.scheme == "http":
+        return host in {"127.0.0.1", "localhost", "::1"}
+    return False
+
+
+def _asset_size(item: dict) -> int:
+    size = item.get("size")
+    return max(0, int(size)) if isinstance(size, int) and not isinstance(size, bool) else 0
+
+
 def _release_assets(data: dict, latest: str) -> dict:
     """Pick the installer, the source zip and their checksum assets out of a GitHub release payload.
 
-    An installed desktop app needs the installer (``CRK-Wraith-Setup-<ver>.exe``); its
-    SHA-256 lives in ``SHA256SUMS.txt``. The source zip hash lives in
-    ``SHA256SUMS-crk.txt``. Each checksum file is picked by name, so the order in
-    which the API returns the assets never matters.
+    An installed desktop app needs the installer (CRK-Wraith-Setup-<ver>.exe); its
+    SHA-256 lives in SHA256SUMS.txt. The source zip hash lives in SHA256SUMS-crk.txt.
+    Each checksum file is picked by name, so the order in which the API returns the
+    assets never matters. The API asset size and digest (sha256) travel too, so the
+    updater can check both.
     """
     assets = data.get("assets") if isinstance(data, dict) else None
     zip_url = ""
     asset_name = ""
+    zip_size = 0
+    zip_digest = ""
     setup_url = ""
     setup_name = ""
+    setup_size = 0
+    setup_digest = ""
     setup_sums_url = ""
     zip_sums_url = ""
     if isinstance(assets, list):
@@ -205,8 +243,10 @@ def _release_assets(data: dict, latest: str) -> dict:
             if low.endswith(".zip") and not zip_url:
                 if name == f"crk-wraith-{latest}.zip" or not asset_name:
                     zip_url, asset_name = url, name
+                    zip_size, zip_digest = _asset_size(item), parse_digest(str(item.get("digest") or ""))
             elif low.endswith(".exe") and "setup" in low and not setup_url:
                 setup_url, setup_name = url, name
+                setup_size, setup_digest = _asset_size(item), parse_digest(str(item.get("digest") or ""))
             elif "sha256" in low:
                 if "crk" in low:
                     zip_sums_url = zip_sums_url or url
@@ -223,8 +263,12 @@ def _release_assets(data: dict, latest: str) -> dict:
         "download_url": zip_url,
         "checksum_url": checksum_url,
         "asset": asset_name,
+        "size": zip_size,
+        "digest": zip_digest,
         "installer_url": setup_url,
         "installer_asset": setup_name,
+        "installer_size": setup_size,
+        "installer_digest": setup_digest,
         "installer_checksum_url": setup_sums_url,
     }
 
@@ -301,8 +345,12 @@ def update_info(check: bool = False, use_cache: bool = False) -> dict:
         "download_url": "",
         "checksum_url": "",
         "asset": "",
+        "size": 0,
+        "digest": "",
         "installer_url": "",
         "installer_asset": "",
+        "installer_size": 0,
+        "installer_digest": "",
         "installer_checksum_url": "",
         "via": "",
     }
@@ -329,8 +377,12 @@ def update_info(check: bool = False, use_cache: bool = False) -> dict:
     info["download_url"] = str(result.get("download_url") or "")
     info["checksum_url"] = str(result.get("checksum_url") or "")
     info["asset"] = str(result.get("asset") or "")
+    info["size"] = int(result.get("size") or 0)
+    info["digest"] = str(result.get("digest") or "")
     info["installer_url"] = str(result.get("installer_url") or "")
     info["installer_asset"] = str(result.get("installer_asset") or "")
+    info["installer_size"] = int(result.get("installer_size") or 0)
+    info["installer_digest"] = str(result.get("installer_digest") or "")
     info["installer_checksum_url"] = str(result.get("installer_checksum_url") or "")
     info["via"] = str(result.get("via") or "")
     return info
@@ -346,11 +398,14 @@ def fetch_checksums(text: str) -> dict[str, str]:
     return out
 
 
-def download_and_verify(download_url: str, checksum_url: str, dest_dir: Path, timeout: float = 30.0) -> dict:
-    """Download the update archive and its SHA256SUMS.txt, verify the SHA-256, keep it only when it matches.
+def download_and_verify(download_url: str, checksum_url: str, dest_dir: Path, timeout: float = 30.0,
+                        expected_sha256: str = "", expected_size: int = 0, max_bytes: int = 0) -> dict:
+    """Download the update file and its SHA256SUMS file, check the SHA-256, keep it only when it matches.
 
-    Never raises: returns ``{ok, path, asset, sha256, bytes, error}``. A mismatch or a
-    missing checksum removes the partial file so a bad archive is never installed.
+    Never raises: returns {ok, path, asset, sha256, bytes, error}. A mismatch, a
+    wrong size, a file that is too big or a missing checksum removes the partial file
+    so a bad update is never installed. expected_sha256 (the GitHub asset digest)
+    and expected_size are cross-checked when given; two sources must agree.
     """
     import hashlib
     import os
@@ -359,37 +414,57 @@ def download_and_verify(download_url: str, checksum_url: str, dest_dir: Path, ti
     dest = Path(dest_dir)
     dest.mkdir(parents=True, exist_ok=True)
     asset = str(download_url or "").rsplit("/", 1)[-1].split("?")[0]
+
     def fail(error: str, sha: str = "", size: int = 0) -> dict:
         return {"ok": False, "path": "", "asset": asset, "sha256": sha, "bytes": size, "error": error}
 
     if not download_url or not checksum_url or not asset:
         return fail("the release has no download or checksum link")
+    if not is_allowed_url(download_url) or not is_allowed_url(checksum_url):
+        return fail("the update link is not a trusted https github link")
     if asset in {".", ".."} or "/" in asset or "\\" in asset:
         return fail("the release asset name is not a safe file name")
+    expected_api = ""
+    if expected_sha256:
+        expected_api = parse_digest(expected_sha256)
+        if not expected_api:
+            return fail("the release digest is not valid")
+    limit = max(0, int(max_bytes or 0))
+    want_size = max(0, int(expected_size or 0))
     headers = {"User-Agent": f"crk-wraith/{__version__}"}
     final = dest / asset
     partial = dest / (asset + ".part")
     try:
         req = urllib.request.Request(checksum_url, headers=headers)
         with urllib.request.urlopen(req, timeout=timeout) as res:
-            sums = fetch_checksums(res.read().decode("utf-8", errors="replace"))
+            raw_sums = res.read(65537)
+        if len(raw_sums) > 65536:
+            return fail("SHA256SUMS.txt is too big")
+        sums = fetch_checksums(raw_sums.decode("utf-8", errors="replace"))
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         return fail(f"could not read SHA256SUMS.txt: {exc}")
     expected = sums.get(asset)
     if not expected:
         return fail(f"SHA256SUMS.txt has no line for {asset}")
+    if expected_api and expected_api != expected:
+        return fail("the release checksum file and the github digest do not match")
     digest = hashlib.sha256()
     size = 0
     try:
         req = urllib.request.Request(download_url, headers=headers)
         with urllib.request.urlopen(req, timeout=timeout) as res, partial.open("wb") as out:
+            length = res.headers.get("Content-Length") if getattr(res, "headers", None) is not None else None
+            if limit and length and str(length).isdigit() and int(length) > limit:
+                raise ValueError(f"the update file is too big ({length} bytes)")
             while True:
                 chunk = res.read(1 << 16)
                 if not chunk:
                     break
+                size += len(chunk)
+                if limit and size > limit:
+                    raise ValueError(f"the update file is bigger than {limit} bytes")
                 out.write(chunk)
                 digest.update(chunk)
-                size += len(chunk)
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         partial.unlink(missing_ok=True)
         return fail(f"download failed: {exc}", size=size)
@@ -397,6 +472,12 @@ def download_and_verify(download_url: str, checksum_url: str, dest_dir: Path, ti
     if got != expected:
         partial.unlink(missing_ok=True)
         return fail(f"sha256 mismatch for {asset}: expected {expected}, got {got}", sha=got)
+    if expected_api and got != expected_api:
+        partial.unlink(missing_ok=True)
+        return fail(f"sha256 mismatch for {asset}: github digest {expected_api}, got {got}", sha=got)
+    if want_size and size != want_size:
+        partial.unlink(missing_ok=True)
+        return fail(f"size mismatch for {asset}: expected {want_size}, got {size}", sha=got, size=size)
     os.replace(partial, final)
     return {"ok": True, "path": str(final), "asset": asset, "sha256": got, "bytes": size, "error": ""}
 

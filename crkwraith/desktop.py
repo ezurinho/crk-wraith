@@ -134,6 +134,9 @@ def run_desktop(state, title: str = APP_TITLE) -> int:
     try:
         window = webview.create_window(title, server.url, width=WINDOW_SIZE[0], height=WINDOW_SIZE[1],
                                        min_size=MIN_SIZE, background_color=BG)
+        updater = getattr(state, "updater", None)
+        if updater is not None:
+            updater.set_exit_hook(window.destroy, hard_exit=True)
         try:
             webview.start()
         except Exception as exc:
