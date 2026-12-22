@@ -96,6 +96,15 @@ def main() -> int:
                     route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
 
                 page.route("**/api/update?check=1", auto_update_route)
+                apply_state = {"calls": 0}
+
+                def apply_update_route(route):
+                    apply_state["calls"] += 1
+                    body = {"ok": True, "state": "downloading", "latest": "9.9.9",
+                            "message": "downloading v9.9.9...", "error": "", "at": 9999999999}
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
+
+                page.route("**/api/update/apply", apply_update_route)
                 errors: list[str] = []
                 expected_400: list[str] = []
 
@@ -348,6 +357,14 @@ def main() -> int:
                       f"update panel also links its SHA256SUMS.txt ({upd_links})")
                 check("asset CRK-Wraith-Setup-9.9.9.exe" in page.inner_text("#updList"),
                       "update panel names the installer asset")
+                check(page.locator("#btnUpdateApply").is_visible(), "update now button shows for a newer release")
+                apply_text = page.inner_text("#updApplyText")
+                check("update now" in apply_text or "updates install by themselves" in apply_text,
+                      "auto-update row explains what happens by itself")
+                page.click("#btnUpdateApply")
+                wait_until(page, "() => document.querySelector('#updApplyText').textContent.includes('downloading v9.9.9')")
+                check(apply_state["calls"] == 1, "update now asks the server to install the newer release")
+                check(page.locator("#btnUpdateApply").is_hidden(), "the update button hides while the install runs")
                 check(page.locator("#todayStrip .today-cell:visible").count() == 3,
                       "today strip shows three header cells while the goal is off")
                 check(page.locator("#todayStrip").inner_text().count("today") == 3, "today cells are labelled runs, taps and failures")

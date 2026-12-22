@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.86.0 — 2026-12-22
+
+### Added
+
+- **Auto-update installs by itself** — the server checks GitHub on boot and every 10 minutes (`crkwraith/updater.py`). When a newer release exists it downloads the right file, checks the SHA-256 against `SHA256SUMS-crk.txt` (source zip) or `SHA256SUMS.txt` (Setup exe) and against the GitHub API asset `digest` and `size`, then installs and restarts the app. No manual steps.
+- **Installed desktop app updates with the Setup exe** — the checked `CRK-Wraith-Setup-<ver>.exe` runs hidden with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS=no /SP-` from a hidden PowerShell helper. The helper waits for the app to exit, backs up the app folder, rolls back when the installer fails, then starts the app again.
+- **Source runs update their own files** — the checked `crk-wraith-<ver>.zip` is unpacked to `updates/`, the helper swaps the app files after the app exits, keeps `config/`, `templates/`, `reports/`, `profiles/`, `.venv/` and `.git/`, starts the new app and rolls back when it exits with an error.
+- **Fail closed at every step** — only https links on GitHub hosts (loopback http for local checks); the release checksum file and the GitHub digest must agree; the size must match; the zip must hold the expected `__version__`; archive paths must stay inside the folder; downloads have a size cap. A bad file is deleted and never installed.
+- **Update panel: update now + live status** — the panel shows `update now` and the live state (checking, downloading, checking the SHA-256, installing, errors). `POST /api/update/apply` starts it; `GET /api/update` and `/api/state` carry the `updater` block.
+- **Pending marker and rollback note** — before installing, the updater writes `updates/pending.json`. On the next boot the app cleans the old backup and update files after a good update, or logs that the update did not finish and rolled back.
+- **Every tag gets both files** — `windows-release.yml` now also runs on `v*.*.*` tags, and both release workflows wait up to two minutes for the release created by ezurinho.
+
+### Changed
+
+- `download_and_verify` now takes `expected_sha256`, `expected_size` and `max_bytes`, checks the URLs, and refuses an archive that is too big or disagrees with the GitHub digest.
+- `crkwraith/changelog.py` `_release_assets` and `update_info` carry `size`, `digest`, `installer_size` and `installer_digest` from the GitHub API.
+- `crkwraith/updater.py` and `crkwraith/updater_helper.py` are new; the old `swap_program` stays for existing tests and the source swap lives in `updater.py`.
+- Auto-update is off in `--demo` and `--routine` runs so UI checks and renders never hit GitHub.
+
+### Fixed
+
+- `swap_program` replaced the whole program folder, which would delete user data on a source run; the new source swap only touches the app files and keeps user data, `.venv` and `.git`.
+- The update download had no size cap, no URL check, no GitHub digest cross-check and no version check inside the zip.
+
+### Tests
+
+- `tests/test_round186.py` covers the release asset digest and size, download checks (URL, size cap, digest mismatch, wrong size), zip version and path checks, source swap and rollback, the helper flow with a fake app, the frozen PowerShell helper, the updater status and exit hook, the server endpoints, the UI hooks, and the release workflows.
+- Version pins in `tests/test_round180.py` to `tests/test_round185.py` move to 1.86.0; the bundled changelog starts with 1.86.0, 1.85.0, 1.84.2 and 1.83.0.
+
 ## 1.85.0 — 2026-12-22
 
 ### Added

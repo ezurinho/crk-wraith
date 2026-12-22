@@ -8,6 +8,8 @@ build step. Everything travels through `adb` — no root, no device-side agent.
 
 - `changelog.py` — short changelog parser (`parse_changelog`, max 4 versions, max 3 bullets each, markdown stripped), bundled fallback list, and `check_latest()` (GitHub `releases/latest`, 4 s timeout, errors returned as `{ok: False, error}`). `update_info(check)` powers `GET /api/update`: without `check=true` it never touches the network.
 
+- `updater.py` — real auto-update. `pick_asset` picks the installer (frozen app) or the source zip (source run); `download_update` downloads and checks SHA-256, size, GitHub digest, zip `__version__` and installer `MZ`; `apply_source_swap` / `restore_source_swap` move only the app files and keep user data, `.venv` and `.git`; `write_frozen_helper` builds the hidden PowerShell helper that runs the Setup exe silently and rolls back on failure; `Updater` runs the background check/install loop, the manual `apply()` and the `pending.json` boot reconcile. `updater_helper.py` is the hidden helper process for source runs.
+
 | Module | Responsibility | State it owns |
 |---|---|---|
 | `crkwraith/adb.py` | Find adb, attach to a MuMu instance (`127.0.0.1:16384 + 32·n`), read `wm size`, capture (`screencap` raw or `-p` PNG), read the focused package from `dumpsys window`, `input tap`. `decode_raw_screencap` parses the raw RGBA buffer. | `Device.size`, `Device.connected`. Raises `AdbError` on any adb or emulator failure. |

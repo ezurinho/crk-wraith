@@ -24,6 +24,7 @@ from .report import (breakdown_history, build_diagnostics, build_report, compare
 )
 from .report_html import render_html
 from .state import AppState, StateError
+from .updater import download_update
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 BOUNDARY = "crkframe"
@@ -158,14 +159,16 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
 
     @app.get("/api/update")
     def api_update(check: bool = Query(default=False)) -> dict:
-        return update_info(check=bool(check), use_cache=True)
+        info = update_info(check=bool(check), use_cache=True)
+        updater = getattr(state, "updater", None)
+        if updater is not None:
+            info["updater"] = updater.status_dict()
+        return info
 
     @app.post("/api/update/download")
     def api_update_download() -> dict:
-        """Download the newer release archive and verify its SHA-256 against SHA256SUMS.txt."""
+        """Download the newer source zip, check its SHA-256 and version, keep it only when it matches."""
         import tempfile
-
-        from .changelog import download_and_verify
 
         info = update_info(check=True, use_cache=True)
         if not info.get("update_available"):
@@ -173,9 +176,17 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         latest = str(info.get("latest") or "latest")
         safe = re.sub(r"[^0-9A-Za-z._-]", "_", latest).strip(".") or "latest"
         target = Path(tempfile.gettempdir()) / "crk-wraith-update" / safe
-        result = download_and_verify(info.get("download_url", ""), info.get("checksum_url", ""), target)
+        result = download_update(info, target, mode="source")
         result["latest"] = str(info.get("latest") or "")
         return result
+
+    @app.post("/api/update/apply")
+    def api_update_apply() -> dict:
+        """Start the auto-update in the background: check, download, verify, install and restart."""
+        updater = getattr(state, "updater", None)
+        if updater is None:
+            return {"ok": False, "state": "error", "error": "auto-update is not ready", "message": ""}
+        return updater.apply()
 
     # -- device --------------------------------------------------------
     @app.post("/api/device/connect")

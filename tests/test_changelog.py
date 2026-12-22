@@ -150,8 +150,12 @@ def test_check_latest_parses_a_release_payload(monkeypatch):
         "download_url": "https://github.com/ezurinho/crk-wraith/releases/download/v1.6.0/crk-wraith-1.6.0.zip",
         "checksum_url": "",
         "asset": "crk-wraith-1.6.0.zip",
+        "size": 0,
+        "digest": "",
         "installer_url": "https://github.com/ezurinho/crk-wraith/releases/download/v1.6.0/CRK-Wraith-Setup-1.6.0.exe",
         "installer_asset": "CRK-Wraith-Setup-1.6.0.exe",
+        "installer_size": 0,
+        "installer_digest": "",
         "installer_checksum_url": "",
     }
 
