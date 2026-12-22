@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.85.0 — 2026-12-22
+
+### Added
+
+- **Rounds this session in the Auto card** — new field next to *Rounds per day* (`#autoRounds`, 0–1000; 0 = until you turn it off). Saved in the config as `full_auto_rounds` (the field already existed, now exposed), so the top bot stops by itself after that many rounds in one session (`finished N rounds`); the `round` cell shows `2 / 5` while a limit is set.
+- **Copy settings carries the session limit** — `settings_text()` adds a line `rounds this session unlimited|N` (helper `session_label()`), and `GET /api/fullauto/state` `settings_report` includes it.
+
+### Fixed
+
+- **Auto card settings now apply live** — saving config through `PUT /api/config` calls `_sync_fullauto_config()` and updates the running plan's daily budget, launch switch and (only when the value changed) the session round limit. Before, changes only took effect after restarting full auto; an explicit `/api/fullauto/start` rounds override is still kept when other settings are saved.
+- **Full auto toggle honours the saved session limit** — the page sent a hardcoded `{rounds: 0}` on start, overriding `full_auto_rounds`; it now posts without a body so the server uses the saved value. The copy buttons refresh their text right after an auto setting is saved.
+- **Bundled changelog cap** — 1.85.0 replaced 1.80.0 inside the 12-entry cap; 1.79.0, 1.78.0, 1.75.0, 1.74.0 and 1.72.0 stay.
+
+### Tests
+
+- `tests/test_round185.py` (8 tests): session label clamps, settings text session line, driver status carries the limit, plan stops after the session limit, config round-trip and clamp, live sync on `set_config` including the explicit start override, `/api/fullauto/start` without body uses the saved limit, Auto card field/toggle/template pins and version 1.85.0.
+- `tools/ui_check.py` adds 3 checks (field exists, 2 saves and reaches copy settings, 0 reads unlimited).
+
 ## 1.84.2 — 2026-12-21
 
 ### Fixed

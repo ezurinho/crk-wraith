@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.85.0",
+        "date": "2026-12-22",
+        "bullets": [
+            "rounds this session field in the Auto card: top bot stops after N rounds in one session",
+            "fixed: Auto card settings apply to the running top bot at once; toggle honours the saved limit",
+            "copy settings adds the session limit; changelog cap keeps 1.79.0, 1.78.0 and 1.72.0",
+        ],
+    },
+    {
         "version": "1.84.2",
         "date": "2026-12-21",
         "bullets": [
@@ -55,15 +64,6 @@ BUNDLED: list[dict] = [
             "export day: downloads crk-wraith-auto-<day>.csv with one row per auto decision (day, time, state, detail)",
             "day_csv() builds the CSV on the server; the status carries it with the file name in day_export",
             "an empty day shows a toast and downloads nothing",
-        ],
-    },
-    {
-        "version": "1.80.0",
-        "date": "2026-12-21",
-        "bullets": [
-            "copy day: a plain-text summary of today's auto day goes to the clipboard",
-            "the summary carries day, rounds against the budget, passes, time today, sessions and last stop",
-            "day_report() builds the text on the server and travels in the full auto status",
         ],
     },
     {

@@ -171,6 +171,10 @@ class AppState:
             self._save_active(cfg)
             self.config = cfg
         self._sync_schedule_after_config(old, cfg)
+        # 1.85: Auto card settings apply to the running top bot right away.
+        self._sync_fullauto_config()
+        if self.fullauto is not None and old.full_auto_rounds != cfg.full_auto_rounds:
+            self.fullauto.plan.rounds = int(getattr(cfg, "full_auto_rounds", 0) or 0)
         self.log.info(f"config saved — {len(cfg.actions)} actions, tick {cfg.tick_ms} ms")
         return cfg.to_json()
 

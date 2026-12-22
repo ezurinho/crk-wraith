@@ -75,6 +75,7 @@ def test_settings_text_full_day_and_switches():
     assert text == (
         "crk wraith auto settings\n"
         "rounds per day 10 · open the game if closed yes\n"
+        "rounds this session unlimited\n"
         "today 2 / 10 · 8 left · ~40m\n"
     )
 
@@ -83,20 +84,22 @@ def test_settings_text_unlimited_launch_off_and_done():
     assert settings_text(0, 3, 500.0, False) == (
         "crk wraith auto settings\n"
         "rounds per day unlimited · open the game if closed no\n"
+        "rounds this session unlimited\n"
         "today 3 / unlimited · unlimited\n"
     )
-    assert settings_text(4, 4, 600.0, True).splitlines()[2] == "today 4 / 4 · done today"
-    assert settings_text(6, 1, 0.0, True).splitlines()[2] == "today 1 / 6 · 5 left"
+    assert settings_text(4, 4, 600.0, True).splitlines()[3] == "today 4 / 4 · done today"
+    assert settings_text(6, 1, 0.0, True).splitlines()[3] == "today 1 / 6 · 5 left"
 
 
 def test_settings_text_clamps_junk():
     junk = settings_text("x", "-4", "oops", True)  # type: ignore[arg-type]
     assert junk.splitlines()[1] == "rounds per day unlimited · open the game if closed yes"
-    assert junk.splitlines()[2] == "today 0 / unlimited · unlimited"
+    assert junk.splitlines()[2] == "rounds this session unlimited"
+    assert junk.splitlines()[3] == "today 0 / unlimited · unlimited"
     junk2 = settings_text(None, None, None, False)  # type: ignore[arg-type]
     assert junk2.splitlines()[1].endswith("open the game if closed no")
     # The day line always matches the left today cell text.
-    assert settings_text(10, 2, 600.0, True).splitlines()[2].endswith("8 left · ~40m")
+    assert settings_text(10, 2, 600.0, True).splitlines()[3].endswith("8 left · ~40m")
 
 
 def test_driver_status_carries_settings_report():
@@ -122,7 +125,7 @@ def test_auto_card_has_copy_settings_and_version():
     assert "fullAutoInfo.settings_report" in app
     assert "settings summary copied" in app
     assert "autoCopySettings" in check and "settings_report" in check
-    assert __version__ == "1.84.2"
+    assert __version__ == "1.85.0"
 
 
 if __name__ == "__main__":

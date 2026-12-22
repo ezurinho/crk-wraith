@@ -1289,7 +1289,7 @@
   $('#fullAuto').addEventListener('change', async (ev) => {
     const on = ev.target.checked;
     try {
-      const info = await api(on ? '/api/fullauto/start' : '/api/fullauto/stop', { method: 'POST', body: on ? { rounds: 0 } : undefined });
+      const info = await api(on ? '/api/fullauto/start' : '/api/fullauto/stop', { method: 'POST' });
       paintFullAuto(info);
       toast(on ? 'full auto on' : 'full auto off', 'ok');
     } catch (err) {
@@ -1302,6 +1302,7 @@
       const cfg = await api('/api/config');
       await api('/api/config', { method: 'PUT', body: Object.assign({}, cfg, patch) });
       toast('auto settings saved', 'ok');
+      await refreshFullAuto();
     } catch (err) {
       toast(err.message, 'err');
     }
@@ -1311,6 +1312,8 @@
       const cfg = await api('/api/config');
       const daily = $('#autoDailyRounds');
       if (daily && document.activeElement !== daily) daily.value = cfg.full_auto_daily_rounds ?? 0;
+      const session = $('#autoRounds');
+      if (session && document.activeElement !== session) session.value = cfg.full_auto_rounds ?? 0;
       const launch = $('#autoLaunch');
       if (launch) launch.checked = cfg.full_auto_launch ?? true;
     } catch (err) { /* settings stay as they are */ }
@@ -1320,6 +1323,12 @@
     const n = Math.max(0, Math.min(1000, Math.round(Number(ev.target.value || 0))));
     ev.target.value = n;
     saveAutoConfig({ full_auto_daily_rounds: n });
+  });
+  const autoRounds = $('#autoRounds');
+  if (autoRounds) autoRounds.addEventListener('change', (ev) => {
+    const n = Math.max(0, Math.min(1000, Math.round(Number(ev.target.value || 0))));
+    ev.target.value = n;
+    saveAutoConfig({ full_auto_rounds: n });
   });
   const autoLaunch = $('#autoLaunch');
   if (autoLaunch) autoLaunch.addEventListener('change', (ev) => saveAutoConfig({ full_auto_launch: ev.target.checked }));

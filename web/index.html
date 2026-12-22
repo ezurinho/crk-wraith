@@ -299,11 +299,18 @@
               <div class="kv"><span>next</span><code id="autoNext">turn full auto on</code></div>
               <div class="kv"><span>last decision</span><code id="autoLast">idle — nothing started yet</code></div>
               <div class="auto-settings">
-                <label class="field">
-                  <span>Rounds per day (0 = unlimited)</span>
-                  <input class="input sm" id="autoDailyRounds" type="number" min="0" max="1000" step="1">
-                  <span class="muted">the top bot stops by itself after this many rounds in a day</span>
-                </label>
+                <div class="auto-fields">
+                  <label class="field">
+                    <span>Rounds per day (0 = unlimited)</span>
+                    <input class="input sm" id="autoDailyRounds" type="number" min="0" max="1000" step="1">
+                    <span class="muted">the top bot stops by itself after this many rounds in a day</span>
+                  </label>
+                  <label class="field">
+                    <span>Rounds this session (0 = until you turn it off)</span>
+                    <input class="input sm" id="autoRounds" type="number" min="0" max="1000" step="1">
+                    <span class="muted">stops after this many rounds in one session</span>
+                  </label>
+                </div>
                 <label class="toggle auto-launch" title="open Cookie Run: Kingdom over adb when another app is in front">
                   <input type="checkbox" id="autoLaunch">
                   <span class="track"></span>

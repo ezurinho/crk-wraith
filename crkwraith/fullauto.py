@@ -171,12 +171,23 @@ def budget_text(rounds_today, daily_rounds, seconds: float) -> str:
     return f"{left} left"
 
 
-def settings_text(daily_rounds, rounds_today, seconds: float, launch_enabled: bool = True) -> str:
+def session_label(rounds) -> str:
+    """Label for the session round limit: 'unlimited' or '5' (clamped 0..1000)."""
+    try:
+        value = max(0, min(1000, int(float(rounds or 0))))
+    except (TypeError, ValueError):
+        value = 0
+    return str(value) if value else "unlimited"
+
+
+def settings_text(daily_rounds, rounds_today, seconds: float, launch_enabled: bool = True,
+                  session_rounds=0) -> str:
     """Plain-text summary of the auto settings, for the copy settings button.
 
     Line one names the summary, line two carries the two Auto card switches
-    (rounds per day and open the game if closed) and line three the day so
-    far with the same budget text the left today cell shows.
+    (rounds per day and open the game if closed), line three the session
+    round limit and line four the day so far with the same budget text the
+    left today cell shows.
     """
 
     def _count(value) -> int:
@@ -194,6 +205,7 @@ def settings_text(daily_rounds, rounds_today, seconds: float, launch_enabled: bo
     return "\n".join([
         "crk wraith auto settings",
         f"rounds per day {per_day} · open the game if closed {launch}",
+        f"rounds this session {session_label(session_rounds)}",
         f"today {spent} · {left}",
     ]) + "\n"
 
@@ -493,7 +505,8 @@ class FullAutoDriver:
         plan = self.plan
         return dict(self.plan.status(), awaiting=self._awaiting, game_wait_s=self._game_wait,
                     settings_report=settings_text(plan.daily_rounds, plan.rounds_today,
-                                                  plan.seconds_today, self._launch_enabled))
+                                                  plan.seconds_today, self._launch_enabled,
+                                                  plan.rounds))
 
     def _say(self, line: str) -> None:
         log = getattr(self._state, "log", None)

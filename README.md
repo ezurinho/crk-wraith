@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.84.2-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-617%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.85.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-625%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.84.2-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.85.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.84.2: Auto card with day stats, **left today**, **this week** and **copy day**, **copy settings** and **export day**): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.85.0: Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -103,7 +103,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.84.2.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.85.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The dashboard opens in its own native window (WebView2). No browser tab and no fixed port.
 
@@ -639,9 +639,10 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 python -m pytest -q   # 563 tests
 ```
 
-563 tests across thirty-three files:
+625 tests across forty-two files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round185.py` | 8 | rounds this session: session label clamps, settings text session line, driver status reports the limit, plan stops after the session limit, config round-trip and clamp, live sync on `set_config` keeping an explicit start override, `/api/fullauto/start` without body uses the saved limit, Auto card field and toggle pins, version 1.85.0 |
 | `tests/test_round184.py` | 7 | this week cell: week text with all parts, singular and partial parts, empty and junk, ISO week rollover on the plan, driver keeps week counters across days and exposes `week_report`, Auto card cell and version pin 1.84.0, update reads keep the newest answer |
 | `tests/test_round183.py` | 5 | copy settings in the Auto card: summary with switches and today's budget, unlimited and done, junk clamping, driver status carries `settings_report`, button and handler |
 | `tests/test_round176.py` | 9 | full auto plan order and repeat, bounded rounds, driver start / wait / next, device wait and error retry, stop, state persistence and boot resume, API routes, web toggle |
@@ -808,6 +809,14 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.85.0 changes
+
+- **Rounds this session in the Auto card** — new field (`#autoRounds`, 0–1000; 0 = until you turn it off) next to *Rounds per day*. It saves as `full_auto_rounds` and the top bot stops by itself after that many rounds in one session (`finished N rounds`); the `round` cell shows `2 / 5` while a limit is set. Researched against Cookie Funbot, CookieRunBot, XRobotmon and MuMu's built-in recorder (which has the same "execute xx times" stop condition): see [docs/research/round-1.85.0.md](docs/research/round-1.85.0.md).
+- **Fixed: Auto card settings apply live** — saving through `PUT /api/config` now syncs the running top bot at once: daily budget, `open the game if closed` and the session round limit (only when its value changed, so an explicit `/api/fullauto/start` `rounds` override still wins when other settings change). The copy buttons refresh right after a save.
+- **Fixed: full auto toggle honours the saved session limit** — the page posted a hardcoded `{rounds: 0}` on start, overriding the config; it now posts without a body and the server uses `full_auto_rounds`.
+- **Copy settings includes the session limit** — `settings_text()` adds `rounds this session unlimited|N` (helper `session_label()`) and `settings_report` carries it.
+- **Bundled changelog cap** — 1.85.0 replaced 1.80.0 inside the 12-entry cap; 1.79.0, 1.78.0, 1.75.0, 1.74.0 and 1.72.0 stay.
 
 ## What 1.84.2 changes
 

@@ -859,6 +859,23 @@ def main() -> int:
                       and settings_state["settings_report"] == copied_settings,
                       "full auto state carries the settings summary the button copies")
 
+                # ── rounds this session: saved in the config, applied live and shown in copy settings ──
+                check(page.locator("#autoRounds").count() == 1,
+                      "rounds this session field sits in the Auto card")
+                page.fill("#autoRounds", "2")
+                page.dispatch_event("#autoRounds", "change")
+                wait_json(base, "/api/config", lambda c: c.get("full_auto_rounds") == 2)
+                session_state = wait_json(base, "/api/fullauto/state",
+                                          lambda s: "rounds this session 2" in s.get("settings_report", ""))
+                check("rounds this session 2" in session_state["settings_report"],
+                      "rounds this session saves to the config and reaches copy settings")
+                page.fill("#autoRounds", "0")
+                page.dispatch_event("#autoRounds", "change")
+                wait_json(base, "/api/config", lambda c: c.get("full_auto_rounds") == 0)
+                wait_json(base, "/api/fullauto/state",
+                          lambda s: "rounds this session unlimited" in s.get("settings_report", ""))
+                check(True, "rounds this session 0 saves back and reads unlimited")
+
                 # ── export day: the Auto card downloads today's decisions as CSV ──
                 check(page.locator("#autoExportDay").count() == 1,
                       "export day button sits next to copy day")
