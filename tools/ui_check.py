@@ -192,12 +192,24 @@ def main() -> int:
                       "simple mode hides the advanced views")
                 check(page.evaluate("() => getComputedStyle(document.querySelector('.card.log-card')).display") == "none",
                       "simple mode hides the log card")
+                page.evaluate("() => { document.querySelector('#historyCompare').hidden = false; }")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#historyCompare')).display") == "none",
+                      "simple mode hides the deep history sections")
+                page.evaluate("() => { document.querySelector('#historyCompare').hidden = true; }")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.auto-settings')).display") == "none",
+                      "simple mode hides the auto fine settings")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#btnResetStats')).display") == "none",
+                      "simple mode hides the reset counters button")
                 page.click("#btnMode")
                 wait_until(page, "() => document.documentElement.dataset.mode === 'advanced'")
                 check(page.inner_text("#btnMode") == "advanced" and page.get_attribute("#btnMode", "aria-pressed") == "true",
                       "mode button switches to advanced")
                 check(page.evaluate("() => getComputedStyle(document.querySelector('.nav-btn[data-view=\"actions\"]')).display") != "none",
                       "advanced mode shows the other views")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.auto-settings')).display") != "none",
+                      "advanced mode shows the auto fine settings")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#btnResetStats')).display") != "none",
+                      "advanced mode shows the reset counters button")
                 check(page.evaluate("() => localStorage.getItem('crk-mode')") == "advanced", "advanced choice saved")
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
@@ -247,6 +259,48 @@ def main() -> int:
                       f"({css['btnDur'] + css['navDur'] + css['knobDur'] + css['viewDur']})")
                 check({p.strip() for p in css["btnProps"].split(",")} <= {"transform", "opacity"},
                       f"button transitions only transform and opacity ({css['btnProps']})")
+
+                # ── 1.90.0 polish: type scale, state colours, aliases, chevron ──
+                polish = page.evaluate("""() => {
+                  const g = (sel, prop, pseudo) => getComputedStyle(document.querySelector(sel), pseudo || null)[prop];
+                  const root = getComputedStyle(document.documentElement);
+                  return {
+                    title: parseFloat(g('.topbar h1', 'fontSize')),
+                    cardTitle: parseFloat(g('.card-title', 'fontSize')),
+                    section: parseFloat(g('.settings-section-title', 'fontSize')),
+                    marker: g('.settings-section-title', 'backgroundColor', '::before'),
+                    accent: root.getPropertyValue('--accent').trim(),
+                    border: root.getPropertyValue('--border').trim(),
+                    surface: root.getPropertyValue('--surface-2').trim(),
+                    fg: root.getPropertyValue('--fg').trim(),
+                    danger: root.getPropertyValue('--danger').trim(),
+                    dayChip: g('.day-chip.on', 'color'),
+                    chevron: g('select.input', 'backgroundImage'),
+                    modeDot: g('#btnMode', 'backgroundColor', '::before'),
+                  };
+                }""")
+                check(polish["title"] >= 24, f"page title is the biggest type on the page ({polish['title']}px)")
+                check(polish["cardTitle"] >= 14.5 and polish["cardTitle"] < polish["title"],
+                      f"card titles sit below the page title ({polish['cardTitle']}px)")
+                check(polish["section"] >= 11.5, f"section titles are readable ({polish['section']}px)")
+                check(polish["marker"] not in ("rgba(0, 0, 0, 0)", "transparent"),
+                      f"section titles carry an accent marker ({polish['marker']})")
+                check(all(polish[k] for k in ("accent", "border", "surface", "fg", "danger")),
+                      "old css variable names resolve to theme tokens")
+                check("255, 179, 71" in polish["dayChip"],
+                      f"active day chips use the accent colour ({polish['dayChip']})")
+                check("url(" in polish["chevron"], "select inputs draw a chevron")
+                check("255, 179, 71" in polish["modeDot"],
+                      f"mode toggle shows an accent dot in advanced ({polish['modeDot']})")
+                idle_border = page.evaluate("() => getComputedStyle(document.querySelector('#transport')).borderColor")
+                page.evaluate("() => { document.querySelector('#transport').dataset.state = 'offline'; }")
+                offline_border = page.evaluate("() => getComputedStyle(document.querySelector('#transport')).borderColor")
+                page.evaluate("() => { document.querySelector('#transport').dataset.state = 'idle'; }")
+                check(offline_border != idle_border, f"transport bar shows an offline border ({offline_border})")
+                page.evaluate("() => { document.querySelector('#btnStart').dataset.busy = '1'; }")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#btnStart')).animationName") == "busy-pulse",
+                      "busy buttons pulse while a request runs")
+                page.evaluate("() => { delete document.querySelector('#btnStart').dataset.busy; }")
 
                 # ── layout: nothing overflows or leaves the screen from 1024 up to 1920 ──
                 for vw, vh in ((1920, 1080), (1366, 768), (1280, 800), (1024, 768)):

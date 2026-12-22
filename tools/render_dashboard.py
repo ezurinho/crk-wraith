@@ -63,6 +63,15 @@ def seed_event(base: str) -> None:
         res.read()
 
 
+def _hide_chrome(page, hidden: bool) -> None:
+    """Hide the sticky top bar, the skip link and toasts so element shots stay clean."""
+    page.evaluate(
+        "(hidden) => { for (const sel of ['.topbar', '.skip-link', '.toasts']) {"
+        " const el = document.querySelector(sel); if (el) el.style.visibility = hidden ? 'hidden' : ''; } }",
+        hidden,
+    )
+
+
 def main() -> int:
     from playwright.sync_api import sync_playwright
 
@@ -95,12 +104,14 @@ def main() -> int:
                     overflow = page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth")
                     if overflow:
                         raise SystemExit(f"horizontal overflow at {tag}")
-                    page.screenshot(path=str(OUT / f"control-{tag}.png"))
                     routine_card = page.locator(".card", has=page.locator("#historyBreakdown"))
                     routine_card.scroll_into_view_if_needed()
                     page.wait_for_timeout(120)
-                    page.evaluate("() => { const bar = document.querySelector('.topbar'); if (bar) bar.style.visibility = 'hidden'; }")
+                    _hide_chrome(page, True)
                     routine_card.screenshot(path=str(OUT / f"routine-{tag}.png"))
+                    _hide_chrome(page, False)
+                    page.evaluate("() => window.scrollTo(0, 0)")
+                    page.wait_for_timeout(120)
                     page.screenshot(path=str(OUT / f"control-{tag}.png"))
                     page.click("#runsBody .run-row")
                     page.wait_for_function("() => !document.querySelector('#runDetail').hidden && !!document.querySelector('#runNote')")
@@ -110,10 +121,12 @@ def main() -> int:
                     page.wait_for_function("() => [...document.querySelectorAll('.toast.ok')]"
                                             ".some(t => t.textContent.includes('run journal saved'))")
                     page.wait_for_timeout(280)
+                    _hide_chrome(page, True)
                     routine_card.scroll_into_view_if_needed()
                     routine_card.screenshot(path=str(OUT / f"journal-{tag}.png"))
                     page.keyboard.press("Escape")
-                    page.evaluate("() => { const bar = document.querySelector('.topbar'); if (bar) bar.style.visibility = ''; window.scrollTo(0, 0); }")
+                    _hide_chrome(page, False)
+                    page.evaluate("() => window.scrollTo(0, 0)")
                     # 1.77.0: Auto card — turn the top bot on briefly and capture the card
                     page.evaluate("() => fetch('/api/fullauto/start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({rounds: 0})})")
                     page.wait_for_function("() => ['playing', 'waiting', 'retrying'].includes((document.querySelector('#autoPill') || {}).textContent.trim())", timeout=8000)
@@ -121,7 +134,9 @@ def main() -> int:
                     auto_card = page.locator("#autoCard")
                     auto_card.scroll_into_view_if_needed()
                     page.wait_for_timeout(200)
+                    _hide_chrome(page, True)
                     auto_card.screenshot(path=str(OUT / f"auto-{tag}.png"))
+                    _hide_chrome(page, False)
                     page.evaluate("() => fetch('/api/fullauto/stop', {method: 'POST'})")
                     page.wait_for_timeout(300)
                     page.evaluate("() => fetch('/api/engine/stop', {method: 'POST'})")

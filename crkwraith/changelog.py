@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.90.0",
+        "date": "2026-12-22",
+        "bullets": [
+            "dashboard polish: bigger page title, calmer cards, flat routine sections, clearer buttons and states",
+            "laptop and phone layouts: two-column stats on narrow columns, full-width transport buttons on phones",
+            "fixed missing css variables for day chips, full auto state, frame chips and thumbs; renders show the top",
+        ],
+    },
+    {
         "version": "1.89.0",
         "date": "2026-12-22",
         "bullets": [
@@ -82,15 +91,6 @@ BUNDLED: list[dict] = [
             "copy settings: copies rounds per day, open the game if closed and today's budget as plain text",
             "settings_text() builds the text on the server and travels in the full auto status as settings_report",
             "the day line uses the same left today text as the Auto card",
-        ],
-    },
-    {
-        "version": "1.82.0",
-        "date": "2026-12-21",
-        "bullets": [
-            "left today cell in the Auto card: rounds left in the daily budget plus an ETA (6 left Â· ~14m)",
-            "budget_text() builds the text on the server and travels in the full auto status as budget_left",
-            "unlimited, done today and no-pace-yet cases stay plain",
         ],
     },
     {
