@@ -347,3 +347,13 @@ def test_cli_parser_accepts_profile_flag():
 
 def test_cli_parser_defaults_profile_none():
     assert build_parser().parse_args([]).profile is None
+
+
+def test_check_templates_counts_the_quiet_template_and_min_python_matches_pyproject(tmp_path):
+    from crkwraith import doctor
+
+    touch_templates(tmp_path, "play")
+    rows = check_templates(tmp_path, cfg_with("play", quiet_template="battle"))
+    refs = by_name(rows, "template refs")[0]
+    assert refs.status == "fail" and "battle" in refs.detail
+    assert doctor.MIN_PYTHON == (3, 11)

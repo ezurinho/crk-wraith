@@ -17,7 +17,7 @@ from .config import default_home
 from .doctor import format_report, has_failures, run_checks
 from .report import build_report, render_history_markdown, render_markdown
 from .report_html import render_html
-from .server import create_app
+from .server import create_app, is_loopback_host
 from .state import AppState
 
 DEFAULT_HOST = "127.0.0.1"
@@ -106,7 +106,11 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:
             state.log.error(str(exc))
 
-    app = create_app(state)
+    if not is_loopback_host(args.host):
+        warning = f"warning: --host {args.host} exposes the dashboard beyond this PC (the API has no auth)"
+        print(warning, file=sys.stderr)
+        state.log.warn(warning)
+    app = create_app(state, host=args.host)
     if args.desktop or (getattr(sys, "frozen", False) and not args.no_browser):
         from .desktop import run_desktop
         print(f"CRK Wraith {__version__} · desktop window · home {home}")

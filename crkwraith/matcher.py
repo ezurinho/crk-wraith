@@ -19,6 +19,20 @@ class Match:
     h: int
 
 
+def _is_flat(template: np.ndarray) -> bool:
+    """True when every pixel is identical, per channel on colour templates.
+
+    A solid crop like (0, 0, 255) has a large std across BGR channels, so a plain
+    `template.std()` check misses it; per-channel peak-to-peak catches it.
+    """
+    if template.size == 0:
+        return True
+    if template.ndim == 2:
+        return float(np.ptp(template)) < 1.0
+    channels = template.reshape(-1, template.shape[2])
+    return float(np.ptp(channels, axis=0).max()) < 1.0
+
+
 def _score_map(screen: np.ndarray, template: np.ndarray) -> np.ndarray | None:
     """Similarity map (higher = better) of a template against a region. None if it cannot fit."""
     sh, sw = screen.shape[:2]
@@ -28,7 +42,7 @@ def _score_map(screen: np.ndarray, template: np.ndarray) -> np.ndarray | None:
 
     # A constant template has zero variance, so CCOEFF_NORMED scores 1.0 everywhere.
     # SQDIFF_NORMED instead, or a blank crop matches the whole screen.
-    if float(template.std()) < 1e-3:
+    if _is_flat(template):
         result = cv2.matchTemplate(screen, template, cv2.TM_SQDIFF_NORMED)
         result = np.nan_to_num(result, nan=1.0, posinf=1.0, neginf=1.0)
         return 1.0 - result

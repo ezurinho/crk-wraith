@@ -497,3 +497,34 @@ def test_home_preset_shadows_the_bundled_one(tmp_path):
     assert rows["crk-farm"]["source"] == "home" and rows["crk-farm"]["actions"] == 1
     state.load_preset("crk-farm")
     assert state.config.tick_ms == 321 and len(state.config.actions) == 1
+
+
+def test_rename_template_repoints_quiet_template_in_config_and_profiles(state):
+    state.store.save_png("battle", _png())
+    state.set_config({
+        "quiet_template": "battle",
+        "actions": [{"name": "a1", "template": "battle", "threshold": 0.85, "cooldown_ms": 100}],
+    })
+    state.save_profile("farm")
+    result = state.rename_template("battle", "fight")
+    assert result["repinned"] is True
+    assert result["config"]["quiet_template"] == "fight"
+    on_disk = json.loads(state.config_path.read_text(encoding="utf-8"))
+    assert on_disk["quiet_template"] == "fight"
+    farm = json.loads((state.home / "profiles" / "farm.json").read_text(encoding="utf-8"))
+    assert farm["quiet_template"] == "fight"
+    assert farm["actions"][0]["template"] == "fight"
+
+
+def test_delete_template_rejects_an_invalid_name_with_state_error(state):
+    with pytest.raises(StateError):
+        state.delete_template("!!!")
+
+
+def test_delete_template_warns_when_it_is_the_quiet_template(state):
+    state.store.save_png("battle", _png())
+    state.set_config({"quiet_template": "battle", "actions": []})
+    result = state.delete_template("battle")
+    assert result["deleted"] == "battle"
+    texts = [ev["text"] for ev in state.log.since(0)[1] if "template removed" in ev["text"]]
+    assert texts and "quiet template" in texts[-1]

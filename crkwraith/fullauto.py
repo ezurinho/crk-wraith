@@ -590,8 +590,6 @@ class FullAutoDriver:
 
             # 2. new local day -> the round count starts again
             plan._roll_day(moment)
-            if plan.day != _today(moment):
-                self._load_day(moment)
 
             # 3. daily budget: stop when a new round would start past the cap
             if plan.index == 0 and plan.daily_rounds and plan.rounds_today >= plan.daily_rounds:
@@ -636,7 +634,7 @@ class FullAutoDriver:
                     plan.note("stopped", f"game window lost — {fg} stayed in front for {int(waited)} s", moment)
                     self._log_warn(f"full auto: {plan.reason}")
                     return self._status()
-                if (now is None or moment >= self._launch_tried_at) and self._launch_enabled:
+                if moment >= self._launch_tried_at and self._launch_enabled:
                     what = self._open_game(device)
                     self._launch_attempts += 1
                     wait = min(GAME_WAIT_MAX_S, self._game_wait * max(1, self._launch_attempts))

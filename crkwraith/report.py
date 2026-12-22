@@ -481,10 +481,9 @@ def render_history_markdown(runs: list[dict], generated_at: str | None = None) -
     if not rows:
         lines.append("No finished runs yet.")
         return chr(10).join(lines) + chr(10)
-    counts = summary.get("count") or {}
-    lines.append(f"- average time: {summary.get('avg_duration_s', 0)} s, "
-                 f"total taps: {summary.get('total_taps', 0)}, total failures: {summary.get('total_failures', 0)}, "
-                 f"clean runs: {counts.get('clean', 0)}/{len(rows)}")
+    lines.append(f"- average time: {summary.get('duration_s_avg', 0)} s, "
+                 f"total taps: {summary.get('taps_total', 0)}, total failures: {summary.get('failures_total', 0)}, "
+                 f"clean runs: {summary.get('clean_runs', 0)}/{summary.get('runs', len(rows))}")
     if compare.get("ready"):
         parts = []
         fields_list = (

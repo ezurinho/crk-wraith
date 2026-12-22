@@ -215,3 +215,38 @@ def test_all_matches_none_and_oversized_inputs_return_empty():
     assert all_matches(screen, None, 0.9) == []
     assert all_matches(screen, big, 0.9) == []
     assert all_matches(screen, big, 0.5, roi=[0, 0, 100, 100]) == []
+
+
+def test_solid_colour_template_does_not_match_everywhere():
+    # A solid crop like (0, 0, 255) has a large std across BGR channels; CCOEFF_NORMED
+    # would score 1.0 at every position. It must go through SQDIFF_NORMED instead.
+    solid = np.zeros((ALL_TH, ALL_TW, 3), dtype=np.uint8)
+    solid[:, :] = (0, 0, 255)
+    screen = np.full((ALL_H, ALL_W, 3), 24, dtype=np.uint8)
+    hit = best_score(screen, solid)
+    assert hit is not None and hit[0] < 0.5, hit
+    assert best_match(screen, solid, 0.9, "solid") is None
+    assert all_matches(screen, solid, 0.9, "solid") == []
+
+
+def test_solid_colour_template_finds_only_its_own_patch():
+    solid = np.zeros((ALL_TH, ALL_TW, 3), dtype=np.uint8)
+    solid[:, :] = (0, 0, 255)
+    screen = np.full((ALL_H, ALL_W, 3), 24, dtype=np.uint8)
+    screen[50:50 + ALL_TH, 60:60 + ALL_TW] = solid
+    hit = best_score(screen, solid)
+    assert hit is not None and hit[0] > 0.999
+    assert (hit[1], hit[2]) == (80, 65)
+    match = best_match(screen, solid, 0.9, "solid")
+    assert match is not None and (match.cx, match.cy) == (80, 65)
+    matches = all_matches(screen, solid, 0.9, "solid")
+    assert len(matches) == 1 and (matches[0].cx, matches[0].cy) == (80, 65)
+
+
+def test_flat_grayscale_template_uses_sqdiff():
+    solid = np.full((ALL_TH, ALL_TW), 200, dtype=np.uint8)
+    screen = np.full((ALL_H, ALL_W), 20, dtype=np.uint8)
+    assert best_match(screen, solid, 0.9, "flat") is None
+    screen[10:10 + ALL_TH, 20:20 + ALL_TW] = solid
+    hit = best_score(screen, solid)
+    assert hit is not None and hit[0] > 0.999 and (hit[1], hit[2]) == (40, 25)

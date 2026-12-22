@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import time
 import zipfile
 from datetime import datetime
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import cv2
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -25,6 +27,29 @@ from .state import AppState, StateError
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 BOUNDARY = "crkframe"
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "testserver"})
+CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+       "script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+MUTATING_METHODS = frozenset({"POST", "PUT", "DELETE", "PATCH"})
+
+
+def is_loopback_host(host: str) -> bool:
+    """True when a bind address only listens on this machine."""
+    text = str(host or "").strip().lower()
+    if text.startswith("[") and text.endswith("]"):
+        text = text[1:-1]
+    return text in {"127.0.0.1", "localhost", "::1"} or text.startswith("127.")
+
+
+def _host_name(host_header: str) -> str:
+    """Hostname part of a Host header ('127.0.0.1:8791' -> '127.0.0.1', '[::1]:8791' -> '::1')."""
+    text = str(host_header or "").strip().lower()
+    if text.startswith("["):
+        end = text.find("]")
+        return text[1:end] if end != -1 else text
+    if text.count(":") > 1:
+        return text
+    return text.rsplit(":", 1)[0] if ":" in text else text
 
 
 class ConnectBody(BaseModel):
@@ -68,7 +93,7 @@ def encode_jpeg(frame, quality: int = 72) -> bytes:
     return buf.tobytes()
 
 
-def create_app(state: AppState) -> FastAPI:
+def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         state.scheduler_start()
@@ -84,6 +109,30 @@ def create_app(state: AppState) -> FastAPI:
         openapi_url="/api/openapi.json",
         lifespan=lifespan,
     )
+    loopback_only = is_loopback_host(host)
+    allowed_hosts = set(LOOPBACK_HOSTS)
+    if loopback_only:
+        allowed_hosts.add(_host_name(host))
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        headers = request.headers
+        if loopback_only:
+            host_name = _host_name(headers.get("host") or "")
+            if host_name and host_name not in allowed_hosts:
+                return JSONResponse(status_code=403, content={"detail": "host not allowed"})
+        if request.method in MUTATING_METHODS:
+            origin = headers.get("origin")
+            if origin is not None:
+                parts = urlsplit(origin)
+                if parts.scheme not in {"http", "https"} or parts.netloc.lower() != (headers.get("host") or "").lower():
+                    return JSONResponse(status_code=403, content={"detail": "cross-origin request refused"})
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/assets/"):
+            response.headers.setdefault("Content-Security-Policy", CSP)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
 
     # -- dashboard -----------------------------------------------------
     @app.get("/")
@@ -121,7 +170,9 @@ def create_app(state: AppState) -> FastAPI:
         info = update_info(check=True, use_cache=True)
         if not info.get("update_available"):
             return {"ok": False, "error": "no newer release is available", "asset": "", "path": ""}
-        target = Path(tempfile.gettempdir()) / "crk-wraith-update" / str(info.get("latest") or "latest")
+        latest = str(info.get("latest") or "latest")
+        safe = re.sub(r"[^0-9A-Za-z._-]", "_", latest).strip(".") or "latest"
+        target = Path(tempfile.gettempdir()) / "crk-wraith-update" / safe
         result = download_and_verify(info.get("download_url", ""), info.get("checksum_url", ""), target)
         result["latest"] = str(info.get("latest") or "")
         return result
@@ -419,7 +470,7 @@ def create_app(state: AppState) -> FastAPI:
             try:
                 state.set_config(json.loads(archive.read("config/crk_config.json")))
                 restored["config"] = True
-            except (ValueError, StateError) as err:
+            except (ValueError, StateError, zipfile.BadZipFile, OSError) as err:
                 raise HTTPException(status_code=400, detail=f"config in the backup is invalid: {err}") from None
         for info in archive.infolist():
             if not info.filename.startswith("templates/") or not info.filename.endswith(".png"):
@@ -429,12 +480,16 @@ def create_app(state: AppState) -> FastAPI:
                 continue
             try:
                 state.store.save_png(name, archive.read(info))
-            except ValueError:
+            except (ValueError, zipfile.BadZipFile, OSError):
                 continue
             restored["templates"].append(name)
         if "reports/runs.jsonl" in names:
             rows = []
-            for line in archive.read("reports/runs.jsonl").decode("utf-8", "replace").splitlines():
+            try:
+                text = archive.read("reports/runs.jsonl").decode("utf-8", "replace")
+            except (zipfile.BadZipFile, OSError):
+                text = ""
+            for line in text.splitlines():
                 try:
                     row = json.loads(line)
                 except ValueError:
@@ -448,7 +503,7 @@ def create_app(state: AppState) -> FastAPI:
                 saved = json.loads(archive.read("reports/schedule.json"))
                 state.set_scheduled_runs(saved.get("runs_done", 0) if isinstance(saved, dict) else 0)
                 restored["schedule"] = True
-            except ValueError:
+            except (ValueError, zipfile.BadZipFile, OSError):
                 pass
         state.log.info(f"backup restored — {len(restored['templates'])} templates, "
                        f"{restored['history_added']} new runs")

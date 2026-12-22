@@ -397,3 +397,19 @@ def test_update_info_carries_the_zip_and_checksum_urls(monkeypatch):
     finally:
         cl.clear_update_cache()
         cl._LATEST_CACHE["at"] = stale
+
+
+def test_top_bot_launch_backoff_holds_when_tick_uses_the_constructor_clock():
+    device = FakeDevice("com.android.launcher3")
+    device.shell = lambda *a: device.launches.append(a)   # opening does not bring the game up
+    state = FakeState(device)
+    clock = [500.0]
+    driver = FullAutoDriver(state, clock=lambda: clock[0])
+    driver.start(0)
+    info = None
+    for step in range(13):          # 3.25 s of 0.25 s scheduler ticks, no explicit now
+        clock[0] = 500.0 + step * 0.25
+        info = driver.tick()
+    assert len(device.launches) == 1, f"launch backoff ignored: {len(device.launches)} launches"
+    assert info["active"] is True and info["state"] == "waiting_game"
+    assert state.engine.starts == 0

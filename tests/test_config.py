@@ -1010,3 +1010,36 @@ def test_schedule_times_normalises_to_a_sorted_hhmm_list():
     assert cfg.schedule_times == "09:00,21:30" and cfg.to_json()["schedule_times"] == "09:00,21:30"
     assert Config.from_json({k: v for k, v in cfg.to_json().items() if k != "schedule_times"}).schedule_times == ""
     assert Config.from_json({**cfg.to_json(), "schedule_times": "99:99"}).normalised().schedule_times == ""
+
+
+def test_null_numeric_fields_fall_back_to_defaults_and_keep_actions():
+    raw = Config().to_json()
+    raw["actions"] = [{
+        "name": "play", "template": "play", "threshold": None, "cooldown_ms": None,
+        "cooldown_jitter_pct": None, "offset": None, "confirm_ticks": None, "max_fires": None,
+        "settle_ms": None, "hold_ms": None, "enabled": None, "require_gone": None, "tap_all": None,
+    }]
+    for key in ("confidence", "tick_ms", "template_width", "tap_jitter_px", "tick_jitter_pct",
+                "max_runtime_s", "idle_limit_ticks", "post_tap_ms", "tap_hold_ms", "retry_base_ms",
+                "retry_max_ms", "reconnect_after", "max_failures", "auto_restart_wait_s",
+                "auto_restart_max", "daily_tap_goal", "stop_frame_keep", "full_auto_rounds",
+                "full_auto_daily_rounds", "schedule_every_min", "schedule_max_runs",
+                "stuck_after_ticks", "recover_max", "recover_wait_ms", "recover_wait_max_ms"):
+        raw[key] = None
+    for key in ("fast_capture", "save_stop_frame", "full_auto_launch"):
+        raw[key] = None
+    raw["require_package"] = None
+    cfg = Config.from_json(raw)
+    defaults = Config()
+    assert cfg.confidence == defaults.confidence and cfg.tick_ms == defaults.tick_ms
+    assert cfg.retry_base_ms == 1000 and cfg.retry_max_ms == 15000
+    assert cfg.reconnect_after == 3 and cfg.recover_max == 3
+    assert cfg.stop_frame_keep == 10 and cfg.schedule_every_min == 60
+    assert cfg.fast_capture is True and cfg.save_stop_frame is True and cfg.full_auto_launch is True
+    assert cfg.require_package == ""
+    assert len(cfg.actions) == 1
+    action = cfg.actions[0]
+    assert action.name == "play" and action.template == "play"
+    assert action.threshold == 0.82 and action.cooldown_ms == 900
+    assert action.offset == [0, 0] and action.confirm_ticks == 1 and action.enabled is True
+    assert Config.from_json({"actions": None}).actions == []

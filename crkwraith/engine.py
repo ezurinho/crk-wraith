@@ -687,37 +687,44 @@ class Engine:
                     if now - self._fired.get(action.name, 0.0) < cooldown:
                         continue
                     stats = self.stats              # one snapshot: a reset mid-tick must not split the counter write
-                    for hit_index, hit in enumerate(hits):
-                        if action.tap and not action.tap_all:
-                            x, y = action.tap[0], action.tap[1]
-                        else:
-                            x = hit.cx + action.offset[0]
-                            y = hit.cy + action.offset[1]
-                        if cfg.tap_jitter_px:
-                            jitter = cfg.tap_jitter_px
-                            x += self._rng.randint(-jitter, jitter)
-                            y += self._rng.randint(-jitter, jitter)
-                        if not dry:
-                            self._hub.tap(x, y, hold_ms=action.hold_ms or cfg.tap_hold_ms)
-                            stats.taps += 1
-                        stats.last_score = hit.score
-                        stats.last_target = (int(x), int(y))
-                        mode = " · dry" if dry else ""
-                        extra = f" · x{len(hits)}" if (hit_index == 0 and len(hits) > 1) else ""
-                        log.add("tap", f"{action.name} · score {hit.score:.2f} · ({int(x)}, {int(y)})"
-                                       + extra + mode)
-                    self._fired[action.name] = time.monotonic()
-                    tapped_at = self._fired[action.name]
+                    # Book the fire before tapping: a tap_all batch that fails halfway must still
+                    # start its cooldown and count as one fire instead of replaying on the next tick.
+                    fired_at = time.monotonic()
+                    self._fired[action.name] = fired_at
                     self._cooldown_for[action.name] = self._next_cooldown(action)
                     tap_settle_ms = action.settle_ms or cfg.post_tap_ms
                     streaks[action.name] = 0             # every repeat re-earns its confirmation
                     restart_streak = 0
-                    if action.require_gone:
-                        gone_waiting.add(action.name)
                     stats.last_action = action.name
                     stats.action_counts[action.name] = stats.action_counts.get(action.name, 0) + 1
-                    self._note_step(action.name, stats.last_score, len(hits) if not dry else 0, dry)
                     fired = True
+                    try:
+                        for hit_index, hit in enumerate(hits):
+                            if action.tap and not action.tap_all:
+                                x, y = action.tap[0], action.tap[1]
+                            else:
+                                x = hit.cx + action.offset[0]
+                                y = hit.cy + action.offset[1]
+                            if cfg.tap_jitter_px:
+                                jitter = cfg.tap_jitter_px
+                                x += self._rng.randint(-jitter, jitter)
+                                y += self._rng.randint(-jitter, jitter)
+                            if not dry:
+                                self._hub.tap(x, y, hold_ms=action.hold_ms or cfg.tap_hold_ms)
+                                stats.taps += 1
+                            if action.require_gone:
+                                gone_waiting.add(action.name)   # only once a tap (or dry fire) landed
+                            stats.last_score = hit.score
+                            stats.last_target = (int(x), int(y))
+                            mode = " · dry" if dry else ""
+                            extra = f" · x{len(hits)}" if (hit_index == 0 and len(hits) > 1) else ""
+                            log.add("tap", f"{action.name} · score {hit.score:.2f} · ({int(x)}, {int(y)})"
+                                           + extra + mode)
+                    finally:
+                        # cooldown runs from the end of the batch (or the failed attempt), not its start
+                        tapped_at = time.monotonic()
+                        self._fired[action.name] = tapped_at
+                    self._note_step(action.name, stats.last_score, len(hits) if not dry else 0, dry)
                     break
 
                 if fired:
@@ -831,6 +838,8 @@ class Engine:
                     break
             except AdbError as exc:
                 fail_streak = self._failed_tick(f"adb: {exc}", fail_streak, last_cfg)
+                if last_cfg and last_cfg.max_failures and fail_streak >= last_cfg.max_failures:
+                    restart_streak += 1
                 if self._failure_limit(fail_streak, last_cfg, restart_streak):
                     fail_streak = 0
                     if self._stop.is_set():
@@ -838,6 +847,8 @@ class Engine:
                 continue
             except Exception as exc:
                 fail_streak = self._failed_tick(f"engine: {type(exc).__name__}: {exc}", fail_streak, last_cfg)
+                if last_cfg and last_cfg.max_failures and fail_streak >= last_cfg.max_failures:
+                    restart_streak += 1
                 if self._failure_limit(fail_streak, last_cfg, restart_streak):
                     fail_streak = 0
                     if self._stop.is_set():
@@ -964,6 +975,8 @@ class Engine:
         self._fired.clear()                   # cooldowns and max_fires caps belong to the finished run
         self._cooldown_for.clear()
         self.stats.action_counts.clear()
+        self.stats.recoveries = 0             # the recovery budget is per run too
+        self.stats.recovery_log.clear()
         self._epoch += 1                      # the epoch block clears streaks, gone waits and parked announcements
         if announce:
             self._log.info(f"auto-restarted after {reason}"

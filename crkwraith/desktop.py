@@ -136,9 +136,20 @@ def run_desktop(state, title: str = APP_TITLE) -> int:
                                        min_size=MIN_SIZE, background_color=BG)
         try:
             webview.start()
-        except Exception:
-            # A second WebView2 process can run while this one is alive.
-            window.destroy()
+        except Exception as exc:
+            # A second WebView2 process can run while this one is alive; report the real failure.
+            try:
+                window.destroy()
+            except Exception:
+                pass
+            log = getattr(state, "log", None)
+            if log is not None:
+                try:
+                    log.error(f"desktop window failed: {type(exc).__name__}: {exc}")
+                except Exception:
+                    pass
+            print(f"desktop window failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
         return 0
     finally:
         server.stop()

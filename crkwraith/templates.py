@@ -66,8 +66,12 @@ class TemplateStore:
                 image = cv2.imread(str(path), cv2.IMREAD_COLOR)
                 if image is None or image.size == 0:
                     continue
+                try:
+                    mtime = path.stat().st_mtime
+                except OSError:
+                    continue           # deleted between glob and stat: skip it this round
                 images[path.stem] = image
-                mtimes[path.stem] = path.stat().st_mtime
+                mtimes[path.stem] = mtime
             self._images = images
             self._mtimes = mtimes
             self._scaled.clear()
