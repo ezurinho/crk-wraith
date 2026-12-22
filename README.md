@@ -636,7 +636,7 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 563 tests
+python -m pytest -q   # 625 tests
 ```
 
 625 tests across forty-two files:
