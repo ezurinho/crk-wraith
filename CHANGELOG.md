@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.90.0 — 2026-12-22
+
+### Changed
+
+- **Dashboard polish** — `web/style.css` gets a 1.90.0 layer at the end. The page title is 26 px, card titles are 15 px, section titles are 12 px with a small amber marker, and dim text is lighter for AA contrast. Surfaces use four clear steps (`#080a0e` page, `#0c0f15` soft, `#12151c` panel, `#181c25` raised, `#202531` hover). The Routine card sub-sections are hairline-separated blocks instead of nested boxes. The Auto card border turns amber only when full auto is on. Buttons get a busy pulse while `data-busy="1"`, the primary button lifts 1 px on hover, and the transport bar tints its border and background for running, paused/dry and offline. Selects get a small chevron.
+- **Simple and advanced mode** — the header toggle is now a clear pill with a state dot (`simple` neutral, `advanced` amber) and still saves the choice in `localStorage` `crk-mode`. Simple mode hides the deep routine history (compare, event, streak, bests, watch, hours, breakdown, search tools, journal), the Auto fine settings and decision history, the export/copy day buttons, the reset counters button and the hotkey hint. Advanced mode shows every control and stat.
+- **Laptop and phone layouts** — at 1500 px and below the history summary, compare grid and Auto grid switch to two columns so numbers are not cut with `...` and words do not break in the middle. At 860 px and below the shell is one column again. At 560 px and below the today strip fills the row, the transport buttons share the width, the sidebar status hides and the preview is shorter.
+- **Fixed missing CSS variables** — `--accent`, `--border`, `--surface-2`, `--fg` and `--danger` are now defined as aliases of the theme tokens, so day chips, the full auto state, auto history rows, frame chips, action thumbs and shortcut keys show their color again.
+- **Renders** — `tools/render_dashboard.py` restores the top bar and scrolls to the top before the Control shot, and hides the sticky top bar for the Auto card shot so it does not cover the card.
+
+### Tests
+
+- `tests/test_round190.py` (11 tests): the 1.90.0 CSS layer hooks, no banned effects, every `var()` defined, the old variable aliases, the laptop and phone rules, the state and motion rules, the render script fixes, the ui_check hooks, the research note and version pins.
+- `tools/ui_check.py` adds checks for the type scale, the section marker, the variable aliases, the day chip accent, the select chevron, the offline transport border and the busy pulse.
+- Version pins move to 1.90.0; the bundled changelog drops 1.82.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.89.0 — 2026-12-22
 
 ### Added
