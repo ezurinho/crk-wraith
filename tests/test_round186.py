@@ -741,22 +741,7 @@ def test_server_update_endpoints_carry_updater_and_start_apply(tmp_path, monkeyp
                                                             "message": "checking github...", "error": ""})
         res = client.post("/api/update/apply")
         assert res.status_code == 200 and res.json()["ok"] is True and called == [True]
-
-        payload = _zip_bytes("9.9.9")
-        server = _Server()
-        try:
-            info = _source_info(server, payload)
-            fake = {"ok": True, "latest": "9.9.9", "url": "https://github.com/ezurinho/crk-wraith/releases/tag/v9.9.9"}
-            fake.update({k: info[k] for k in ("download_url", "checksum_url", "asset", "size", "digest")})
-            monkeypatch.setattr(cl, "check_latest", lambda timeout=4.0: fake)
-            cl.clear_update_cache()
-            res = client.post("/api/update/download")
-            body = res.json()
-            assert res.status_code == 200 and body["ok"] is True and body["latest"] == "9.9.9"
-            assert Path(body["path"]).is_file()
-        finally:
-            server.close()
-            cl.clear_update_cache()
+        assert client.post("/api/update/download").status_code == 404
 
 
 def test_ui_update_panel_has_update_now_and_live_status():
@@ -800,15 +785,15 @@ def test_cli_and_desktop_hooks_connect_the_updater():
 
 
 def test_version_and_docs_for_1_86_0():
-    assert __version__ == "1.87.0"
-    assert 'version = "1.87.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.88.0"
+    assert 'version = "1.88.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.86.0" in changelog and "Auto-update installs by itself" in changelog
-    assert BUNDLED[0]["version"] == "1.87.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.87.0", "1.86.0", "1.85.0", "1.84.2"]
+    assert BUNDLED[0]["version"] == "1.88.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.88.0", "1.87.0", "1.86.0", "1.85.0"]
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "Auto-update" in readme
-    assert "CRK-Wraith-Setup-1.87.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.88.0.exe" in readme
     assert "POST | `/api/update/apply`" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "crkwraith/updater.py" in agents

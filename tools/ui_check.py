@@ -495,6 +495,8 @@ def main() -> int:
                                  " && !document.querySelector('#btnScanPorts').disabled")
                 check(page.input_value("#portInput") == "16384", "scan ports fills the port that answered")
                 check("16384 (device)" in page.inner_text("#scanHint"), "scan hint names the port and its adb state")
+                check(" in " in page.inner_text("#scanHint") and "s:" in page.inner_text("#scanHint"),
+                      "scan hint shows how long the scan took")
                 check(page.is_enabled("#btnScanPorts"), "scan ports button re-enables after the scan")
                 check(any("found emulator on port 16384" in s for s in page.locator(".toast.ok").all_inner_texts()),
                       "scan ports toasts the emulator it found")

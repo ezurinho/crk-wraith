@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.88.0 — 2026-12-22
+
+### Changed
+
+- **Parallel port scan** — `scan_ports` in `crkwraith/adb.py` now probes the MuMu ports with a bounded thread pool (`SCAN_WORKERS = 8`) instead of one by one. A hung port costs one 4 s timeout instead of blocking the rest of the list, so `GET /api/devices` and the **scan ports** / **auto** buttons finish in a few seconds instead of up to 35 × 4 s. Rows still come back in port order and a timed-out port is skipped.
+- **Scan hint shows the time** — the Device card hint now reads `found 1 emulator(s) in 0.2s: 16384 (device)` (or `no emulator answered in 4.1s — …`), so the scan speed is visible.
+
+### Removed
+
+- **Dead update code** — `swap_program` in `crkwraith/changelog.py` and `POST /api/update/download` in `crkwraith/server.py` are gone. The auto-update in `crkwraith/updater.py` replaced both in 1.86.0 and nothing in the dashboard called them. `POST /api/update/apply` and `GET /api/update` stay.
+
+### Tests
+
+- `tests/test_round188.py` (9 tests): parallel scan speed with a slow fake adb, port order when a later port answers first, a timed-out port skipped, empty port list, worker cap, dead helpers and route gone, scan hint time hooks, version and docs.
+- `tests/test_adb.py` checks the connect calls without depending on thread order.
+- `tests/test_round177.py` keeps the download + SHA-256 + user data check without the removed swap helper.
+- `tests/test_round186.py` checks `POST /api/update/download` returns 404.
+- Version pins move to 1.88.0; the bundled changelog drops 1.78.0 to stay at 12 entries.
+
 ## 1.87.0 — 2026-12-22
 
 ### Added

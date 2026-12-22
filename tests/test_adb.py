@@ -325,7 +325,7 @@ def test_scan_ports_reports_only_emulators_that_answer(monkeypatch):
         {"port": 16384, "serial": "127.0.0.1:16384", "state": "device"},
         {"port": 16385, "serial": "127.0.0.1:16385", "state": "offline"},
     ]
-    assert [call[2] for call in calls if call[1] == "connect"] == [
+    assert sorted(call[2] for call in calls if call[1] == "connect") == [
         "127.0.0.1:16384", "127.0.0.1:16385", "127.0.0.1:16386",
     ]
 

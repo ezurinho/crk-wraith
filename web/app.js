@@ -1894,17 +1894,19 @@
     btn.disabled = true;
     hint.hidden = false;
     hint.textContent = 'scanning ports 16384-16415, 7555, 5555, 21503…';
+    const started = performance.now();
     try {
       const data = await api('/api/devices');
       const rows = data.devices || [];
+      const secs = ((performance.now() - started) / 1000).toFixed(1);
       if (!rows.length) {
-        hint.textContent = 'no emulator answered — start MuMu and enable ADB debugging';
+        hint.textContent = `no emulator answered in ${secs}s — start MuMu and enable ADB debugging`;
         toast('no emulator found', 'err');
         return;
       }
       const first = rows[0];
       $('#portInput').value = String(first.port);
-      hint.textContent = `found ${rows.length} emulator(s): ` + rows.map((row) => `${row.port} (${row.state})`).join(', ');
+      hint.textContent = `found ${rows.length} emulator(s) in ${secs}s: ` + rows.map((row) => `${row.port} (${row.state})`).join(', ');
       toast(`found emulator on port ${first.port}`, 'ok');
     } catch (err) {
       hint.textContent = `scan failed: ${err.message}`;

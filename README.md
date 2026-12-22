@@ -6,12 +6,12 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.87.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-698%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.88.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-707%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.87.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.88.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
@@ -37,6 +37,7 @@ no Xposed, no GameGuardian required for the bot itself — just `screencap` in,
 cropped PNGs need refreshing, never the engine.
 
 - **Live screen** — MJPEG feed of the emulator, straight into the dashboard.
+- **Fast port scan** — **scan ports** and **auto** in the Device card probe the 35 MuMu ports in parallel (8 at a time), keep the rows in port order, skip a port that times out and show how long the scan took.
 - **Transport bar** — the sticky bar under the title always shows the engine state (`idle`, `running`, `paused`, `dry run`), the last match, fps and the Start / Stop / Pause buttons, so the main action never scrolls away. The Engine card repeats the state as a plain sentence.
 - **Grouped settings** — the Actions view splits the engine settings into six named sections (timing, matching and focus, failures and recovery, auto restart, schedule and daily goal, stop frame and webhook), keeps the table header and the save bar on screen, and shows how many actions are on.
 - **Template usage badges** — every template card says what uses the crop (`used by play`, `gate of claim`, `stop`, `quiet`, or `unused`), and the header counts used and unused crops.
@@ -112,7 +113,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.87.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.88.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The dashboard opens in its own native window (WebView2). No browser tab and no fixed port.
 
@@ -567,7 +568,6 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | GET | `/api/adb` | Detected adb path and whether one was found |
 | GET | `/api/update?check=false` | `{version, changelog, latest, update_available, url, checked, error, download_url, checksum_url, asset, size, digest, installer_url, installer_asset, installer_size, installer_digest, installer_checksum_url, via, updater}`; `check=true` asks GitHub `releases/latest` (4 s timeout, errors returned in `error`); the asset URLs, sizes and API digests come from the release assets, and when the API fails the releases page redirect supplies the tag |
 | POST | `/api/update/apply` | Start the auto-update in the background (`updater.apply()`): `{ok, state, latest, message, error}`; progress shows in `GET /api/update` and `/api/state` `updater` |
-| POST | `/api/update/download` | Download the newer source zip to a temp folder and check its SHA-256, size, GitHub digest and `__version__`: `{ok, path, asset, sha256, bytes, latest, error}` |
 | POST | `/api/device/connect` | `{ adb_path?, port? }` |
 | POST | `/api/device/tap` | One manual tap from the dashboard: `{x, y, hold_ms?}` → `{ok, x, y, hold_ms}`; clamps to the screen, logs `manual tap (x, y)` at tap level; 400 when no device is connected or the engine is running (a manual pause lets it through), 502 on adb failure |
 | GET | `/api/frame` | Current frame, JPEG |
@@ -648,12 +648,13 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 698 tests
+python -m pytest -q   # 707 tests
 ```
 
-698 tests across forty-five files:
+707 tests across forty-six files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round188.py` | 9 | parallel port scan: speed with a slow fake adb, port order when a later port answers first, a timed-out port skipped, empty port list, worker cap, dead `swap_program` and `/api/update/download` gone, scan hint time hooks, version and docs |
 | `tests/test_ui_refresh.py` | 11 | UI refresh hooks: dark colour-scheme meta and skip link, transport bar ids and state helpers, cookie-ghost brand mark, nav badges and `aria-current`, focus rings and skip-link styles, no gradients or glows, six named settings sections with sticky table header and save bar, template usage badges, live log counts and progress bars, `aria-live` regions and icon labels, ui_check coverage |
 | `tests/test_round187.py` | 9 | tap the live screen: manual tap clamp/scene/log, engine-running and no-device refusals, hold press and tap fallback, route 200/400/422/502, threshold suggestions, probe `suggested`, crop from a stop frame saved and matched, UI hooks, version and docs |
 | `tests/test_round185.py` | 8 | rounds this session: session label clamps, settings text session line, driver status reports the limit, plan stops after the session limit, config round-trip and clamp, live sync on `set_config` keeping an explicit start override, `/api/fullauto/start` without body uses the saved limit, Auto card field and toggle pins, version 1.85.0 |
@@ -664,7 +665,7 @@ python -m pytest -q   # 698 tests
 | `tests/test_round176b.py` | 13 | desktop defaults and ephemeral port, no browser in the desktop path, data home and seed rules, installer contract (English, per-user, keeps data), build scripts and release workflow |
 | `tests/test_round175.py` | 6 | run clock helpers (24 hour buckets, empty state, peak pick, labels), strip markup and mount order, motion contract, ui_check coverage, version and bundled changelog |
 | `tests/test_round174.py` | 9 | automatic update check hooks (open, 10 min, focus, visibility), focus throttle, cache reuse / TTL / failure paths, local-only daily checklist helpers, eight items, date reset, accessibility and motion contract, bundled changelog starts with 1.74.0 |
-| `tests/test_adb.py` | 29 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text |
+| `tests/test_adb.py` | 29 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text; parallel port scan rows, order and timeouts |
 | `tests/test_changelog.py` | 13 | version comparison, changelog parsing and limits, bundled fallback, `update_info` without network, newer / same-version / error replies, GitHub payload and network-error paths |
 | `tests/test_config.py` | 90 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip, retry defaults, retry disk round-trip, retry clamps, `retry_max_ms` raised to the base, `reconnect_after` `0` surviving the pipeline, missing/null falling back to 3, numeric strings, pre-1.7 configs on defaults, `max_fires` defaults / null / bool / numeric string / clamp / round-trip / legacy-zero, `gate_template` defaults / null / empty-string → `None`, slug normalisation, JSON and disk round-trip, legacy action loading with `None`, `auto_restart` defaults and `to_json`, missing/null keys falling back to `false` / `0`, string booleans and numeric strings, `0..3600` clamp, JSON and disk round-trip, pre-1.15 configs loading with auto-restart off |
 | `tests/test_doctor.py` | 29 | python and dependency rows, missing/valid/corrupt config, missing and present template refs, adb detection and explicit paths, a connect failure as a `fail` row instead of a crash, happy path, wrong-package and right-package focus rows, `run_checks` clean and with no adb, `probe_device=False` never constructing a `Device` while the adb row still passes, `probe_device=True` probing the emulator, report formatting with `-> hint` lines, `has_failures` on `fail` rows only, frozen `Check`, CLI parser accepts `--doctor` / `--adb` / `--adb-port` / `--profile` (and defaults `profile` to `None`), `main --doctor` exits 1 and reports the adb port |
@@ -697,7 +698,7 @@ python -m pytest -q   # 698 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 394 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 395 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 
@@ -824,6 +825,13 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.88.0 changes
+
+- **Parallel port scan** — `scan_ports` in `crkwraith/adb.py` probes the 35 MuMu ports with a bounded thread pool (`SCAN_WORKERS = 8`) instead of one by one. A hung port costs one 4 s timeout instead of blocking the rest of the list, so `GET /api/devices` and the **scan ports** / **auto** buttons finish in a few seconds instead of up to 35 × 4 s. Rows still come back in port order and a timed-out port is skipped. Researched against the Python `ThreadPoolExecutor` docs, the MaaAssistantArknights adb wait fix and the AOSP adb connect thread: see [docs/research/round-1.88.0.md](docs/research/round-1.88.0.md).
+- **Scan hint shows the time** — the Device card hint reads `found 1 emulator(s) in 0.2s: 16384 (device)` (or `no emulator answered in 4.1s — …`), so the scan speed is visible.
+- **Dead update code removed** — `swap_program` in `crkwraith/changelog.py` and `POST /api/update/download` in `crkwraith/server.py` are gone. The auto-update in `crkwraith/updater.py` replaced both in 1.86.0 and nothing in the dashboard called them. `POST /api/update/apply` and `GET /api/update` stay.
+- **Tests** — `tests/test_round188.py` (9 tests); 707 tests across forty-six files.
 
 ## What 1.87.0 changes
 

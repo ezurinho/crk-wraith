@@ -7,6 +7,7 @@ import shutil
 import struct
 import subprocess
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
@@ -195,30 +196,39 @@ class Device:
 
 MUMU_PORTS: tuple[int, ...] = (*range(16384, 16416), 7555, 5555, 21503)
 SCAN_TIMEOUT_S = 4.0
+SCAN_WORKERS = 8
+
+
+def _probe_port(adb_path: str, port: int) -> dict | None:
+    """Probe one port with `adb connect`, then `get-state` when it answers. Returns a row or None."""
+    serial = f"127.0.0.1:{int(port)}"
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        probe = subprocess.run([adb_path, "connect", serial], capture_output=True,
+                               stdin=subprocess.DEVNULL, timeout=SCAN_TIMEOUT_S, creationflags=flags)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    text = (probe.stdout + probe.stderr).decode(errors="replace").lower()
+    if "connected to" not in text or "cannot" in text or "failed" in text:
+        return None
+    try:
+        state = subprocess.run([adb_path, "-s", serial, "get-state"], capture_output=True,
+                               stdin=subprocess.DEVNULL, timeout=SCAN_TIMEOUT_S, creationflags=flags)
+        status = state.stdout.decode(errors="replace").strip() or "offline"
+    except (OSError, subprocess.TimeoutExpired):
+        status = "offline"
+    return {"port": int(port), "serial": serial, "state": status}
 
 
 def scan_ports(adb_path: str, ports: Iterable[int] | None = None) -> list[dict]:
-    """Probe emulator ADB ports with `adb connect`; returns the ones that answer with their state."""
-    found: list[dict] = []
-    for port in (tuple(ports) if ports is not None else MUMU_PORTS):
-        serial = f"127.0.0.1:{int(port)}"
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        try:
-            probe = subprocess.run([adb_path, "connect", serial], capture_output=True,
-                                   stdin=subprocess.DEVNULL, timeout=SCAN_TIMEOUT_S, creationflags=flags)
-        except (OSError, subprocess.TimeoutExpired):
-            continue
-        text = (probe.stdout + probe.stderr).decode(errors="replace").lower()
-        if "connected to" not in text or "cannot" in text or "failed" in text:
-            continue
-        try:
-            state = subprocess.run([adb_path, "-s", serial, "get-state"], capture_output=True,
-                                   stdin=subprocess.DEVNULL, timeout=SCAN_TIMEOUT_S, creationflags=flags)
-            status = state.stdout.decode(errors="replace").strip() or "offline"
-        except (OSError, subprocess.TimeoutExpired):
-            status = "offline"
-        found.append({"port": int(port), "serial": serial, "state": status})
-    return found
+    """Probe emulator ADB ports in parallel with `adb connect`; returns the ones that answer, in port order."""
+    wanted = [int(port) for port in (tuple(ports) if ports is not None else MUMU_PORTS)]
+    if not wanted:
+        return []
+    workers = min(SCAN_WORKERS, len(wanted))
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crk-scan") as pool:
+        rows = list(pool.map(lambda port: _probe_port(adb_path, port), wanted))
+    return [row for row in rows if row is not None]
 
 
 def decode_raw_screencap(raw: bytes) -> np.ndarray | None:
