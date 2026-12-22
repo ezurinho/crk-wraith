@@ -8,7 +8,7 @@ match → `input tap`, with a FastAPI + vanilla JS dashboard. Version lives in
 
 | Path | What |
 |---|---|
-| `crkwraith/adb.py` | adb discovery, `Device` (connect with fix hints, size, `capture(fast)` with one-shot reconnect, `foreground_package`, `tap` clamped to screen), `decode_raw_screencap` |
+| `crkwraith/adb.py` | adb discovery, `Device` (connect with fix hints, size, `capture(fast)` with one-shot reconnect, `foreground_package`, `tap` clamped to screen), `scan_ports` (parallel probe, `SCAN_WORKERS = 8`), `decode_raw_screencap` |
 | `crkwraith/matcher.py` | `_correlate`, `best_score(..., roi)`, `best_match(..., roi)`, `resize_template` |
 | `crkwraith/config.py` | `ActionSpec`, `Config` validation/clamping, atomic save, `DEFAULT_ACTIONS`, `default_home` |
 | `crkwraith/templates.py` | `TemplateStore`: `templates/*.png`, mtime hot reload, `scaled()` cache, 4 MB guard, atomic writes |
@@ -21,14 +21,14 @@ match → `input tap`, with a FastAPI + vanilla JS dashboard. Version lives in
 | `crkwraith/changelog.py` | short changelog parser, bundled fallback, GitHub latest-release check, download + SHA-256/size/digest checks |
 | `crkwraith/updater.py` | auto-update: pick the asset (Setup exe when frozen, source zip from source), download + verify, source file swap and rollback, hidden PowerShell helper for the installed app, background check/install loop, pending marker |
 | `crkwraith/updater_helper.py` | hidden helper for source runs: wait for the app to exit, swap files, start the app, roll back when it dies |
-| `crkwraith/server.py` | FastAPI app, routes (`/api/update`, `/api/update/apply`, `/api/update/download`), MJPEG generator, lifespan shutdown |
+| `crkwraith/server.py` | FastAPI app, routes (`/api/update`, `/api/update/apply`), MJPEG generator, lifespan shutdown |
 | `crkwraith/events.py` | `EventLog` ring buffer |
 | `crkwraith/demo.py` | `DemoDevice` 1280×720 synthetic screen, package `com.devsisters.ck` |
 | `crkwraith/cli.py` | entry point (port 8791) |
 | `web/` | `index.html`, `style.css`, `app.js` — no build step; sticky transport bar (engine state + Start / Stop / Pause), Control column carries the Engine, Device, Routine (run routine once, step timeline, stop reason, run history), Auto, Daily and Probe cards; Actions view groups settings into six named sections; Templates cards show usage badges |
 | `tools/crk_speed.lua` | GameGuardian 2.5× speed script |
 | `tools/ui_check.py`, `render_dashboard.py`, `demo_server.py`, `seed_demo.py` | headless Chromium e2e checks and 1920/1366 renders against a throwaway `--demo` server |
-| `tests/` | pytest suite (698 tests across forty-five files) |
+| `tests/` | pytest suite (707 tests across forty-six files) |
 | `docs/` | `ARCHITECTURE.md`, `TEMPLATE_GUIDE.md`, `renders/` |
 | `config/`, `templates/` | runtime state, gitignored |
 
@@ -39,8 +39,8 @@ pip install -r requirements.txt
 python -m crkwraith --autoconnect            # dashboard on http://127.0.0.1:8791/
 python -m crkwraith --demo                   # synthetic device, no emulator
 python -m crkwraith --demo --no-browser --port 8792
-python -m pytest -q                          # 698 tests
-python tools/ui_check.py                     # headless end-to-end dashboard check (394 checks)
+python -m pytest -q                          # 707 tests
+python tools/ui_check.py                     # headless end-to-end dashboard check (395 checks)
 python tools/render_dashboard.py             # dark renders at 1920x1080, 1366x768 and 1280x800
 ```
 
@@ -53,7 +53,7 @@ with Playwright and runs `python tools/ui_check.py`.
 
 - **Names are slugs.** `sanitize_name` in `config.py`: lowercase, non `[a-z0-9_-]` → `-`, collapse dashes, max 32 chars; empty raises. Applies to action names and template file stems. Template = `templates/<template>.png`.
 - **Validate on every config write.** Any new `Config`/`ActionSpec` field must be added to `normalised()`, `to_json()` and `from_json()` with the same default, so old config files keep loading. Clamp numbers rather than raising when out of range; raise `ValueError` for structural problems (duplicate names, bad tap/roi shape, bad `require_package`).
-- **Fail closed, bounded loops.** No unbounded reads: the engine caps templates and actions, the store scans `*.png` only, the decoder guards `MAX_DIM`, the event ring is fixed at 400, the template payload is capped at 4 MB, the dashboard log keeps 400 lines. A bad input or missing template returns `None`/miss, not an exception in the tick loop.
+- **Fail closed, bounded loops.** No unbounded reads: the engine caps templates and actions, the store scans `*.png` only, the decoder guards `MAX_DIM`, the event ring is fixed at 400, the template payload is capped at 4 MB, the dashboard log keeps 400 lines. A bad input or missing template returns `None`/miss, not an exception in the tick loop. `scan_ports` probes the MuMu ports in parallel with `SCAN_WORKERS = 8` workers, keeps the rows in port order and skips a port that times out.
 - **Atomic writes.** Config saves via `tmp` + `replace`; template PNGs write to a hidden tmp file + `os.replace`. Do not write directly to the live path.
 - **Thread safety.** `FrameHub._lock` is held across an adb capture and serialises engine + preview + probe. `TemplateStore._lock` and `AppState._lock` are `RLock`; `EventLog._lock` and `Engine._lock` are `Lock`. Never capture a frame while holding `AppState._lock`. The engine thread reads config through the callable every tick; it must never hold a lock while sleeping (`_stop.wait(period)`). `state.connect()` stops the engine before swapping device/hub/engine.
 - **Error surfaces.** `AdbError` (adb/device failure) → HTTP 502; `StateError` (user-fixable) → HTTP 400; in the engine loop both `AdbError` and generic exceptions are logged, the loop waits 1 s and continues. A missing template is logged once per run and reported in `stats.missing`.

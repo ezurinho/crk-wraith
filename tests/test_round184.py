@@ -157,7 +157,7 @@ def test_auto_card_has_this_week_and_version():
     assert "fullAutoInfo.week_report" not in app  # painted from the state payload
     assert "f.week_report || 'no rounds this week'" in app
     assert "autoWeek" in check and "week_report" in check
-    assert __version__ == "1.87.0"
+    assert __version__ == "1.88.0"
 
 
 def test_update_reads_keep_the_newest_answer():

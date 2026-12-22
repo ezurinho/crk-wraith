@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.88.0",
+        "date": "2026-12-22",
+        "bullets": [
+            "port scan runs in parallel (8 at a time): the Device card finds MuMu in a few seconds",
+            "scan hint shows how long the scan took; rows stay in port order and a hung port is skipped",
+            "removed dead update code: swap_program and POST /api/update/download (auto-update replaced them)",
+        ],
+    },
+    {
         "version": "1.87.0",
         "date": "2026-12-22",
         "bullets": [
@@ -82,15 +91,6 @@ BUNDLED: list[dict] = [
             "day stats in the Auto card: time in auto today, sessions, passes and the last stop reason",
             "the day file keeps rounds, passes, seconds, sessions and last stop across restarts and resets at midnight",
             "a finished session saves its totals right away; a gap longer than 30 s between ticks is not counted",
-        ],
-    },
-    {
-        "version": "1.78.0",
-        "date": "2026-12-20",
-        "bullets": [
-            "update panel links the real Setup installer and its SHA256SUMS.txt for installed apps",
-            "checksum asset is picked by name (SHA256SUMS-crk.txt for the source zip) regardless of API asset order",
-            "the same per-user installer keeps user data in %LOCALAPPDATA%\\crk-wraith",
         ],
     },
     {
@@ -482,46 +482,3 @@ def download_and_verify(download_url: str, checksum_url: str, dest_dir: Path, ti
         return fail(f"size mismatch for {asset}: expected {want_size}, got {size}", sha=got, size=size)
     os.replace(partial, final)
     return {"ok": True, "path": str(final), "asset": asset, "sha256": got, "bytes": size, "error": ""}
-
-
-def swap_program(archive: Path, program_dir: Path) -> dict:
-    """Extract the verified zip to a staging folder and swap it into the program folder.
-
-    The old program folder is renamed aside first and removed only after the new files
-    are in place; user data lives in %LOCALAPPDATA%\\crk-wraith, outside this folder, so
-    it is never touched. Returns ``{ok, program, error}`` and never raises.
-    """
-    import shutil
-    import zipfile
-
-    archive = Path(archive)
-    program = Path(program_dir)
-    staging = program.with_name(program.name + ".new")
-    backup = program.with_name(program.name + ".old")
-    try:
-        if staging.exists():
-            shutil.rmtree(staging)
-        staging.mkdir(parents=True)
-        with zipfile.ZipFile(archive) as zf:
-            root = staging.resolve()
-            for member in zf.namelist():
-                target = (staging / member).resolve()
-                if root not in target.parents and target != root:
-                    raise ValueError(f"unsafe path in archive: {member}")
-            zf.extractall(staging)
-        if backup.exists():
-            shutil.rmtree(backup)
-        if program.exists():
-            program.rename(backup)
-        try:
-            staging.rename(program)
-        except OSError:
-            if backup.exists() and not program.exists():
-                backup.rename(program)
-            raise
-        if backup.exists():
-            shutil.rmtree(backup, ignore_errors=True)
-        return {"ok": True, "program": str(program), "error": ""}
-    except (OSError, zipfile.BadZipFile, ValueError) as exc:
-        shutil.rmtree(staging, ignore_errors=True)
-        return {"ok": False, "program": str(program), "error": f"swap failed: {exc}"}

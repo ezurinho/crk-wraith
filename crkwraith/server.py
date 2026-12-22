@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import io
 import json
-import re
 import time
 import zipfile
 from datetime import datetime
@@ -24,7 +23,6 @@ from .report import (breakdown_history, build_diagnostics, build_report, compare
 )
 from .report_html import render_html
 from .state import AppState, StateError
-from .updater import download_update
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 BOUNDARY = "crkframe"
@@ -170,21 +168,6 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         if updater is not None:
             info["updater"] = updater.status_dict()
         return info
-
-    @app.post("/api/update/download")
-    def api_update_download() -> dict:
-        """Download the newer source zip, check its SHA-256 and version, keep it only when it matches."""
-        import tempfile
-
-        info = update_info(check=True, use_cache=True)
-        if not info.get("update_available"):
-            return {"ok": False, "error": "no newer release is available", "asset": "", "path": ""}
-        latest = str(info.get("latest") or "latest")
-        safe = re.sub(r"[^0-9A-Za-z._-]", "_", latest).strip(".") or "latest"
-        target = Path(tempfile.gettempdir()) / "crk-wraith-update" / safe
-        result = download_update(info, target, mode="source")
-        result["latest"] = str(info.get("latest") or "")
-        return result
 
     @app.post("/api/update/apply")
     def api_update_apply() -> dict:

@@ -1,6 +1,6 @@
 """crk-wraith 1.77.0: autonomous top bot (attach without relaunch, game wait, lost window,
 daily budget, decision history), Auto card in Simple and Advanced, and the update e2e
-(download, SHA-256, swap, restart keeping user data)."""
+(download, SHA-256, restart keeping user data)."""
 
 from __future__ import annotations
 
@@ -274,7 +274,7 @@ def test_version_is_current_and_changelog_has_the_section():
     assert f"v{__version__}" in readme or f"CRK-Wraith-Setup-{__version__}.exe" in readme
 
 
-# -- update end to end: download, SHA-256, swap, restart keeping user data ----
+# -- update end to end: download, SHA-256, restart keeping user data ----
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -306,12 +306,9 @@ def _release_server(tmp: Path):
     return httpd, f"{base}{name}", f"{base}SHA256SUMS.txt", name, _sha(payload.read_bytes())
 
 
-def test_update_download_verifies_sha256_then_swaps_and_keeps_data(tmp_path):
+def test_update_download_verifies_sha256_and_keeps_data(tmp_path):
     httpd, zip_url, sums_url, name, digest = _release_server(tmp_path)
     try:
-        program = tmp_path / "program"
-        program.mkdir()
-        (program / "CRK Wraith.exe").write_text("old exe 1.76.0", encoding="utf-8")
         data = tmp_path / "crk-wraith-data"
         (data / "config").mkdir(parents=True)
         (data / "config" / "crk_config.json").write_text('{"full_auto_daily_rounds": 3}', encoding="utf-8")
@@ -323,11 +320,7 @@ def test_update_download_verifies_sha256_then_swaps_and_keeps_data(tmp_path):
         result = cl.download_and_verify(zip_url, sums_url, tmp_path / "dl")
         assert result["ok"] is True and result["sha256"] == digest and result["asset"] == name
         assert result["bytes"] == (tmp_path / name).stat().st_size
-
-        swapped = cl.swap_program(result["path"], program)
-        assert swapped["ok"] is True
-        assert (program / "CRK Wraith.exe").read_text(encoding="utf-8") == "new exe 1.77.0"
-        assert (program / "_internal" / "version.txt").read_text(encoding="utf-8") == "1.77.0"
+        assert Path(result["path"]).is_file()
 
         # update / restart: seed_home fills only missing files, so user data stays as it was
         copied = seed_home(data)
