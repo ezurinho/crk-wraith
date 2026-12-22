@@ -75,7 +75,7 @@ def wait_until(pred, timeout: float = 8.0) -> bool:
 
 
 def main() -> int:
-    with tempfile.TemporaryDirectory(prefix="crk-stuck-") as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True, prefix="crk-stuck-") as tmp:
         store = build_store(Path(tmp))
         log = EventLog()
         cfg = Config(

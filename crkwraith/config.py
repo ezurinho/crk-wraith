@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .scheduler import clean_times
+from .scheduler import clean_days, clean_times
 from urllib.parse import urlsplit
 
 NAME_RE = re.compile(r"[^a-z0-9_-]+")
@@ -53,11 +53,32 @@ def _as_int_default(value, default: int) -> int:
         return default
 
 
+def _float_or_default(value, default: float) -> float:
+    """Strict float field: null/missing falls back to the default, garbage still raises ValueError."""
+    if value is None or isinstance(value, bool):
+        return default
+    return float(value)
+
+
+def _int_or_default(value, default: int) -> int:
+    """Strict int field: null/missing falls back to the default, garbage still raises ValueError."""
+    if value is None or isinstance(value, bool):
+        return default
+    return int(value)
+
+
 def _as_bool(value: object) -> bool:
     # JSON clients sometimes send "false"/"0" strings; bool("false") would flip them on
     if isinstance(value, str):
         return value.strip().lower() in {"1", "true", "yes", "on"}
     return bool(value)
+
+
+def _as_bool_default(value: object, default: bool) -> bool:
+    """Optional bool: null/missing falls back to the field default instead of flipping it off."""
+    if value is None:
+        return default
+    return _as_bool(value)
 
 
 PACKAGE_RE = re.compile(r"^[a-z0-9][a-z0-9._]*$")
@@ -95,12 +116,6 @@ def clean_webhook_events(raw: object) -> list[str]:
             raise ValueError(f"unknown webhook event: {name!r} (use {', '.join(WEBHOOK_EVENTS)})")
         chosen.add(name)
     return [event for event in WEBHOOK_EVENTS if event in chosen]
-
-
-def clean_days(raw: object) -> str:
-    """ISO weekdays (1 = Monday .. 7 = Sunday) as a sorted unique digit string; blank or garbage means every day."""
-    digits = sorted({ch for ch in str(raw or "") if ch in "1234567"})
-    return "".join(digits) or "1234567"
 
 
 def clean_hhmm(raw: object, label: str) -> str:
@@ -219,23 +234,24 @@ class ActionSpec:
             roi = raw.get("roi")
             if roi is not None and len(roi) != 4:
                 raise ValueError("roi must be [x, y, w, h] or null")
+            offset = raw.get("offset")
             return cls(
                 name=str(raw["name"]),
                 template=str(raw["template"]),
-                threshold=float(raw.get("threshold", 0.82)),
-                cooldown_ms=int(raw.get("cooldown_ms", 900)),
+                threshold=_float_or_default(raw.get("threshold"), 0.82),
+                cooldown_ms=_int_or_default(raw.get("cooldown_ms"), 900),
                 cooldown_jitter_pct=_as_int_default(raw.get("cooldown_jitter_pct"), 0),
                 tap=tap,
-                offset=list(raw.get("offset", [0, 0])),
+                offset=list(offset) if offset is not None else [0, 0],
                 roi=list(roi) if roi is not None else None,
-                require_gone=_as_bool(raw.get("require_gone", False)),
-                tap_all=_as_bool(raw.get("tap_all", False)),
+                require_gone=_as_bool_default(raw.get("require_gone"), False),
+                tap_all=_as_bool_default(raw.get("tap_all"), False),
                 confirm_ticks=int(raw.get("confirm_ticks") or 1),
                 max_fires=_as_int_default(raw.get("max_fires"), 0),
                 gate_template=raw.get("gate_template") or None,
                 settle_ms=_as_int_default(raw.get("settle_ms"), 0),
                 hold_ms=_as_int_default(raw.get("hold_ms"), 0),
-                enabled=_as_bool(raw.get("enabled", True)),
+                enabled=_as_bool_default(raw.get("enabled"), True),
             )
         except KeyError as exc:
             raise ValueError(f"action is missing '{exc.args[0]}'") from exc
@@ -455,45 +471,47 @@ class Config:
     def from_json(cls, raw: dict) -> Config:
         if not isinstance(raw, dict):
             raise ValueError("config must be a JSON object")
-        actions_raw = raw.get("actions", [])
+        actions_raw = raw.get("actions")
+        if actions_raw is None:
+            actions_raw = []
         if not isinstance(actions_raw, list):
             raise ValueError("actions must be a list")
         return cls(
-            confidence=float(raw.get("confidence", 0.82)),
-            tick_ms=int(raw.get("tick_ms", 700)),
-            template_width=int(raw.get("template_width", 0)),
-            tap_jitter_px=int(raw.get("tap_jitter_px", 0)),
-            tick_jitter_pct=int(raw.get("tick_jitter_pct", 0)),
-            fast_capture=_as_bool(raw.get("fast_capture", True)),
-            match_grayscale=_as_bool(raw.get("match_grayscale", False)),
-            require_package=str(raw.get("require_package", "")),
-            max_runtime_s=int(raw.get("max_runtime_s", 0)),
-            idle_limit_ticks=int(raw.get("idle_limit_ticks", 0)),
-            post_tap_ms=int(raw.get("post_tap_ms") or 0),
-            tap_hold_ms=int(raw.get("tap_hold_ms") or 0),
-            retry_base_ms=int(raw.get("retry_base_ms") or 1000),
-            retry_max_ms=int(raw.get("retry_max_ms") or 15000),
+            confidence=_float_or_default(raw.get("confidence"), 0.82),
+            tick_ms=_int_or_default(raw.get("tick_ms"), 700),
+            template_width=_int_or_default(raw.get("template_width"), 0),
+            tap_jitter_px=_int_or_default(raw.get("tap_jitter_px"), 0),
+            tick_jitter_pct=_int_or_default(raw.get("tick_jitter_pct"), 0),
+            fast_capture=_as_bool_default(raw.get("fast_capture"), True),
+            match_grayscale=_as_bool_default(raw.get("match_grayscale"), False),
+            require_package=str(raw.get("require_package") or ""),
+            max_runtime_s=_int_or_default(raw.get("max_runtime_s"), 0),
+            idle_limit_ticks=_int_or_default(raw.get("idle_limit_ticks"), 0),
+            post_tap_ms=_as_int_default(raw.get("post_tap_ms"), 0),
+            tap_hold_ms=_as_int_default(raw.get("tap_hold_ms"), 0),
+            retry_base_ms=_as_int_default(raw.get("retry_base_ms"), 1000),
+            retry_max_ms=_as_int_default(raw.get("retry_max_ms"), 15000),
             reconnect_after=_as_int_default(raw.get("reconnect_after"), 3),
             max_failures=_as_int_default(raw.get("max_failures"), 0),
             stop_template=str(raw.get("stop_template") or ""),
             quiet_template=str(raw.get("quiet_template") or ""),
-            auto_restart=_as_bool(raw.get("auto_restart", False)),
+            auto_restart=_as_bool_default(raw.get("auto_restart"), False),
             auto_restart_wait_s=_as_int_default(raw.get("auto_restart_wait_s"), 0),
             auto_restart_max=_as_int_default(raw.get("auto_restart_max"), 0),
             daily_tap_goal=_as_int_default(raw.get("daily_tap_goal"), 0),
-            save_stop_frame=_as_bool(raw.get("save_stop_frame", True)),
-            stop_frame_keep=_as_int_default(raw.get("stop_frame_keep", 10), 10),
-            full_auto=_as_bool(raw.get("full_auto", False)),
+            save_stop_frame=_as_bool_default(raw.get("save_stop_frame"), True),
+            stop_frame_keep=_as_int_default(raw.get("stop_frame_keep"), 10),
+            full_auto=_as_bool_default(raw.get("full_auto"), False),
             full_auto_rounds=_as_int_default(raw.get("full_auto_rounds"), 0),
             full_auto_daily_rounds=_as_int_default(raw.get("full_auto_daily_rounds"), 0),
-            full_auto_launch=_as_bool(raw.get("full_auto_launch", True)),
-            schedule_enabled=_as_bool(raw.get("schedule_enabled", False)),
+            full_auto_launch=_as_bool_default(raw.get("full_auto_launch"), True),
+            schedule_enabled=_as_bool_default(raw.get("schedule_enabled"), False),
             schedule_every_min=_as_int_default(raw.get("schedule_every_min"), 60),
-            schedule_max_runs=_as_int_default(raw.get("schedule_max_runs", 0), 0),
+            schedule_max_runs=_as_int_default(raw.get("schedule_max_runs"), 0),
             schedule_times=str(raw.get("schedule_times") or ""),
             schedule_window_start=str(raw.get("schedule_window_start") or ""),
             schedule_window_end=str(raw.get("schedule_window_end") or ""),
-            schedule_days=str(raw.get("schedule_days", "1234567")),
+            schedule_days=str(raw.get("schedule_days") or "1234567"),
             webhook_url=str(raw.get("webhook_url") or ""),
             webhook_events=(raw["webhook_events"] if "webhook_events" in raw else list(DEFAULT_WEBHOOK_EVENTS)),
             event_name=str(raw.get("event_name") or "")[:80],

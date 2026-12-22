@@ -102,3 +102,8 @@ def test_cli_history_md_prints_the_markdown_history_sheet(tmp_path, capsys):
     assert code == 0
     assert out.startswith("# CRK Wraith history")
     assert "No finished runs yet." in out or "| started |" in out
+
+
+def test_history_markdown_summary_reports_real_numbers():
+    md = render_history_markdown(_runs(), "2026-12-17T10:00:00")
+    assert "- average time: 11.2 s, total taps: 12, total failures: 1, clean runs: 1/2" in md

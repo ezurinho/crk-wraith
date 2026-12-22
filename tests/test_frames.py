@@ -324,3 +324,21 @@ def test_today_summary_reports_the_daily_tap_goal_progress(tmp_path):
         [{"ended_at": datetime(2026, 12, 15, 9, 0, 0).timestamp(), "taps": 90, "failures": 0}],
         running=False, stats=EngineStats(taps=0, failures=0))
     assert state._today_summary(now=now)["goal_pct"] == 100
+
+
+def test_prune_ignores_unrelated_stop_pngs_and_orders_collision_suffix(tmp_path):
+    state = AppState(tmp_path, demo=True)
+    cfg = state.config_json()
+    cfg["stop_frame_keep"] = 2
+    state.set_config(cfg)
+    reports = tmp_path / "reports"
+    reports.mkdir(parents=True, exist_ok=True)
+    (reports / "stop-0-notes.png").write_bytes(b"keep me")
+    when = datetime(2026, 12, 15, 10, 0, 0, 500_000).timestamp()
+    first = state.save_stop_frame(sample_frame(), "r", now=when)
+    second = state.save_stop_frame(sample_frame(), "r", now=when)   # -2 suffix, newer
+    third = state.save_stop_frame(sample_frame(), "r", now=when + 1)
+    assert first.endswith(".png") and second.endswith("-2.png")
+    assert (reports / "stop-0-notes.png").is_file(), "prune must only touch stop frame names"
+    names = [frame["name"] for frame in state.list_stop_frames()]
+    assert names == [third, second]

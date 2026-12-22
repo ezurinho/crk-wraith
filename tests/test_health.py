@@ -65,3 +65,13 @@ def test_template_quality_reports_empty_array_as_issue():
 
     res = template_quality({"broken": np.zeros((0, 0, 3), dtype=np.uint8)})
     assert res["ok"] is False and res["flagged"][0]["issues"] == ["empty"]
+
+
+def test_template_health_counts_the_quiet_template_as_referenced():
+    cfg = {"quiet_template": "battle", "actions": [{"name": "play", "template": "play"}]}
+    res = template_health(cfg, ["play"], {"play": "a"})
+    assert res["missing"] == ["battle"]
+    assert res["unused"] == []
+    assert res["ok"] is False
+    ok = template_health(cfg, ["play", "battle"], {"play": "a", "battle": "b"})
+    assert ok["missing"] == [] and ok["unused"] == [] and ok["ok"] is True

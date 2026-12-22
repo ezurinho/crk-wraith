@@ -59,7 +59,7 @@ def hue_color(page) -> str:
 def main() -> int:
     from playwright.sync_api import sync_playwright
 
-    with tempfile.TemporaryDirectory(prefix="crk-ui-") as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True, prefix="crk-ui-") as tmp:
         home = Path(tmp)
         with demo_server(home) as base:
             seed(base)
@@ -1477,7 +1477,7 @@ def main() -> int:
                 browser.close()
 
     # ── full routine dashboard: run routine once, timeline, stop reason, history, rerun ──
-    with tempfile.TemporaryDirectory(prefix="crk-ui-routine-") as rtmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True, prefix="crk-ui-routine-") as rtmp:
         with demo_server(Path(rtmp), routine=True) as base:
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(headless=True)

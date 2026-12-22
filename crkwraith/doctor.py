@@ -9,7 +9,7 @@ from pathlib import Path
 from .adb import DEFAULT_PORT, AdbError, Device, detect_adb
 from .config import Config, default_config
 
-MIN_PYTHON = (3, 10)
+MIN_PYTHON = (3, 11)
 CAPTURE_WARN_MS = 900.0      # a screencap this slow will cap the tick rate below ~1 fps
 
 
@@ -76,6 +76,8 @@ def check_templates(home: Path, cfg: Config) -> list[Check]:
     referenced |= {a.gate_template for a in cfg.actions if a.enabled and a.gate_template}
     if cfg.stop_template:
         referenced.add(cfg.stop_template)
+    if cfg.quiet_template:
+        referenced.add(cfg.quiet_template)
     missing = sorted(referenced - set(files))
     if not referenced:
         rows.append(Check("template refs", "warn", "no enabled action references a template"))

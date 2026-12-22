@@ -7,6 +7,9 @@ def _referenced(cfg: dict) -> set[str]:
     stop = str(cfg.get("stop_template") or "").strip()
     if stop:
         names.add(stop)
+    quiet = str(cfg.get("quiet_template") or "").strip()
+    if quiet:
+        names.add(quiet)
     for action in cfg.get("actions") or []:
         if not isinstance(action, dict):
             continue

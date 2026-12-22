@@ -402,7 +402,7 @@ def run_routine(home: str | Path | None = None, max_loops: int = 2,
         popup_rounds = {1} if max_loops > 1 else set()
     popup_rounds = {int(r) for r in popup_rounds if int(r) >= 0}
     if home is None:
-        with tempfile.TemporaryDirectory(prefix="crk-routine-") as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True, prefix="crk-routine-") as tmp:
             return run_routine(Path(tmp), max_loops=max_loops, timeout=timeout,
                                config_overrides=config_overrides, mail=mail,
                                popup_rounds=popup_rounds)

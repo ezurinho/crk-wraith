@@ -67,7 +67,7 @@ def main() -> int:
     from playwright.sync_api import sync_playwright
 
     OUT.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="crk-render-") as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True, prefix="crk-render-") as tmp:
         seed_runs(Path(tmp))
         with demo_server(Path(tmp), routine=True) as base:
             seed_event(base)

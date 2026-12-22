@@ -29,8 +29,17 @@ from .webhook import WebhookNotifier
 MAX_PIXEL_DIM = 8192
 STOP_FRAMES_MAX = 50              # ceiling for stop_frame_keep (the default keeps 10)
 STOP_FRAME_RE = re.compile(r"^stop-\d{8}-\d{6}-\d{3}(?:-\d+)?\.png$")
+STOP_FRAME_KEY_RE = re.compile(r"^stop-(\d{8}-\d{6}-\d{3})(?:-(\d+))?\.png$")
 SCHEDULE_TICK_S = 0.25             # how often the scheduler thread checks the clock
 SCHEDULE_RETRY_S = 30.0            # wait before retrying a routine that could not start
+
+
+def _stop_frame_key(path: Path) -> tuple[str, int]:
+    """Chronological sort key: the timestamp, then the collision suffix (-2 sorts after the base)."""
+    match = STOP_FRAME_KEY_RE.match(path.name)
+    if not match:
+        return path.name, 0
+    return match.group(1), int(match.group(2) or 1)
 
 
 class StateError(RuntimeError):
@@ -172,9 +181,7 @@ class AppState:
             self.config = cfg
         self._sync_schedule_after_config(old, cfg)
         # 1.85: Auto card settings apply to the running top bot right away.
-        self._sync_fullauto_config()
-        if self.fullauto is not None and old.full_auto_rounds != cfg.full_auto_rounds:
-            self.fullauto.plan.rounds = int(getattr(cfg, "full_auto_rounds", 0) or 0)
+        self._sync_fullauto_after_config(old, cfg)
         self.log.info(f"config saved — {len(cfg.actions)} actions, tick {cfg.tick_ms} ms")
         return cfg.to_json()
 
@@ -225,26 +232,31 @@ class AppState:
         self.log.info(f"profile saved: {clean} — {len(payload['actions'])} actions")
         return self.list_profiles()
 
-    def load_profile(self, name: str) -> dict:
-        """Replace the live config with a saved profile and persist it as the active config."""
-        clean = self.profile_name(name)
-        target = self._profiles_dir() / f"{clean}.json"
-        if not target.is_file():
-            raise StateError(f"no profile named {clean}")
+    def _apply_saved_config(self, target: Path, label: str, name: str) -> dict:
+        """Load one saved config file, persist it as the active config and sync live consumers."""
         try:
             cfg = Config.from_json(json.loads(target.read_text(encoding="utf-8")))
         except (ValueError, TypeError, KeyError, OSError) as exc:
-            raise StateError(f"profile {clean} is unreadable: {exc}") from exc
+            raise StateError(f"{label} {name} is unreadable: {exc}") from exc
         with self._lock:
             old = self.config
             self._save_active(cfg)
             self.config = cfg
             engine = self.engine
         self._sync_schedule_after_config(old, cfg)
+        self._sync_fullauto_after_config(old, cfg)
         if engine is not None:
             engine.reset_state()    # old profile's cooldowns/streaks must not leak into the new one
-        self.log.info(f"profile loaded: {clean} — {len(cfg.actions)} actions, tick {cfg.tick_ms} ms")
+        self.log.info(f"{label} loaded: {name} — {len(cfg.actions)} actions, tick {cfg.tick_ms} ms")
         return cfg.to_json()
+
+    def load_profile(self, name: str) -> dict:
+        """Replace the live config with a saved profile and persist it as the active config."""
+        clean = self.profile_name(name)
+        target = self._profiles_dir() / f"{clean}.json"
+        if not target.is_file():
+            raise StateError(f"no profile named {clean}")
+        return self._apply_saved_config(target, "profile", clean)
 
     def _preset_dirs(self) -> list[tuple[str, Path]]:
         """Bundled presets shipped beside the package, then `<home>/presets` (same name: home wins)."""
@@ -283,20 +295,7 @@ class AppState:
                 break
         if target is None:
             raise StateError(f"no preset named {clean}")
-        try:
-            cfg = Config.from_json(json.loads(target.read_text(encoding="utf-8")))
-        except (ValueError, TypeError, KeyError, OSError) as exc:
-            raise StateError(f"preset {clean} is unreadable: {exc}") from exc
-        with self._lock:
-            old = self.config
-            self._save_active(cfg)
-            self.config = cfg
-            engine = self.engine
-        self._sync_schedule_after_config(old, cfg)
-        if engine is not None:
-            engine.reset_state()
-        self.log.info(f"preset loaded: {clean} — {len(cfg.actions)} actions, tick {cfg.tick_ms} ms")
-        return cfg.to_json()
+        return self._apply_saved_config(target, "preset", clean)
 
     def delete_profile(self, name: str) -> list[str]:
         clean = self.profile_name(name)
@@ -456,6 +455,11 @@ class AppState:
         cfg = self.config
         self.fullauto.plan.daily_rounds = int(getattr(cfg, "full_auto_daily_rounds", 0) or 0)
         self.fullauto._launch_enabled = bool(getattr(cfg, "full_auto_launch", True))
+
+    def _sync_fullauto_after_config(self, old: Config, cfg: Config) -> None:
+        self._sync_fullauto_config()
+        if self.fullauto is not None and old.full_auto_rounds != cfg.full_auto_rounds:
+            self.fullauto.plan.rounds = int(getattr(cfg, "full_auto_rounds", 0) or 0)
 
     def _save_full_auto(self, on: bool) -> None:
         with self._lock:
@@ -789,7 +793,8 @@ class AppState:
 
     def _prune_stop_frames(self, keep: int | None = None) -> None:
         keep = self._stop_frame_keep() if keep is None else keep
-        frames = sorted(self.reports_dir.glob("stop-*.png"), key=lambda path: path.name)
+        frames = sorted((path for path in self.reports_dir.glob("stop-*.png")
+                         if STOP_FRAME_RE.match(path.name)), key=_stop_frame_key)
         if len(frames) <= keep:
             return
         for old in frames[: len(frames) - keep]:
@@ -822,7 +827,7 @@ class AppState:
                 return []
             paths = [path for path in self.reports_dir.iterdir()
                      if path.is_file() and STOP_FRAME_RE.match(path.name)]
-            paths.sort(key=lambda path: path.name, reverse=True)
+            paths.sort(key=_stop_frame_key, reverse=True)
             frames: list[dict] = []
             for path in paths[: self._stop_frame_keep()]:
                 try:
@@ -981,7 +986,8 @@ class AppState:
             repinned_actions = [a for a in self.config.actions
                                 if a.template == old_clean or a.gate_template == old_clean]
             repinned_stop = self.config.stop_template == old_clean
-            changed = bool(repinned_actions) or repinned_stop
+            repinned_quiet = self.config.quiet_template == old_clean
+            changed = bool(repinned_actions) or repinned_stop or repinned_quiet
             if changed:
                 for action in repinned_actions:
                     if action.template == old_clean:
@@ -990,6 +996,8 @@ class AppState:
                         action.gate_template = new_clean
                 if repinned_stop:
                     self.config.stop_template = new_clean
+                if repinned_quiet:
+                    self.config.quiet_template = new_clean
                 try:
                     self._save_active(self.config)
                 except StateError:
@@ -1001,6 +1009,8 @@ class AppState:
                             action.gate_template = old_clean
                     if repinned_stop:
                         self.config.stop_template = old_clean
+                    if repinned_quiet:
+                        self.config.quiet_template = old_clean
                     try:
                         self.store.rename(new_clean, old_clean)
                     except ValueError:
@@ -1040,6 +1050,9 @@ class AppState:
                     touched = True
             if raw.get("stop_template") == old_clean:
                 raw["stop_template"] = new_clean
+                touched = True
+            if raw.get("quiet_template") == old_clean:
+                raw["quiet_template"] = new_clean
                 touched = True
             if not touched:
                 continue
@@ -1087,15 +1100,19 @@ class AppState:
         }
 
     def delete_template(self, name: str) -> dict:
-        slug = sanitize_name(name)
+        try:
+            slug = sanitize_name(name)
+        except ValueError as exc:
+            raise StateError(str(exc)) from exc
         refs = self.template_references(slug)
+        quiet = self.config.quiet_template == slug
         try:
             removed = self.store.delete(name)
         except ValueError as exc:
             raise StateError(str(exc)) from exc
         if not removed:
             raise StateError(f"no template named {name}")
-        if refs["actions"] or refs["gates"] or refs["stop"]:
+        if refs["actions"] or refs["gates"] or refs["stop"] or quiet:
             who = []
             if refs["actions"]:
                 who.append("action(s) " + ", ".join(refs["actions"]))
@@ -1103,6 +1120,8 @@ class AppState:
                 who.append("gate of " + ", ".join(refs["gates"]))
             if refs["stop"]:
                 who.append("stop template")
+            if quiet:
+                who.append("quiet template")
             self.log.warn(f"template removed: {slug}.png — still referenced by {'; '.join(who)}")
         else:
             self.log.info(f"template removed: {slug}.png")

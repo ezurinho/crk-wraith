@@ -124,3 +124,47 @@ def test_installed_binary_is_the_windowed_entry():
     exe = (ROOT / "scripts" / "build_exe.py").read_text(encoding="utf-8")
     assert "from crkwraith.desktop import main" in exe
     assert "--windowed" in exe
+
+
+def test_desktop_reports_a_webview_start_failure(monkeypatch, tmp_path, capsys):
+    import sys
+    import types
+
+    from crkwraith.state import AppState
+
+    class FakeWindow:
+        def __init__(self):
+            self.destroyed = False
+
+        def destroy(self):
+            self.destroyed = True
+
+    window = FakeWindow()
+
+    class FakeServer:
+        url = "http://127.0.0.1:1/"
+
+        def __init__(self, app):
+            self.stopped = False
+
+        def start(self):
+            return True
+
+        def stop(self):
+            self.stopped = True
+
+    def fake_start():
+        raise RuntimeError("WebView2 runtime missing")
+
+    monkeypatch.setitem(sys.modules, "webview", types.SimpleNamespace(
+        create_window=lambda *a, **k: window, start=fake_start))
+    monkeypatch.setattr(desktop, "LocalServer", FakeServer)
+    state = AppState(tmp_path, demo=True)
+    try:
+        code = desktop.run_desktop(state)
+    finally:
+        state.shutdown()
+    assert code == 1
+    assert window.destroyed is True
+    assert "WebView2 runtime missing" in capsys.readouterr().err
+    assert any("desktop window failed" in ev["text"] for ev in state.log.since(0)[1])

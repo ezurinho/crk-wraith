@@ -133,3 +133,21 @@ def test_rename_keeps_noise_crop_readable(tmp_path):
     loaded = store.current()["noise2"]
     assert loaded.shape == before.shape
     assert np.array_equal(loaded, before)
+
+
+def test_reload_skips_a_png_deleted_between_glob_and_stat(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    store = TemplateStore(tmp_path / "templates")
+    store.save_png("keep", png_bytes())
+    store.save_png("gone", png_bytes())
+    real_stat = Path.stat
+
+    def flaky_stat(self, *args, **kwargs):
+        if self.name == "gone.png":
+            raise FileNotFoundError(self)
+        return real_stat(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", flaky_stat)
+    images = store.reload()
+    assert "keep" in images and "gone" not in images

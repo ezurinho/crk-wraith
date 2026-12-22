@@ -2316,3 +2316,158 @@ def test_annotate_run_saves_tag_and_note_to_disk_and_clears(tmp_path):
     cleared = engine.annotate_run(1.0, 60.0, "", "")
     assert cleared is not None and "tag" not in cleared and "note" not in cleared
     assert json.loads(path.read_text(encoding="utf-8").splitlines()[-1]).get("tag") is None
+
+
+def test_solid_colour_template_never_fires_on_a_blank_screen(tmp_path):
+    solid = np.zeros((30, 40, 3), dtype=np.uint8)
+    solid[:, :] = (0, 0, 255)
+    store = TemplateStore(tmp_path / "templates")
+    ok, buf = cv2.imencode(".png", solid)
+    assert ok
+    store.save_png("solid", buf.tobytes())
+    cfg = Config(tick_ms=120, confidence=0.9,
+                 actions=[ActionSpec(name="solid", template="solid", threshold=0.9, cooldown_ms=0)]).normalised()
+    device = SmallDevice(blank_small_frame())
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(0.5)
+        ticks = engine.stats.ticks
+    finally:
+        engine.stop()
+    assert ticks >= 1
+    assert device.taps == [], f"solid template matched a blank screen: {device.taps}"
+    assert engine.stats.last_action is None
+
+
+class FailSecondTapDevice(SmallDevice):
+    def __init__(self, frame):
+        super().__init__(frame)
+        self.calls = 0
+
+    def tap(self, x, y):
+        self.calls += 1
+        if self.calls == 2:
+            raise AdbError("tap failed")
+        super().tap(x, y)
+
+
+def test_tap_all_partial_failure_keeps_the_cooldown_and_counts_one_fire(tmp_path):
+    device, store = three_button_setup(tmp_path)
+    failing = FailSecondTapDevice(device.frame)
+    cfg = Config(
+        tick_ms=120, confidence=0.9, retry_base_ms=200, retry_max_ms=200, reconnect_after=0,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=10_000, tap_all=True)],
+    ).normalised()
+    engine = Engine(FrameHub(failing), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        time.sleep(0.8)
+    finally:
+        engine.stop()
+    assert len(failing.taps) == 1, f"partial batch replayed inside its cooldown: {failing.taps}"
+    assert engine.stats.taps == 1
+    assert engine.stats.action_counts.get("play") == 1
+    assert engine.stats.failures >= 1
+    assert engine.stats.last_action == "play"
+
+
+def test_auto_restart_resets_the_recovery_budget(tmp_path):
+    store, _frame = play_store(tmp_path)
+    cfg = auto_restart_config(
+        tick_ms=100, stuck_after_ticks=1, recover_max=1, recover_tap=[10, 10],
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0)],
+    )
+    device = SmallDevice(blank_small_frame())
+    log = EventLog()
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: len(device.taps) >= 2, timeout=5.0), (
+            f"recovery budget was not reset on auto-restart: taps={device.taps} restarts={engine.stats.restarts}")
+        assert engine.stats.restarts >= 1
+    finally:
+        engine.stop()
+    assert all(tap == (10, 10) for tap in device.taps)
+    texts = [ev["text"] for ev in log.since(0)[1]]
+    assert sum(1 for t in texts if "auto-restarted after stuck recovery exhausted" in t) >= 1
+
+
+def test_failure_limit_auto_restarts_announce_once_and_throttle(tmp_path):
+    store, _frame = play_store(tmp_path)
+    log = EventLog()
+    cfg = Config(
+        tick_ms=100, confidence=0.9, retry_base_ms=200, retry_max_ms=200, reconnect_after=0,
+        max_failures=1, auto_restart=True, auto_restart_wait_s=0,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0)],
+    ).normalised()
+    device = AlwaysOfflineDevice(blank_small_frame())
+    engine = Engine(FrameHub(device), store, log, lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: engine.stats.restarts >= 3, timeout=6.0), engine.stats
+    finally:
+        engine.stop()
+    texts = [ev["text"] for ev in log.since(0)[1]]
+    announces = [t for t in texts if t.startswith("auto-restart in ")]
+    assert len(announces) == 1, announces
+    assert any("failure limit reached (1 failed ticks)" in t for t in announces)
+
+
+class FailFirstTapDevice(SmallDevice):
+    def __init__(self, frame):
+        super().__init__(frame)
+        self.calls = 0
+
+    def tap(self, x, y):
+        self.calls += 1
+        if self.calls == 1:
+            raise AdbError("tap failed")
+        super().tap(x, y)
+
+
+def test_failed_first_tap_does_not_arm_require_gone(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = FailFirstTapDevice(frame)
+    cfg = Config(
+        tick_ms=100, confidence=0.9, retry_base_ms=200, retry_max_ms=200, reconnect_after=0,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=0, require_gone=True)],
+    ).normalised()
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: len(device.taps) >= 1, timeout=4.0), "require_gone stayed armed after a failed tap"
+        time.sleep(0.4)
+    finally:
+        engine.stop()
+    assert len(device.taps) == 1, device.taps
+    assert engine.stats.taps == 1
+    assert engine.stats.failures >= 1
+
+
+class SlowPressDevice(SmallDevice):
+    def __init__(self, frame):
+        super().__init__(frame)
+        self.press_times: list[float] = []
+
+    def press(self, x, y, ms=0):
+        self.press_times.append(time.monotonic())
+        time.sleep(ms / 1000.0)
+        super().tap(x, y)
+
+
+def test_cooldown_starts_after_a_long_press_completes(tmp_path):
+    store, frame = play_store(tmp_path)
+    device = SlowPressDevice(frame)
+    cfg = Config(
+        tick_ms=100, confidence=0.9,
+        actions=[ActionSpec(name="play", template="play", threshold=0.9, cooldown_ms=200, hold_ms=300)],
+    ).normalised()
+    engine = Engine(FrameHub(device), store, EventLog(), lambda: cfg)
+    try:
+        engine.start()
+        assert wait_until(lambda: len(device.press_times) >= 2, timeout=4.0), device.press_times
+    finally:
+        engine.stop()
+    gaps = [b - a for a, b in zip(device.press_times, device.press_times[1:], strict=False)]
+    assert min(gaps) >= 0.42, f"cooldown elapsed during the hold: gaps={gaps}"

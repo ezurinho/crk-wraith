@@ -551,3 +551,38 @@ def test_template_quality_and_diagnostics_endpoints(client):
     assert "config" not in body, "diagnostics bundle never carries config secrets"
     assert isinstance(body["events"], list) and len(body["events"]) <= 80
     assert isinstance(body["history"], dict) and "runs" in body["history"]
+
+
+def test_cross_origin_mutations_are_refused_and_csp_is_sent(client):
+    res = client.post("/api/engine/stop", headers={"Origin": "https://evil.example"})
+    assert res.status_code == 403
+    assert client.post("/api/engine/stop", headers={"Origin": "null"}).status_code == 403
+    assert client.post("/api/engine/stop", headers={"Origin": "http://testserver"}).status_code == 200
+    assert client.post("/api/engine/stop").status_code == 200
+    page = client.get("/")
+    assert "default-src 'self'" in page.headers["content-security-policy"]
+    assert page.headers["x-content-type-options"] == "nosniff"
+
+
+def test_non_loopback_host_header_is_refused_on_a_loopback_bind(client):
+    assert client.get("/api/state", headers={"Host": "evil.example"}).status_code == 403
+    assert client.get("/api/state", headers={"Host": "127.0.0.1:8791"}).status_code == 200
+
+
+def test_non_loopback_bind_accepts_lan_hosts_and_loopback_helper(tmp_path):
+    from crkwraith.server import is_loopback_host
+
+    assert is_loopback_host("127.0.0.1") and is_loopback_host("localhost") and is_loopback_host("::1")
+    assert not is_loopback_host("0.0.0.0") and not is_loopback_host("192.168.1.5")
+    state = AppState(tmp_path, demo=True)
+    app = create_app(state, host="0.0.0.0")
+    with TestClient(app) as client:
+        assert client.get("/api/state", headers={"Host": "192.168.1.20:8791"}).status_code == 200
+
+
+def test_alternate_loopback_bind_accepts_its_own_host(tmp_path):
+    state = AppState(tmp_path, demo=True)
+    app = create_app(state, host="127.0.0.2")
+    with TestClient(app) as client:
+        assert client.get("/api/state", headers={"Host": "127.0.0.2:8791"}).status_code == 200
+        assert client.get("/api/state", headers={"Host": "evil.example"}).status_code == 403

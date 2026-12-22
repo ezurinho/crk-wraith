@@ -364,6 +364,8 @@ def download_and_verify(download_url: str, checksum_url: str, dest_dir: Path, ti
 
     if not download_url or not checksum_url or not asset:
         return fail("the release has no download or checksum link")
+    if asset in {".", ".."} or "/" in asset or "\\" in asset:
+        return fail("the release asset name is not a safe file name")
     headers = {"User-Agent": f"crk-wraith/{__version__}"}
     final = dest / asset
     partial = dest / (asset + ".part")

@@ -26,7 +26,7 @@ match → `input tap`, with a FastAPI + vanilla JS dashboard. Version lives in
 | `web/` | `index.html`, `style.css`, `app.js` — no build step; Control column carries the Routine card (run routine once, step timeline, stop reason, run history) |
 | `tools/crk_speed.lua` | GameGuardian 2.5× speed script |
 | `tools/ui_check.py`, `render_dashboard.py`, `demo_server.py`, `seed_demo.py` | headless Chromium e2e checks and 1920/1366 renders against a throwaway `--demo` server |
-| `tests/` | pytest suite (625 tests across forty-two files) |
+| `tests/` | pytest suite (649 tests across forty-two files) |
 | `docs/` | `ARCHITECTURE.md`, `TEMPLATE_GUIDE.md`, `renders/` |
 | `config/`, `templates/` | runtime state, gitignored |
 
@@ -37,7 +37,7 @@ pip install -r requirements.txt
 python -m crkwraith --autoconnect            # dashboard on http://127.0.0.1:8791/
 python -m crkwraith --demo                   # synthetic device, no emulator
 python -m crkwraith --demo --no-browser --port 8792
-python -m pytest -q                          # 625 tests
+python -m pytest -q                          # 649 tests
 python tools/ui_check.py                     # headless end-to-end dashboard check (344 checks)
 python tools/render_dashboard.py             # dark renders at 1920x1080, 1366x768 and 1280x800
 ```
