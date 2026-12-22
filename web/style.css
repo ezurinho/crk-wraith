@@ -1455,3 +1455,12 @@ select.input option { background: var(--panel); color: var(--text); }
   .auto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .transport-actions { margin-left: 0; }
 }
+
+/* 1.87.0: tap screen, point pickers, stop-frame crop, probe threshold */
+.preview canvas.tap-on { cursor: pointer; }
+.pick-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pick-cell .input { min-width: 0; flex: 1; }
+.pick-cell .btn { flex: none; line-height: 1; }
+.c-tap { width: 182px; }
+.probe-meta { align-items: center; }
+.probe-use { padding: 2px 7px; font-size: 10.5px; line-height: 1.3; }

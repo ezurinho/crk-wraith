@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.87.0 — 2026-12-22
+
+### Added
+
+- **Tap the live screen** — new `tap screen` button in the Live screen card. Click the frame to send one tap to the emulator (`POST /api/device/tap` with `{x, y, hold_ms?}`). The tap lands at the device point under the pointer, clamps to the screen, logs `manual tap (x, y)` at tap level and draws a short marker on the frame. The preview foot shows the device coordinates under the pointer. `Esc` or `cancel tap` leaves the mode. The server refuses a manual tap while the engine is running (`engine is running — stop or pause it first`); a manual pause lets it through. `hold_ms` (0–3000) uses `input swipe x y x y ms` when the device has `press`.
+- **Pick points on the frame** — the tap override cell in the Actions table and the two recovery tap fields get a `◎` pick button. It jumps to Control, loads one frame and writes the clicked device point into the draft: `action.tap = [x, y]`, `recover_tap = [x, y]`, or appends to `recover_taps` (up to 4 points; a full sequence says so). Nothing is saved until **Save config**.
+- **Crop a template from a stop frame** — the last stop frame block in the Routine card gets a `crop template` button. Type a template name, click it, drag a box on the saved stop frame and the crop is saved as `templates/<name>.png` through the same route as a live capture. A popup that stopped a run becomes a template without waiting for it to show up live again.
+- **Use a probe score as threshold** — every probe row now carries `suggested` (the score minus 0.05, only when the score is at least 0.5) and a `use 0.XX` button that writes it into the action's threshold in the draft. The toast says to save the config to keep it.
+
+### Changed
+
+- `probe_actions` rows gain `suggested` (a float or `null`); `suggest_threshold(score, margin=0.05)` in `crkwraith/probe.py` builds it.
+- `AppState.device_tap(x, y, hold_ms=0)` is the server side of the manual tap: clamp, engine check, `tap` or `press`, log line.
+- The preview canvas now has one mode helper (`canvasMode()`): crop, ROI draw, point pick and tap screen share the overlay, the hint line and `Esc`; the old `exitCrop`/`setCropUi` helpers are gone.
+
+### Tests
+
+- `tests/test_round187.py` (9 tests): manual tap clamp/scene/log, engine-running and no-device refusals, hold press and tap fallback, route 200/400/422/502, threshold suggestions, probe `suggested`, crop from a stop frame saved and matched, UI hooks, version and docs.
+- `tests/test_probe.py` adds `suggested` to the row keys and checks its value.
+- Version pins move to 1.87.0; the bundled changelog drops 1.72.0 to stay at 12 entries.
+
 ## 1.86.0 — 2026-12-22
 
 ### Added

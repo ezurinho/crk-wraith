@@ -52,6 +52,26 @@ def wait_until(page, predicate: str, timeout: float = 8000) -> None:
     page.wait_for_function(predicate, timeout=timeout)
 
 
+def preview_point(page, dx: int, dy: int) -> tuple[float, float]:
+    """Viewport point on the preview canvas for device point (dx, dy), after scrolling it into view."""
+    page.evaluate("() => document.querySelector('#preview').scrollIntoView({block: 'center'})")
+    page.wait_for_timeout(120)
+    point = page.evaluate("""([dx, dy]) => {
+      const c = document.querySelector('#crop');
+      const r = c.getBoundingClientRect();
+      return [r.left + r.width * (dx / c.width), r.top + r.height * (dy / c.height)];
+    }""", [dx, dy])
+    return float(point[0]), float(point[1])
+
+
+def toast_text(page, prefix: str) -> str:
+    """Text of the first toast that starts with `prefix`, or an empty string."""
+    return page.evaluate("""(prefix) => {
+      const t = [...document.querySelectorAll('.toast')].find(el => el.textContent.startsWith(prefix));
+      return t ? t.textContent : '';
+    }""", prefix)
+
+
 def hue_color(page) -> str:
     return page.evaluate("() => getComputedStyle(document.querySelector('.brand-mark')).color")
 
@@ -512,6 +532,113 @@ def main() -> int:
                 check("play" in rows_text and "tap (" in rows_text, "probe scores the four actions and predicts a tap point")
                 probe_hits = page.evaluate("() => [...document.querySelectorAll('#probeRows .pill')].filter(p => p.textContent === 'hit').length")
                 check(probe_hits >= 1, f"probe finds at least one hit on the home scene ({probe_hits})")
+
+                # 1.87.0: probe use button writes the suggested threshold into the draft
+                play_use = page.locator("#probeRows .probe-row:has(.probe-name:text-is('play')) .probe-use")
+                check(play_use.count() == 1, "the matching probe row offers a use threshold button")
+                use_text = play_use.inner_text().strip()
+                check(use_text.startswith("use 0."), f"probe button names the suggested threshold ({use_text})")
+                target = use_text.split()[1]
+                play_use.click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 f".some(t => t.textContent.includes('threshold for play set to {target}'))")
+                check(page.inner_text("#probeRows .probe-row:has(.probe-name:text-is('play')) .probe-score")
+                      .endswith(f"/ {target}"), "use button writes the suggested threshold into the probe row")
+                check(page.evaluate("() => document.body.classList.contains('dirty')"),
+                      "use button marks the draft dirty so save config keeps it")
+                page.evaluate("() => document.querySelector('#btnResetDraft').click()")
+                wait_until(page, "() => !document.body.classList.contains('dirty')")
+                check(True, "reset draft drops the probe threshold suggestion")
+
+                # 1.87.0: tap the live screen sends one manual tap and logs it
+                wait_until(page, "() => document.querySelector('#stream').naturalWidth > 0", timeout=8000)
+                page.click("#btnTapMode")
+                wait_until(page, "() => document.querySelector('#captureState').textContent.includes('tap mode')")
+                check(page.inner_text("#btnTapMode").strip() == "cancel tap"
+                      and page.evaluate("() => document.querySelector('#crop').classList.contains('tap-on')"),
+                      "tap screen arms the tap mode on the preview")
+                tx, ty = preview_point(page, 100, 650)
+                page.mouse.move(tx, ty)
+                wait_until(page, "() => /^\\d+, \\d+$/.test(document.querySelector('#previewCoords').textContent.trim())")
+                coords_text = page.inner_text("#previewCoords").strip()
+                cx, cy = (int(v) for v in coords_text.split(","))
+                check(abs(cx - 100) <= 2 and abs(cy - 650) <= 2,
+                      f"preview foot shows the device coordinates under the pointer ({coords_text})")
+                page.mouse.click(tx, ty)
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => /^tap \\(\\d+, \\d+\\)$/.test(t.textContent.trim()))")
+                tap_toast = toast_text(page, "tap (")
+                tap_point = tap_toast[tap_toast.index("(") + 1:tap_toast.index(")")]
+                tap_x, tap_y = (int(v) for v in tap_point.split(","))
+                check(abs(tap_x - 100) <= 2 and abs(tap_y - 650) <= 2,
+                      f"manual tap lands at the clicked device point ({tap_toast})")
+                tap_events = [ev for ev in get_json(base, "/api/events?since=0")["events"]
+                              if ev["level"] == "tap" and ev["text"] == f"manual tap ({tap_point})"]
+                check(len(tap_events) >= 1, "manual tap hits the device and logs manual tap (x, y) at tap level")
+                check(get_json(base, "/api/state")["engine"]["taps"] == 0,
+                      "a manual tap does not change the engine tap counter")
+                page.keyboard.press("Escape")
+                wait_until(page, "() => document.querySelector('#captureState').textContent === ''")
+                check(page.inner_text("#btnTapMode").strip() == "tap screen"
+                      and not page.evaluate("() => document.querySelector('#crop').classList.contains('on')"),
+                      "escape leaves tap mode")
+
+                # 1.87.0: point pickers fill the tap override and recovery taps from a click
+                page.click('.nav-btn[data-view="actions"]')
+                wait_until(page, "() => document.querySelector('#view-actions').classList.contains('active')")
+                page.locator("#actionsBody tr").first.locator(".a-tap-pick").click()
+                wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')"
+                                 " && document.querySelector('#captureState').textContent.startsWith('pick mode — click the tap point for')")
+                check("claim" in page.inner_text("#captureState"), "tap picker names the action it is editing")
+                px, py = preview_point(page, 300, 200)
+                page.mouse.click(px, py)
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.startsWith('tap point set for claim: '))")
+                picked = toast_text(page, "tap point set for claim: ").split(": ")[1].strip()
+                picked_x, picked_y = (int(v) for v in picked.split(","))
+                check(abs(picked_x - 300) <= 2 and abs(picked_y - 200) <= 2,
+                      f"pick mode writes the clicked device point ({picked})")
+                check(page.evaluate("() => document.querySelector('#captureState').textContent === ''"),
+                      "pick mode closes after the click")
+                page.click('.nav-btn[data-view="actions"]')
+                wait_until(page, "() => document.querySelector('#view-actions').classList.contains('active')")
+                check(page.input_value("#actionsBody tr:first-child .a-tap") == picked,
+                      "the picked point lands in the action tap override draft")
+                page.click("#btnResetDraft")
+                wait_until(page, "() => document.querySelector('#actionsBody tr:first-child .a-tap').value === ''")
+
+                page.click("#btnRecoverTapPick")
+                wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')"
+                                 " && document.querySelector('#captureState').textContent.startsWith('pick mode')")
+                px, py = preview_point(page, 1120, 640)
+                page.mouse.click(px, py)
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.startsWith('recovery tap set: '))")
+                rec = toast_text(page, "recovery tap set: ").split(": ")[1].strip()
+                page.click('.nav-btn[data-view="actions"]')
+                wait_until(page, "() => document.querySelector('#view-actions').classList.contains('active')")
+                check(page.input_value("#cfgRecoverTap") == rec,
+                      "the picked recovery point lands in the recovery tap draft")
+                page.click("#btnResetDraft")
+                wait_until(page, "() => document.querySelector('#cfgRecoverTap').value === ''")
+
+                page.click("#btnRecoverTapsPick")
+                wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')"
+                                 " && document.querySelector('#captureState').textContent.startsWith('pick mode')")
+                px, py = preview_point(page, 1090, 620)
+                page.mouse.click(px, py)
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.startsWith('recovery sequence point added: '))")
+                seq = toast_text(page, "recovery sequence point added: ").split(": ")[1].strip()
+                page.click('.nav-btn[data-view="actions"]')
+                wait_until(page, "() => document.querySelector('#view-actions').classList.contains('active')")
+                check(page.input_value("#cfgRecoverTaps") == seq,
+                      "the picked sequence point lands in the recovery sequence draft")
+                page.click("#btnResetDraft")
+                wait_until(page, "() => document.querySelector('#cfgRecoverTaps').value === ''")
+                page.click('.nav-btn[data-view="control"]')
+                wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
+
                 page.click("#btnStart")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
                 wait_until(page, "() => document.querySelector('#transport').dataset.state === 'running'")
@@ -1637,6 +1764,29 @@ def main() -> int:
                       "the chip x deletes just that frame and keeps the latest")
                 check(not page.evaluate("() => document.querySelector('#routineFrame').hidden"),
                       "the routine card keeps showing the surviving stop frame")
+                # 1.87.0: crop a template from the stop frame
+                page.fill("#tplName", "frame-crop")
+                page.click("#btnFrameCrop")
+                wait_until(page, "() => document.querySelector('#captureState').textContent.includes('stop frame')")
+                page.evaluate("() => document.querySelector('#preview').scrollIntoView({block: 'center'})")
+                page.wait_for_timeout(150)
+                box = page.evaluate("""() => {
+                  const r = document.querySelector('#crop').getBoundingClientRect();
+                  return {x: r.left, y: r.top, w: r.width, h: r.height};
+                }""")
+                page.mouse.move(box["x"] + box["w"] * (520 / 1280), box["y"] + box["h"] * (380 / 720))
+                page.mouse.down()
+                page.mouse.move(box["x"] + box["w"] * (760 / 1280), box["y"] + box["h"] * (440 / 720), steps=4)
+                page.mouse.up()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('saved frame-crop.png'))")
+                crop_tpl = {t["name"]: t for t in get_json(base, "/api/templates")}
+                check("frame-crop" in crop_tpl and 238 <= crop_tpl["frame-crop"]["width"] <= 242
+                      and 58 <= crop_tpl["frame-crop"]["height"] <= 62,
+                      f"crop from the stop frame saves a template ({crop_tpl.get('frame-crop')})")
+                check(page.evaluate("() => document.querySelector('#captureState').textContent === ''"
+                                    " && document.querySelector('#tplName').value === ''"),
+                      "the stop-frame crop closes and clears the template name")
                 # clear frames: the button deletes the saved PNGs, toasts the count and hides the thumb
                 page.click("#btnClearFrames")
                 wait_until(page, "() => document.querySelector('#routineFrame').hidden")

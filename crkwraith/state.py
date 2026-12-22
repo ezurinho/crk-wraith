@@ -366,6 +366,34 @@ class AppState:
             self.log.info("port scan found " + ", ".join(str(row["port"]) for row in rows))
         return rows
 
+    def device_tap(self, x: int, y: int, hold_ms: int = 0) -> dict:
+        """One manual tap (or hold) from the dashboard. Refused while the engine is tapping."""
+        with self._lock:
+            device = self.device
+            engine = self.engine
+        if device is None or not getattr(device, "connected", False):
+            raise StateError("no device connected")
+        if engine is not None and engine.running and not engine.paused:
+            raise StateError("engine is running — stop or pause it first")
+        tx, ty = int(x), int(y)
+        size = getattr(device, "size", None)
+        if size and len(size) == 2 and int(size[0]) > 0 and int(size[1]) > 0:
+            tx = max(0, min(int(size[0]) - 1, tx))
+            ty = max(0, min(int(size[1]) - 1, ty))
+        hold = max(0, min(3000, int(hold_ms or 0)))
+        used_hold = hold > 0 and callable(getattr(device, "press", None))
+        try:
+            if used_hold:
+                device.press(tx, ty, hold)
+            else:
+                device.tap(tx, ty)
+        except AdbError as exc:
+            self.log.error(f"manual tap failed: {exc}")
+            raise
+        line = f"manual hold ({tx}, {ty}, {hold} ms)" if used_hold else f"manual tap ({tx}, {ty})"
+        self.log.add("tap", line)
+        return {"ok": True, "x": tx, "y": ty, "hold_ms": hold}
+
     def require_hub(self) -> FrameHub:
         with self._lock:
             if self.hub is None or self.device is None or not self.device.connected:

@@ -9,6 +9,19 @@ from .matcher import all_matches, best_score, scale_roi
 from .templates import TemplateStore
 
 TAP_ALL_LIMIT = 12           # mirrors engine.TAP_ALL_LIMIT so the probe predicts the same batch
+SUGGEST_MARGIN = 0.05        # threshold suggestion sits this far under the observed score
+SUGGEST_MIN_SCORE = 0.5      # below this the match is too weak to suggest a threshold from
+
+
+def suggest_threshold(score: object, margin: float = SUGGEST_MARGIN) -> float | None:
+    """A threshold just under an observed probe score, or None when the score is too weak."""
+    try:
+        value = float(score)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if value < SUGGEST_MIN_SCORE:
+        return None
+    return round(min(0.999, max(0.05, value - margin)), 2)
 
 
 def probe_actions(frame: np.ndarray, cfg: Config, store: TemplateStore) -> list[dict]:
@@ -35,6 +48,7 @@ def probe_actions(frame: np.ndarray, cfg: Config, store: TemplateStore) -> list[
             "hit": False,
             "hits": 0,
             "point": None,
+            "suggested": None,
         }
         if template is not None:
             roi = scale_roi(action.roi, scale)
@@ -54,6 +68,7 @@ def probe_actions(frame: np.ndarray, cfg: Config, store: TemplateStore) -> list[
                     entry["point"] = [int(action.tap[0]), int(action.tap[1])]
                 else:
                     entry["point"] = [int(cx + action.offset[0]), int(cy + action.offset[1])]
+                entry["suggested"] = suggest_threshold(entry["score"])
         results.append(entry)
     return results
 

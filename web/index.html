@@ -155,9 +155,10 @@
               <div class="card-tools">
                 <input id="tplName" class="input sm" placeholder="template name" spellcheck="false" autocomplete="off" aria-label="Template name">
                 <button class="btn sm ghost" id="btnCheckTpl" title="score every template on the current frame">check templates</button>
+                <button class="btn sm ghost" id="btnTapMode" title="click the screen to tap the emulator (Esc cancels)">tap screen</button>
                 <button class="btn sm" id="btnCapture">
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v4H3M17 3v4h4M7 21v-4H3M17 21v-4h4"/></svg>
-                  Capture template
+                  <span id="btnCaptureLabel">Capture template</span>
                 </button>
               </div>
             </div>
@@ -175,6 +176,7 @@
             </div>
             <div class="preview-foot">
               <span class="muted" id="previewMeta">—</span>
+              <span class="muted" id="previewCoords"></span>
               <span class="muted" id="captureState"></span>
             </div>
             <div class="tpl-check" id="tplCheck" hidden></div>
@@ -255,6 +257,7 @@
                   <div class="routine-frame-name" id="stopFrameName"></div>
                   <div class="routine-frame-label" id="stopFrameReason"></div>
                 </div>
+                <button class="btn sm ghost" id="btnFrameCrop" title="crop a template from this stop frame (type a template name first)">crop template</button>
                 <button class="btn sm ghost" id="btnClearFrames" title="delete every saved stop frame">clear frames</button>
               </div>
               <div class="frame-list" id="stopFrameList" hidden></div>
@@ -539,16 +542,22 @@
                 <input class="input sm" id="cfgRecoverMax" type="number" min="0" max="100" step="1">
                 <span class="muted">ceiling per run; then the engine stops with a clear reason</span>
               </label>
-              <label class="field">
+              <div class="field">
                 <span>Recovery tap (x,y)</span>
-                <input class="input sm" id="cfgRecoverTap" type="text" placeholder="1120,640" spellcheck="false" autocomplete="off">
+                <div class="pick-cell">
+                  <input class="input sm" id="cfgRecoverTap" type="text" placeholder="1120,640" spellcheck="false" autocomplete="off">
+                  <button class="btn sm icon ghost" id="btnRecoverTapPick" type="button" title="pick the recovery tap point on the frame">◎</button>
+                </div>
                 <span class="muted">blind point such as a popup corner; empty = off</span>
-              </label>
-              <label class="field">
+              </div>
+              <div class="field">
                 <span>Recovery sequence (x,y; x,y; …)</span>
-                <input class="input sm" id="cfgRecoverTaps" type="text" placeholder="1120,640; 1090,620" spellcheck="false" autocomplete="off">
+                <div class="pick-cell">
+                  <input class="input sm" id="cfgRecoverTaps" type="text" placeholder="1120,640; 1090,620" spellcheck="false" autocomplete="off">
+                  <button class="btn sm icon ghost" id="btnRecoverTapsPick" type="button" title="pick a point on the frame and add it to the recovery sequence">◎</button>
+                </div>
                 <span class="muted">up to 4 close points tried in order, one per recovery; wins over the single tap</span>
-              </label>
+              </div>
               <label class="field">
                 <span>Recovery backoff (ms)</span>
                 <input class="input sm" id="cfgRecoverWait" type="number" min="0" max="30000" step="50">

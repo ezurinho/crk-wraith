@@ -24,6 +24,10 @@
     cropSource: null,
     drag: null,
     roiDraw: null,           // action being edited while ROI box-drawing is armed
+    pickDraw: null,          // tap point picker target (action tap or recovery tap)
+    tapMode: false,          // click the live screen to tap the device
+    cropFromFrame: false,    // crop box is drawn on the saved stop frame
+    tapMark: null,           // last manual tap drawn on the preview canvas
     actionsKey: '',
     probe: null,
     probeBusy: false,
@@ -322,6 +326,10 @@
       $('#previewMeta').textContent = 'no signal';
     }
     $('#btnCapture').disabled = !dev.connected;
+    ['#btnTapMode', '#btnRecoverTapPick', '#btnRecoverTapsPick'].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.disabled = !dev.connected;
+    });
 
     // probe (manual only — never polled)
     $('#btnProbe').disabled = !dev.connected || state.probeBusy;
@@ -330,8 +338,8 @@
 
     // config draft (first load or after an external change when clean)
     const key = JSON.stringify(snap.config);
-    // a roi draw holds a reference to a draft action; never swap the draft under it
-    if (!state.draft || (!state.dirty && !state.roiDraw && state.actionsKey !== key)) {
+    // a roi draw or point pick holds a reference to a draft action; never swap the draft under it
+    if (!state.draft || (!state.dirty && !state.roiDraw && !state.pickDraw && state.actionsKey !== key)) {
       state.draft = structuredClone(snap.config);
       state.actionsKey = key;
       resetProbe();               // scores belong to the old config
@@ -1739,7 +1747,7 @@
     return Math.max(0, Math.min(100, value)).toFixed(1);
   }
 
-  function probeRowHtml(r) {
+  function probeRowHtml(r, index) {
     const score = Number(r.score) || 0;
     const threshold = Number(r.threshold) || 0;
     const fillPct = clampPct(score * 100);
@@ -1749,6 +1757,10 @@
     const fillClass = r.missing ? 'empty' : r.hit ? 'hit' : 'miss';
     const scoreText = r.missing ? 'no template' : `${score.toFixed(2)} / ${threshold.toFixed(2)}`;
     const point = r.hit && r.point ? `tap (${r.point[0]}, ${r.point[1]})` : '';
+    const suggested = r.suggested != null && Number.isFinite(Number(r.suggested)) ? Number(r.suggested) : null;
+    const useBtn = suggested != null
+      ? `<button class="btn sm ghost probe-use" type="button" data-index="${index}" title="set the threshold for ${esc(r.name)} to ${suggested.toFixed(2)} (score ${score.toFixed(2)} minus 0.05)">use ${suggested.toFixed(2)}</button>`
+      : '';
     return `<div class="probe-row${r.enabled ? '' : ' off'}">
       <div class="probe-top">
         <span class="probe-name" title="${esc(r.name)} → ${esc(r.template)}">${esc(r.name)}</span>
@@ -1761,6 +1773,7 @@
       <div class="probe-meta">
         <span class="probe-score">${esc(scoreText)}</span>
         <span class="probe-point">${esc(point)}</span>
+        ${useBtn}
       </div>
     </div>`;
   }
@@ -1778,8 +1791,28 @@
       return;
     }
     empty.hidden = true;
-    box.innerHTML = results.map(probeRowHtml).join('');
+    box.innerHTML = results.map((r, i) => probeRowHtml(r, i)).join('');
   }
+
+  $('#probeRows').addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.probe-use');
+    if (!btn || !state.draft) return;
+    const row = state.probe?.[Number(btn.dataset.index)];
+    if (!row) return;
+    const next = Number(row.suggested);
+    if (!Number.isFinite(next)) return;
+    const action = (state.draft.actions || []).find((a) => a.name === row.name);
+    if (!action) {
+      toast(`action ${row.name} is not in the draft`, 'err');
+      return;
+    }
+    action.threshold = next;
+    row.threshold = next;
+    markDirty();
+    renderDraft();
+    renderProbe();
+    toast(`threshold for ${action.name} set to ${next.toFixed(2)} — save config to keep it`, 'ok');
+  });
 
   /* ── log ─────────────────────────────────────────────────────── */
   function updateLogCounts() {
@@ -2044,23 +2077,80 @@
     }
   });
 
-  /* ── template capture from the live frame ────────────────────── */
-  function cropStateText() {
-    if (!state.cropMode) return '';
-    if (state.roiDraw) return `roi mode — drag a box around the button for ${state.roiDraw.name} (Esc cancels)`;
-    return 'crop mode — drag a box on the frame';
+  /* ── template capture, tap screen and point pickers ──────────── */
+  function canvasMode() {
+    if (state.roiDraw) return 'roi';
+    if (state.pickDraw) return 'pick';
+    if (state.tapMode) return 'tap';
+    if (state.cropMode) return 'crop';
+    return '';
   }
 
-  function setCropUi(on) {
-    state.cropMode = on;
+  function modeName() {
+    return state.roiDraw?.name || state.pickDraw?.name || '';
+  }
+
+  function modeHint(mode) {
+    if (mode === 'roi') return `Drag a box around the button for ${modeName()} · Esc cancels`;
+    if (mode === 'pick') return `Click the tap point for ${modeName()} · Esc cancels`;
+    if (mode === 'tap') return 'Click the screen to tap · Esc cancels';
+    if (mode === 'crop') {
+      return state.cropFromFrame ? 'Drag a box on the stop frame · Esc cancels' : 'Drag a box around the button · Esc cancels';
+    }
+    return '';
+  }
+
+  function cropStateText() {
+    const mode = canvasMode();
+    if (!mode) return '';
+    if (mode === 'roi') return `roi mode — drag a box around the button for ${modeName()} (Esc cancels)`;
+    if (mode === 'pick') return `pick mode — click the tap point for ${modeName()} (Esc cancels)`;
+    if (mode === 'tap') return 'tap mode — click the screen to tap (Esc cancels)';
+    return state.cropFromFrame ? 'crop mode — drag a box on the stop frame' : 'crop mode — drag a box on the frame';
+  }
+
+  function setCoordsText(text) {
+    const el = $('#previewCoords');
+    if (el) el.textContent = text || '';
+  }
+
+  function setCanvasUi() {
+    const mode = canvasMode();
+    const on = !!mode;
     cropCanvas.classList.toggle('on', on);
+    cropCanvas.classList.toggle('tap-on', mode === 'tap');
     $('#previewHint').classList.toggle('show', on);
-    $('#btnCapture').textContent = on ? (state.roiDraw ? 'Cancel roi' : 'Cancel capture') : 'Capture template';
+    if (on) $('#previewHint').textContent = modeHint(mode);
+    const capLabel = $('#btnCaptureLabel');
+    if (capLabel) capLabel.textContent = state.roiDraw
+      ? 'Cancel roi'
+      : state.cropMode ? 'Cancel capture' : 'Capture template';
+    const tapBtn = $('#btnTapMode');
+    if (tapBtn) tapBtn.textContent = state.tapMode ? 'Cancel tap' : 'Tap screen';
     $('#captureState').textContent = cropStateText();
+    if (!on) setCoordsText('');
+  }
+
+  function drawTapMark(mark) {
+    const { x, y } = mark;
+    cropCtx.strokeStyle = '#ffb347';
+    cropCtx.lineWidth = 2;
+    cropCtx.beginPath();
+    cropCtx.arc(x, y, 14, 0, Math.PI * 2);
+    cropCtx.stroke();
+    cropCtx.beginPath();
+    cropCtx.moveTo(x - 20, y); cropCtx.lineTo(x + 20, y);
+    cropCtx.moveTo(x, y - 20); cropCtx.lineTo(x, y + 20);
+    cropCtx.stroke();
   }
 
   function redrawCrop() {
     cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
+    if (state.tapMode) {
+      // tap mode keeps the canvas clear so the live feed shows through
+      if (state.tapMark) drawTapMark(state.tapMark);
+      return;
+    }
     if (!state.cropSource) return;
     cropCtx.drawImage(state.cropSource, 0, 0);
     if (!state.crop) return;
@@ -2078,22 +2168,27 @@
   function eventToCanvas(ev) {
     const rect = cropCanvas.getBoundingClientRect();
     return {
-      x: Math.round((ev.clientX - rect.left) * (cropCanvas.width / rect.width)),
-      y: Math.round((ev.clientY - rect.top) * (cropCanvas.height / rect.height)),
+      x: Math.max(0, Math.min(cropCanvas.width - 1, Math.round((ev.clientX - rect.left) * (cropCanvas.width / rect.width)))),
+      y: Math.max(0, Math.min(cropCanvas.height - 1, Math.round((ev.clientY - rect.top) * (cropCanvas.height / rect.height)))),
     };
   }
 
-  function exitCrop() {
+  function exitCanvas() {
     state.roiDraw = null;
+    state.pickDraw = null;
+    state.tapMode = false;
+    state.cropMode = false;
+    state.cropFromFrame = false;
     state.crop = null;
     state.drag = null;
+    state.tapMark = null;
     state.cropSource?.close?.();
     state.cropSource = null;
     cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
-    setCropUi(false);
+    setCanvasUi();
   }
 
-  // one frame fetch shared by template capture and ROI drawing
+  // one frame fetch shared by template capture, ROI drawing, point picking and tap mode
   async function loadFrame() {
     const res = await fetch(`/api/frame?t=${Date.now()}`);
     if (!res.ok) {
@@ -2122,27 +2217,123 @@
       nameField.focus();
       return;
     }
+    exitCanvas();
     try {
       await loadFrame();
-      setCropUi(true);
+      state.cropMode = true;
+      state.cropFromFrame = false;
+      redrawCrop();
+      setCanvasUi();
     } catch (err) {
       toast(err.message, 'err');
     }
   }
 
   async function startRoiDraw(action, index) {
+    exitCanvas();
     try {
       // stable handle: the draft gets swapped/rebuilt while the draw is armed
       state.roiDraw = { index, name: action.name };
       await loadFrame();
-      setCropUi(true);
+      setCanvasUi();
       setView('control');
       toast(`roi mode — drag a box around the button for ${action.name} (Esc cancels)`);
     } catch (err) {
       state.roiDraw = null;
-      setCropUi(false);
+      setCanvasUi();
       toast(err.message, 'err');
     }
+  }
+
+  async function startTapMode() {
+    exitCanvas();
+    try {
+      await loadFrame();
+      state.tapMode = true;
+      redrawCrop();
+      setCanvasUi();
+      toast('tap mode — click the screen to tap (Esc cancels)');
+    } catch (err) {
+      state.tapMode = false;
+      setCanvasUi();
+      toast(err.message, 'err');
+    }
+  }
+
+  async function startPickDraw(handle) {
+    exitCanvas();
+    state.pickDraw = handle;
+    try {
+      await loadFrame();
+      setCanvasUi();
+      setView('control');
+      toast(handle.kind === 'action-tap'
+        ? `pick mode — click the tap point for ${handle.name} (Esc cancels)`
+        : 'pick mode — click the point on the frame (Esc cancels)');
+    } catch (err) {
+      state.pickDraw = null;
+      setCanvasUi();
+      toast(err.message, 'err');
+    }
+  }
+
+  async function sendManualTap(x, y) {
+    try {
+      const res = await api('/api/device/tap', { method: 'POST', body: { x, y } });
+      state.tapMark = { x: res.x, y: res.y, at: Date.now() };
+      if (state.tapMode) redrawCrop();
+      toast(`tap (${res.x}, ${res.y})`, 'ok');
+      const at = state.tapMark.at;
+      setTimeout(() => {
+        if (state.tapMark && state.tapMark.at === at) {
+          state.tapMark = null;
+          if (state.tapMode) redrawCrop();
+        }
+      }, 650);
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }
+
+  function applyPickFromPoint(p) {
+    const handle = state.pickDraw;
+    if (!handle) return;
+    if (handle.kind === 'recover-tap') {
+      if (!state.draft) { exitCanvas(); return; }
+      state.draft.recover_tap = [p.x, p.y];
+      markDirty();
+      exitCanvas();
+      renderDraft();
+      toast(`recovery tap set: ${p.x},${p.y}`, 'ok');
+      return;
+    }
+    if (handle.kind === 'recover-taps') {
+      if (!state.draft) { exitCanvas(); return; }
+      const list = Array.isArray(state.draft.recover_taps) ? state.draft.recover_taps : [];
+      if (list.length >= 4) {
+        exitCanvas();
+        toast('recovery sequence is full (4 points)', 'err');
+        return;
+      }
+      state.draft.recover_taps = [...list, [p.x, p.y]];
+      markDirty();
+      exitCanvas();
+      renderDraft();
+      toast(`recovery sequence point added: ${p.x},${p.y}`, 'ok');
+      return;
+    }
+    const actions = state.draft?.actions || [];
+    const target = actions.find((a) => a.name === handle.name) ?? actions[handle.index];
+    if (!target) {
+      toast('pick target is gone', 'err');
+      exitCanvas();
+      return;
+    }
+    target.tap = [p.x, p.y];
+    markDirty();
+    exitCanvas();
+    renderDraft();
+    toast(`tap point set for ${target.name}: ${p.x},${p.y}`, 'ok');
   }
 
   // box is in frame pixels; the backend scales roi by template_width, so convert
@@ -2154,7 +2345,7 @@
     const target = actions.find((a) => a.name === handle.name) ?? actions[handle.index];
     if (!target) {
       toast('roi target is gone', 'err');
-      exitCrop();
+      exitCanvas();
       return;
     }
     const x = Math.min(c.x0, c.x1), y = Math.min(c.y0, c.y1);
@@ -2180,36 +2371,54 @@
     state.roiDraw = null;
     markDirty();
     renderDraft();
-    exitCrop();
+    exitCanvas();
     toast(`roi set for ${target.name}: ${roi.join(',')}`, 'ok');
   }
 
   $('#btnCapture').addEventListener('click', () => {
-    if (state.cropMode) exitCrop();
+    if (state.cropMode || state.roiDraw) exitCanvas();
     else startCapture();
   });
 
+  $('#btnTapMode').addEventListener('click', () => {
+    if (state.tapMode) exitCanvas();
+    else startTapMode();
+  });
+
   $('#tplName').addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter' && !state.cropMode) startCapture();
+    if (ev.key === 'Enter' && !canvasMode()) startCapture();
   });
 
   cropCanvas.addEventListener('pointerdown', (ev) => {
-    if (!state.cropMode) return;
+    const mode = canvasMode();
+    if (!mode) return;
     ev.preventDefault();
-    cropCanvas.setPointerCapture(ev.pointerId);
     const p = eventToCanvas(ev);
+    setCoordsText(`${p.x}, ${p.y}`);
+    if (mode === 'tap') {
+      sendManualTap(p.x, p.y);
+      return;
+    }
+    if (mode === 'pick') {
+      applyPickFromPoint(p);
+      return;
+    }
+    cropCanvas.setPointerCapture(ev.pointerId);
     state.drag = p;
     state.crop = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
     redrawCrop();
   });
 
   cropCanvas.addEventListener('pointermove', (ev) => {
-    if (!state.drag) return;
     const p = eventToCanvas(ev);
+    if (canvasMode()) setCoordsText(`${p.x}, ${p.y}`);
+    if (!state.drag) return;
     state.crop.x1 = p.x;
     state.crop.y1 = p.y;
     redrawCrop();
   });
+
+  cropCanvas.addEventListener('pointerleave', () => setCoordsText(''));
 
   cropCanvas.addEventListener('pointerup', async (ev) => {
     if (!state.drag) return;
@@ -2251,7 +2460,7 @@
       const info = await api('/api/templates', { method: 'POST', body: { name, png } });
       toast(`saved ${info.name}.png · ${info.width}×${info.height}`, 'ok');
       $('#tplName').value = '';
-      exitCrop();
+      exitCanvas();
       resetProbe();
       await pollState();
       await pollEvents();
@@ -2259,6 +2468,33 @@
       toast(err.message, 'err');
     }
   }
+
+  async function startFrameCrop() {
+    const nameField = $('#tplName');
+    if (!nameField.value.trim()) {
+      toast('Type a template name first', 'err');
+      nameField.focus();
+      return;
+    }
+    try {
+      const res = await fetch(`/api/report/frames/latest?t=${Date.now()}`);
+      if (!res.ok) throw new Error('no stop frame saved yet');
+      const bitmap = await createImageBitmap(await res.blob());
+      exitCanvas();
+      state.cropSource = bitmap;
+      cropCanvas.width = bitmap.width;
+      cropCanvas.height = bitmap.height;
+      state.cropMode = true;
+      state.cropFromFrame = true;
+      redrawCrop();
+      setCanvasUi();
+      toast('crop mode — drag a box on the stop frame (Esc cancels)');
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }
+
+  $('#btnFrameCrop').addEventListener('click', startFrameCrop);
 
   function isTyping() {
     const el = document.activeElement;
@@ -2272,10 +2508,14 @@
       if ($('#runDetail') && !$('#runDetail').hidden) closeRunDetail();
       if (!$('#updatePanel').hidden) setUpdateOpen(false);
       if (!$('#shortcutPanel').hidden) setShortcutOpen(false);
-      if (state.cropMode) {
+      if (canvasMode()) {
         const wasRoi = !!state.roiDraw;
-        exitCrop();
+        const wasPick = !!state.pickDraw;
+        const wasTap = state.tapMode;
+        exitCanvas();
         if (wasRoi) toast('roi draw cancelled');
+        else if (wasPick) toast('pick cancelled');
+        else if (wasTap) toast('tap mode off');
       }
       return;
     }
@@ -2405,7 +2645,7 @@
       <td class="c-max"><input class="input sm a-max" type="number" min="0" max="1000000" step="1" value="${Number(action.max_fires ?? 0)}" title="fire at most N times per run (0 = unlimited)"></td>
       <td class="c-gone"><input type="checkbox" class="chk a-gone" title="wait until the template leaves the screen before firing again" ${action.require_gone ? 'checked' : ''}></td>
       <td class="c-all"><input type="checkbox" class="chk a-all" title="tap every match in one tick" ${action.tap_all ? 'checked' : ''}></td>
-      <td class="c-tap"><input class="input sm cell-tap a-tap" placeholder="auto" value="${action.tap ? `${action.tap[0]},${action.tap[1]}` : ''}" spellcheck="false" ${action.tap_all ? 'disabled title="ignored when all is on"' : ''}></td>
+      <td class="c-tap"><div class="pick-cell"><input class="input sm cell-tap a-tap" placeholder="auto" value="${action.tap ? `${action.tap[0]},${action.tap[1]}` : ''}" spellcheck="false" ${action.tap_all ? 'disabled title="ignored when all is on"' : ''}><button class="btn sm icon ghost a-tap-pick" title="pick the tap point on the frame" ${state.snapshot?.device?.connected ? '' : 'disabled'}>◎</button></div></td>
       <td class="c-roi">
         <div class="roi-cell">
           <input class="input sm cell-roi a-roi" placeholder="full screen" value="${action.roi ? action.roi.join(',') : ''}" spellcheck="false">
@@ -2489,6 +2729,10 @@
       if (ev.currentTarget.disabled) return;
       startRoiDraw(action, index);
     });
+    tr.querySelector('.a-tap-pick').addEventListener('click', (ev) => {
+      if (ev.currentTarget.disabled) return;
+      startPickDraw({ kind: 'action-tap', index, name: action.name });
+    });
     tr.querySelector('.a-template').addEventListener('change', (ev) => {
       action.template = ev.target.value;
       markDirty();
@@ -2521,7 +2765,7 @@
       toast(`duplicated ${list[index].name} → ${name}`, 'ok');
     });
     tr.querySelector('.a-del').addEventListener('click', () => {
-      exitCrop();
+      exitCanvas();
       state.draft.actions.splice(index, 1);
       markDirty(); refresh();
     });
@@ -2647,6 +2891,8 @@
     state.draft.recover_taps = ev.target.value.split(';').map((part) => part.trim()).filter(Boolean);
     markDirty();
   });
+  $('#btnRecoverTapPick').addEventListener('click', () => startPickDraw({ kind: 'recover-tap' }));
+  $('#btnRecoverTapsPick').addEventListener('click', () => startPickDraw({ kind: 'recover-taps' }));
   $('#cfgRecoverWait').addEventListener('input', (ev) => {
     if (!state.draft) return;
     const n = Math.round(Number(ev.target.value || 0));
@@ -2796,7 +3042,7 @@
 
   $('#btnResetDraft').addEventListener('click', () => {
     if (!state.snapshot) return;
-    exitCrop();
+    exitCanvas();
     state.draft = structuredClone(state.snapshot.config);
     state.dirty = false;
     renderDraft();
@@ -2804,7 +3050,7 @@
 
   $('#btnSaveConfig').addEventListener('click', async () => {
     if (!state.draft) return;
-    exitCrop();
+    exitCanvas();
     try {
       const saved = await api('/api/config', { method: 'PUT', body: state.draft });
       state.draft = structuredClone(saved);
@@ -2907,7 +3153,7 @@
     try {
       const data = await api(`/api/presets/${encodeURIComponent(name)}/load`, { method: 'POST' });
       if (data && data.config) {
-        exitCrop();
+        exitCanvas();
         state.draft = structuredClone(data.config);
         state.dirty = false;
         state.actionsKey = JSON.stringify(data.config);
@@ -2944,7 +3190,7 @@
           return;
         }
         const saved = await api('/api/config', { method: 'PUT', body: state.draft });
-        exitCrop();
+        exitCanvas();
         state.draft = structuredClone(saved);
         state.dirty = false;
         state.actionsKey = JSON.stringify(saved);
@@ -2976,7 +3222,7 @@
     try {
       const data = await api(`/api/profiles/${encodeURIComponent(slug)}/load`, { method: 'POST' });
       if (data && data.config) {
-        exitCrop();
+        exitCanvas();
         state.draft = structuredClone(data.config);
         state.dirty = false;
         state.actionsKey = JSON.stringify(data.config);
@@ -3282,7 +3528,7 @@
     try {
       // api() sets the json content-type only for non-string bodies
       const saved = await api('/api/config', { method: 'PUT', body: parsed });
-      exitCrop();
+      exitCanvas();
       state.draft = structuredClone(saved);
       state.dirty = false;
       state.actionsKey = JSON.stringify(saved);

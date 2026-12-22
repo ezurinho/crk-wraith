@@ -6,12 +6,12 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.86.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-689%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.87.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-698%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.86.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.87.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
@@ -42,6 +42,10 @@ cropped PNGs need refreshing, never the engine.
 - **Template usage badges** — every template card says what uses the crop (`used by play`, `gate of claim`, `stop`, `quiet`, or `unused`), and the header counts used and unused crops.
 - **Live feedback** — today's goal cell and the daily checklist draw a progress bar, the log filter chips count each level, the run rows carry a clean / stopped / failed dot, and changed numbers bump once. Skip link, visible focus rings, `aria-current` on the active view and `aria-live` toasts keep the dashboard keyboard and screen-reader friendly.
 - **Capture templates by dragging** — name it, drag a box over the button, done. The crop is saved as `templates/<name>.png`.
+- **Tap the live screen** — **tap screen** in the Live screen card turns the frame into a remote control: click anywhere to send one tap to the emulator (`POST /api/device/tap` with `{x, y, hold_ms?}`). The tap lands at the device point under the pointer, clamps to the screen, logs `manual tap (x, y)` at tap level and draws a short marker on the frame. The preview foot shows the device coordinates under the pointer. `Esc` or **cancel tap** leaves the mode. A manual tap is refused while the engine is running (`engine is running — stop or pause it first`); a manual pause lets it through. `hold_ms` (0–3000) uses a long press when the device has `press`.
+- **Pick points on the frame** — the `◎` button in the tap override cell and beside the two recovery tap fields jumps to Control, loads one frame and writes the clicked device point into the draft: `action.tap = [x, y]`, `recover_tap = [x, y]`, or the next `recover_taps` point (up to 4; a full sequence says so). Nothing is saved until **Save config**.
+- **Crop a template from a stop frame** — **crop template** in the last stop frame block loads the saved frame into the crop overlay: type a template name, drag a box, and the crop is saved as `templates/<name>.png` like a live capture. A popup that stopped a run becomes a template without waiting for it to show up live again.
+- **Probe threshold suggestion** — every probe row carries `suggested` (the score minus 0.05, only when the score is at least 0.5) and a `use 0.XX` button that writes it into the action threshold in the draft; save the config to keep it.
 - **Priority engine** — actions run top to bottom, first match above threshold wins, per-action cooldown, fixed tick.
 - **Probe** — score every action against the current frame, no taps. Shows the score against the threshold, whether the action would fire, and the exact point the tap would land.
 - **ROI** — restrict an action to a rectangle of the screen so a common-looking button cannot match in the wrong place.
@@ -108,7 +112,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.86.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.87.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The dashboard opens in its own native window (WebView2). No browser tab and no fixed port.
 
@@ -565,9 +569,10 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | POST | `/api/update/apply` | Start the auto-update in the background (`updater.apply()`): `{ok, state, latest, message, error}`; progress shows in `GET /api/update` and `/api/state` `updater` |
 | POST | `/api/update/download` | Download the newer source zip to a temp folder and check its SHA-256, size, GitHub digest and `__version__`: `{ok, path, asset, sha256, bytes, latest, error}` |
 | POST | `/api/device/connect` | `{ adb_path?, port? }` |
+| POST | `/api/device/tap` | One manual tap from the dashboard: `{x, y, hold_ms?}` → `{ok, x, y, hold_ms}`; clamps to the screen, logs `manual tap (x, y)` at tap level; 400 when no device is connected or the engine is running (a manual pause lets it through), 502 on adb failure |
 | GET | `/api/frame` | Current frame, JPEG |
 | GET | `/api/stream` | MJPEG live feed |
-| POST | `/api/probe` | `{"results": […]}` — score every action, no taps; 400 with no device |
+| POST | `/api/probe` | `{"results": […]}` — score every action, no taps; each row carries `suggested` (score minus 0.05, or `null` when the score is under 0.5); 400 with no device |
 | POST | `/api/engine/start` | `{ dry: bool }` |
 | POST | `/api/engine/stop` | Stop and join |
 | POST | `/api/engine/pause` | `{"paused": bool}` (default `true`) — hold the loop without stopping it, or resume → 200 engine JSON; 400 when no device is connected or the engine is not running |
@@ -607,14 +612,14 @@ includes failed runs with no ticks) and `device.last_error` (empty string when h
 ```
 crk-wraith/
 ├─ crkwraith/
-│  ├─ adb.py         MuMu adb bridge: connect, wm size, screencap (raw + PNG), dumpsys focus, input tap
+│  ├─ adb.py         MuMu adb bridge: connect, wm size, screencap (raw + PNG), dumpsys focus, input tap / swipe hold
 │  ├─ matcher.py     _correlate / best_score / best_match / resize_template, flat-template fallback, ROI
 │  ├─ config.py      ActionSpec + Config: validation, clamping, atomic save, default outline
 │  ├─ templates.py   TemplateStore: PNGs on disk, rename, hot reload, scale cache, 4 MB payload guard
 │  ├─ engine.py      FrameHub cache + Engine thread: focus gate, cooldown, jitter, stop conditions, stuck recovery, step timeline, run history, reset_stats, pause/resume
-│  ├─ probe.py       probe_actions (score every action on one frame) + check_templates (score every template, best first)
+│  ├─ probe.py       probe_actions (score every action on one frame, suggested threshold) + check_templates (score every template, best first)
 │  ├─ doctor.py      environment checks: python/deps, config, templates, adb, emulator (skippable), capture ms, focus gate
-│  ├─ state.py       AppState wiring (device, engine, config, templates, profiles, log, scheduler, webhook, stop frames, today summary), engine_reset, engine_pause, engine_run_routine, rename_template, doctor + StateError
+│  ├─ state.py       AppState wiring (device, engine, config, templates, profiles, log, scheduler, webhook, stop frames, today summary), engine_reset, engine_pause, engine_run_routine, device_tap, rename_template, doctor + StateError
 │  ├─ scheduler.py   pure clock helpers for the auto routine schedule (window, next eligible time)
 │  ├─ webhook.py     compact event webhook payload/post/notifier with log-once failures
 │  ├─ report.py      build_report / render_markdown: session report JSON and markdown sheet
@@ -643,13 +648,14 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 689 tests
+python -m pytest -q   # 698 tests
 ```
 
-689 tests across forty-four files:
+698 tests across forty-five files:
 | File | Tests | Covers |
 |---|---|---|
 | `tests/test_ui_refresh.py` | 11 | UI refresh hooks: dark colour-scheme meta and skip link, transport bar ids and state helpers, cookie-ghost brand mark, nav badges and `aria-current`, focus rings and skip-link styles, no gradients or glows, six named settings sections with sticky table header and save bar, template usage badges, live log counts and progress bars, `aria-live` regions and icon labels, ui_check coverage |
+| `tests/test_round187.py` | 9 | tap the live screen: manual tap clamp/scene/log, engine-running and no-device refusals, hold press and tap fallback, route 200/400/422/502, threshold suggestions, probe `suggested`, crop from a stop frame saved and matched, UI hooks, version and docs |
 | `tests/test_round185.py` | 8 | rounds this session: session label clamps, settings text session line, driver status reports the limit, plan stops after the session limit, config round-trip and clamp, live sync on `set_config` keeping an explicit start override, `/api/fullauto/start` without body uses the saved limit, Auto card field and toggle pins, version 1.85.0 |
 | `tests/test_round186.py` | 29 | auto-update: release asset `size` and `digest`, `parse_digest` and allowed URLs, asset choice for frozen and source, zip version/files/path checks, installer `MZ` check, download digest/size/cap/URL checks, source and frozen `download_update`, source swap keeps data/.venv/.git, swap rollback, restore, helper flow and rollback, pending marker boot reconcile, pid helpers, helper main, updater install/busy/error/boot/apply/auto loop, server endpoints, UI hooks, release workflows, CLI/desktop hooks, version and docs |
 | `tests/test_round184.py` | 7 | this week cell: week text with all parts, singular and partial parts, empty and junk, ISO week rollover on the plan, driver keeps week counters across days and exposes `week_report`, Auto card cell and version pin 1.84.0, update reads keep the newest answer |
@@ -667,7 +673,7 @@ python -m pytest -q   # 689 tests
 | `tests/test_matcher.py` | 22 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize, `all_matches` ordering, NMS suppression, limit cap, threshold cut, ROI window, degenerate inputs |
 | `tests/test_recovery_scenes.py` | 9 | demo scenes render and return home, `resume_scene`, backoff config defaults/round-trip/clamps, doubling/cap/exhaustion, popup + disconnect trap recovery with backoff reset, quiet battle, Stop cutting a 5 s wait, mail template isolation |
 | `tests/test_presets.py` | 6 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), every action loading with `max_fires == 0`, `start.ps1` and `start.bat` present |
-| `tests/test_probe.py` | 12 | probe rows, ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only, `check_templates` sorting/point/threshold/grayscale/empty store |
+| `tests/test_probe.py` | 12 | probe rows (including `suggested`), ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only, `check_templates` sorting/point/threshold/grayscale/empty store |
 | `tests/test_profiles.py` | 35 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles`, `rename_template` repointing actions and `stop_template` and saving to disk, an unreferenced rename leaving the config file untouched with `repinned` false, a missing template raising `StateError`, saved profiles rewritten on rename, a same-slug rename leaving the config byte-identical with `repinned` false, `paused_manual` in the snapshot round-trip, `engine_reset()` returning the engine JSON, `engine_reset()` raising `StateError("no device connected")` with no engine, `POST /api/engine/reset` 200 with zeroed counters, `engine_pause()` round-trip on the demo engine, `engine_pause()` raising `StateError("no device connected")` without one, `engine_reset()` logging the `session reset (counters zeroed)` marker, `template_references()` and `delete_template()` reporting and warning on dangling action/gate/stop references |
 | `tests/test_health.py` | 6 | frame-free template health: stored vs referenced, missing and unused names, duplicate PNG content by SHA-256, `GET /api/templates/health`, template quality flags (flat/blurry/tiny/large/empty) |
 | `tests/test_launchers.py` | 1 | `start-hidden.vbs` runs pythonw hidden and forwards arguments |
@@ -691,7 +697,7 @@ python -m pytest -q   # 689 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 375 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 394 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 
@@ -818,6 +824,14 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.87.0 changes
+
+- **Tap the live screen** — `tap screen` in the Live screen card arms a click-to-tap mode on the preview. A click sends `POST /api/device/tap` with the device point under the pointer; the server clamps it to the screen, refuses while the engine is running (a manual pause lets it through), taps or holds (`hold_ms` 0–3000 through `Device.press`) and logs `manual tap (x, y)` / `manual hold (x, y, N ms)` at tap level. The frame draws a short marker and the preview foot shows the live coordinates; `Esc` or **cancel tap** leaves the mode.
+- **Pick points on the frame** — the `◎` button in the tap override cell and beside the recovery tap fields jumps to Control, loads one frame and writes the clicked point into the draft (`action.tap`, `recover_tap`, or the next `recover_taps` point, max 4). Save config to keep it.
+- **Crop a template from a stop frame** — `crop template` in the last stop frame block loads the saved stop frame into the crop overlay; type a template name, drag a box and the crop is saved through `POST /api/templates` like a live capture.
+- **Use a probe score as threshold** — probe rows carry `suggested` from `suggest_threshold()` and a `use 0.XX` button that writes it into the action threshold in the draft.
+- **Tests** — `tests/test_round187.py` (9 tests); 698 tests across forty-five files.
 
 ## What 1.86.0 changes
 
