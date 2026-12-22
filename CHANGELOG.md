@@ -13,10 +13,15 @@
 - **Full auto toggle honours the saved session limit** — the page sent a hardcoded `{rounds: 0}` on start, overriding `full_auto_rounds`; it now posts without a body so the server uses the saved value. The copy buttons refresh their text right after an auto setting is saved.
 - **Bundled changelog cap** — 1.85.0 replaced 1.80.0 inside the 12-entry cap; 1.79.0, 1.78.0, 1.75.0, 1.74.0 and 1.72.0 stay.
 
+### Changed
+
+- **Dashboard UI refresh** — the topbar is now two rows: title + today strip + utility buttons, then a sticky transport bar with the engine state pill, a plain state note, last match, fps and the Start / Stop / Pause controls. The Engine card repeats the state as a sentence and shows the four counters as larger tiles with a two-column detail grid. The Actions view groups the engine settings into six named sections (timing, matching and focus, failures and recovery, auto restart, schedule and daily goal, stop frame and webhook), keeps the table header and the save bar on screen, and shows how many actions are on. Template cards carry usage badges (`used by play`, `gate of claim`, `stop`, `quiet`, `unused`) and the header counts used and unused crops. The daily checklist and the today goal cell draw progress bars, the log filter chips count each level, run rows carry a clean / stopped / failed dot, and changed numbers bump once. The brand mark is a cookie ghost; the live preview has a `live` badge and an empty state with an auto-connect button. Accessibility: skip link, `:focus-visible` rings, `aria-current` on the active view, `aria-live` toasts and routine stop line, `aria-label` on icon buttons, `color-scheme: dark` and `theme-color` meta. No gradients or shadows; motion stays transform/opacity and stops under reduced motion.
+
 ### Tests
 
 - `tests/test_round185.py` (8 tests): session label clamps, settings text session line, driver status carries the limit, plan stops after the session limit, config round-trip and clamp, live sync on `set_config` including the explicit start override, `/api/fullauto/start` without body uses the saved limit, Auto card field/toggle/template pins and version 1.85.0.
-- `tools/ui_check.py` adds 3 checks (field exists, 2 saves and reaches copy settings, 0 reads unlimited).
+- `tests/test_ui_refresh.py` (11 tests): dark colour-scheme meta and skip link, transport bar ids and state helpers, cookie-ghost brand mark, nav badges and `aria-current`, focus rings and skip-link styles, no gradients or glows, six named settings sections with sticky table header and save bar, template usage badges, live log counts and progress bars, `aria-live` regions and icon labels, ui_check coverage.
+- `tools/ui_check.py` adds 3 checks (field exists, 2 saves and reaches copy settings, 0 reads unlimited) plus 27 refresh checks (skip link, transport bar state and note while idle / running / paused / stopped, engine card sentence, nav counts and `aria-current`, template usage badges, daily and goal progress bars, log filter counts, actions summary, focus-ring rule, transport bar on screen at 1024-1920).
 
 ## 1.84.2 — 2026-12-21
 

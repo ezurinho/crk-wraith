@@ -3,19 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#080a0e">
 <title>CRK Wraith</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1116'/%3E%3Cpath d='M14 18l8 28 10-20 10 20 8-28' fill='none' stroke='%23ffb347' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1116'/%3E%3Cpath d='M18 50V28a14 14 0 0 1 28 0v22l-4.7-4-4.6 4-4.7-4-4.7 4-4.6-4-4.7 4Z' fill='none' stroke='%23ffb347' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='26' cy='29' r='2.6' fill='%23ffb347'/%3E%3Ccircle cx='38' cy='29' r='2.6' fill='%23ffb347'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/assets/style.css">
 </head>
 <body>
+<a class="skip-link" href="#main">skip to content</a>
 <div class="shell">
 
   <!-- ── sidebar ─────────────────────────────────────────────── -->
   <aside class="sidebar">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 40 40" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M7 10l5.5 20L20 15l7.5 15L33 10"/>
+        <svg viewBox="0 0 40 40" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 31V17a9 9 0 0 1 18 0v14l-3-2.5-3 2.5-3-2.5-3 2.5-3-2.5-3 2.5Z"/>
+          <circle cx="16.5" cy="17.5" r="1.5" fill="currentColor" stroke="none"/>
+          <circle cx="23.5" cy="17.5" r="1.5" fill="currentColor" stroke="none"/>
+          <path d="M17 22.5c1.8 1.6 4.2 1.6 6 0"/>
         </svg>
       </div>
       <div class="brand-text">
@@ -24,18 +30,21 @@
       </div>
     </div>
 
-    <nav class="nav" id="nav">
-      <button class="nav-btn active" data-view="control">
+    <nav class="nav" id="nav" aria-label="views">
+      <button class="nav-btn active" data-view="control" aria-current="page">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
         <span>Control</span>
+        <i class="nav-badge" id="navEngineDot" aria-hidden="true"></i>
       </button>
       <button class="nav-btn" data-adv data-view="actions">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
         <span>Actions</span>
+        <i class="nav-count" id="navActionCount"></i>
       </button>
       <button class="nav-btn" data-adv data-view="templates">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v4H3M17 3v4h4M7 21v-4H3M17 21v-4h4"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
         <span>Templates</span>
+        <i class="nav-count" id="navTplCount"></i>
       </button>
       <button class="nav-btn" data-adv data-view="speed">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L5 14h6l-1 8 8-12h-6l1-8z"/></svg>
@@ -50,65 +59,84 @@
   </aside>
 
   <!-- ── main ────────────────────────────────────────────────── -->
-  <main class="main">
+  <main class="main" id="main">
     <header class="topbar">
-      <div class="topbar-title">
-        <h1 id="viewTitle">Control</h1>
-        <p id="viewSub">Live screen, template capture and the engine.</p>
-      </div>
-      <div class="today-strip" id="todayStrip" aria-label="today totals">
-        <div class="today-cell"><b id="todayRuns">0</b><span>runs today</span></div>
-        <div class="today-cell"><b id="todayTaps">0</b><span>taps today</span></div>
-        <div class="today-cell" id="todayFailuresCell"><b id="todayFailures">0</b><span>failures today</span></div>
-        <div class="today-cell" id="todayGoalCell" hidden><b id="todayGoalPct">0%</b><span id="todayGoalText">tap goal</span></div>
-      </div>
-      <div class="topbar-actions">
-        <button class="btn ghost sm mode-btn" id="btnMode" title="simple shows the essentials; advanced shows every control and stat" aria-pressed="false">simple</button>
-        <div class="update-wrap">
-          <button class="btn ghost sm upd-pill" id="btnUpdate" title="check github for a newer version and show what changed" aria-expanded="false" aria-controls="updatePanel">
-            <span class="upd-dot" id="updDot" aria-hidden="true"></span><span id="updLabel">update</span> <span class="ver-chip" id="verChip">v—</span>
-          </button>
-          <div class="update-panel" id="updatePanel" hidden>
-            <div class="update-head">
-              <b>crk-wraith <span id="updCurrent"></span></b>
-              <button class="btn sm ghost" id="btnUpdateCheck" title="ask github for the latest release">check github</button>
-            </div>
-            <div class="update-status" id="updStatus">latest changes</div>
-            <div class="update-list" id="updList" role="status" aria-live="polite"></div>
-            <a class="update-link" id="updLink" href="https://github.com/ezurinho/crk-wraith/releases" target="_blank" rel="noopener">releases on github</a>
-          </div>
-          <button class="btn ghost sm" id="btnShortcuts" title="keyboard shortcuts (?)" aria-expanded="false">?</button>
-          <div class="update-panel shortcut-panel" id="shortcutPanel" hidden>
-            <div class="update-head"><b>keyboard shortcuts</b><span class="muted">esc closes</span></div>
-            <div class="shortcut-list" id="shortcutList"></div>
+      <div class="topbar-row">
+        <div class="topbar-title">
+          <h1 id="viewTitle">Control</h1>
+          <p id="viewSub">Live screen, template capture and the engine.</p>
+        </div>
+        <div class="today-strip" id="todayStrip" aria-label="today totals">
+          <div class="today-cell"><b id="todayRuns">0</b><span>runs today</span></div>
+          <div class="today-cell"><b id="todayTaps">0</b><span>taps today</span></div>
+          <div class="today-cell" id="todayFailuresCell"><b id="todayFailures">0</b><span>failures today</span></div>
+          <div class="today-cell today-goal" id="todayGoalCell" hidden>
+            <b id="todayGoalPct">0%</b><span id="todayGoalText">tap goal</span>
+            <i class="today-bar" aria-hidden="true"><em id="todayGoalBar"></em></i>
           </div>
         </div>
-        <div class="theme-wrap">
-          <button class="btn ghost sm" id="btnThemes" title="accent themes" aria-expanded="false">themes</button>
-          <div class="theme-panel" id="themePanel" hidden>
-            <div class="theme-head">accent themes · dark by default</div>
-            <div class="theme-grid">
-              <button class="theme-swatch" data-accent="dark" title="amber (default)"><i class="sw sw-amber"></i>amber</button>
-              <button class="theme-swatch" data-accent="teal" title="teal accent"><i class="sw sw-teal"></i>teal</button>
-              <button class="theme-swatch" data-accent="lime" title="lime accent"><i class="sw sw-lime"></i>lime</button>
-              <button class="theme-swatch" data-accent="sky" title="sky accent"><i class="sw sw-sky"></i>sky</button>
-              <button class="theme-swatch" data-accent="rose" title="rose accent"><i class="sw sw-rose"></i>rose</button>
-              <button class="theme-swatch" data-accent="rgb" title="rgb hue cycles"><i class="sw sw-rgb"></i>rgb</button>
+        <div class="topbar-actions">
+          <button class="btn ghost sm mode-btn" id="btnMode" title="simple shows the essentials; advanced shows every control and stat" aria-pressed="false">simple</button>
+          <div class="update-wrap">
+            <button class="btn ghost sm upd-pill" id="btnUpdate" title="check github for a newer version and show what changed" aria-expanded="false" aria-controls="updatePanel">
+              <span class="upd-dot" id="updDot" aria-hidden="true"></span><span id="updLabel">update</span> <span class="ver-chip" id="verChip">v—</span>
+            </button>
+            <div class="update-panel" id="updatePanel" hidden>
+              <div class="update-head">
+                <b>crk-wraith <span id="updCurrent"></span></b>
+                <button class="btn sm ghost" id="btnUpdateCheck" title="ask github for the latest release">check github</button>
+              </div>
+              <div class="update-status" id="updStatus">latest changes</div>
+              <div class="update-list" id="updList" role="status" aria-live="polite"></div>
+              <a class="update-link" id="updLink" href="https://github.com/ezurinho/crk-wraith/releases" target="_blank" rel="noopener">releases on github</a>
+            </div>
+            <button class="btn ghost sm" id="btnShortcuts" title="keyboard shortcuts (?)" aria-expanded="false" aria-label="keyboard shortcuts">?</button>
+            <div class="update-panel shortcut-panel" id="shortcutPanel" hidden>
+              <div class="update-head"><b>keyboard shortcuts</b><span class="muted">esc closes</span></div>
+              <div class="shortcut-list" id="shortcutList"></div>
+            </div>
+          </div>
+          <div class="theme-wrap">
+            <button class="btn ghost sm" id="btnThemes" title="accent themes" aria-expanded="false">themes</button>
+            <div class="theme-panel" id="themePanel" hidden>
+              <div class="theme-head">accent themes · dark by default</div>
+              <div class="theme-grid">
+                <button class="theme-swatch" data-accent="dark" title="amber (default)"><i class="sw sw-amber"></i>amber</button>
+                <button class="theme-swatch" data-accent="teal" title="teal accent"><i class="sw sw-teal"></i>teal</button>
+                <button class="theme-swatch" data-accent="lime" title="lime accent"><i class="sw sw-lime"></i>lime</button>
+                <button class="theme-swatch" data-accent="sky" title="sky accent"><i class="sw sw-sky"></i>sky</button>
+                <button class="theme-swatch" data-accent="rose" title="rose accent"><i class="sw sw-rose"></i>rose</button>
+                <button class="theme-swatch" data-accent="rgb" title="animated rgb accent"><i class="sw sw-rgb"></i>rgb</button>
+              </div>
             </div>
           </div>
           <button class="btn ghost sm" id="btnTheme" title="rgb hue theme" aria-pressed="false">rgb</button>
         </div>
-        <label class="toggle" title="Match and log without tapping">
-          <input type="checkbox" id="dryToggle">
-          <span class="track"></span>
-          <span class="label">dry run</span>
-        </label>
-        <button class="btn ghost" id="btnStop" disabled>Stop</button>
-        <button class="btn ghost" id="btnPause" title="skip matching and taps without stopping the run" disabled>Pause</button>
-        <button class="btn primary" id="btnStart">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg>
-          Start engine
-        </button>
+      </div>
+
+      <div class="transport" id="transport" data-state="idle">
+        <div class="transport-state">
+          <span class="live-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="pill" id="enginePill">idle</span>
+          <span class="transport-note" id="transportNote">ready — press start engine</span>
+        </div>
+        <div class="transport-facts">
+          <span class="tf"><i>last</i><b id="transportLast">—</b></span>
+          <span class="tf"><i>fps</i><b id="transportFps">0</b></span>
+        </div>
+        <div class="transport-actions">
+          <label class="toggle" title="Match and log without tapping">
+            <input type="checkbox" id="dryToggle">
+            <span class="track"></span>
+            <span class="label">dry run</span>
+          </label>
+          <button class="btn ghost" id="btnStop" disabled>Stop</button>
+          <button class="btn ghost" id="btnPause" title="skip matching and taps without stopping the run" disabled>Pause</button>
+          <button class="btn primary" id="btnStart">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>
+            Start engine
+          </button>
+        </div>
       </div>
     </header>
 
@@ -119,12 +147,12 @@
         <div class="layout">
           <div class="card preview-card">
             <div class="card-head">
-              <div class="card-title">Live screen</div>
+              <div class="card-title">Live screen <span class="muted">— what the engine sees right now</span></div>
               <div class="card-tools">
-                <input id="tplName" class="input sm" placeholder="template name" spellcheck="false" autocomplete="off">
+                <input id="tplName" class="input sm" placeholder="template name" spellcheck="false" autocomplete="off" aria-label="Template name">
                 <button class="btn sm ghost" id="btnCheckTpl" title="score every template on the current frame">check templates</button>
                 <button class="btn sm" id="btnCapture">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v4H3M17 3v4h4M7 21v-4H3M17 21v-4h4"/></svg>
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v4H3M17 3v4h4M7 21v-4H3M17 21v-4h4"/></svg>
                   Capture template
                 </button>
               </div>
@@ -132,7 +160,13 @@
             <div class="preview" id="preview">
               <img id="stream" alt="device screen">
               <canvas id="crop"></canvas>
-              <div class="preview-empty" id="previewEmpty">No device connected. Hit <b>Connect</b> or launch with <code>--demo</code>.</div>
+              <div class="preview-empty" id="previewEmpty">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+                <b>No device connected</b>
+                <span>Start MuMu, then connect below or launch with <code>--demo</code>.</span>
+                <button class="btn sm" id="btnEmptyConnect" type="button">auto connect</button>
+              </div>
+              <div class="preview-live" id="previewLive" hidden><i aria-hidden="true"></i>live</div>
               <div class="preview-hint" id="previewHint">Drag a box around the button · <kbd>Esc</kbd> cancels</div>
             </div>
             <div class="preview-foot">
@@ -145,49 +179,53 @@
           </div>
 
           <div class="col">
-            <div class="card">
+            <div class="card engine-card">
               <div class="card-head">
-                <div class="card-title">Device</div>
-                <span class="pill" id="devicePill">offline</span>
-              </div>
-              <div class="kv"><span>adb</span><code id="devAdb">—</code></div>
-              <div class="kv"><span>serial</span><code id="devSerial">—</code></div>
-              <div class="kv"><span>screen</span><code id="devSize">—</code></div>
-              <div class="kv" id="devErrorRow" hidden><span>last error</span><code id="devError">—</code></div>
-              <div class="row connect-row">
-                <input class="input sm" id="portInput" placeholder="ADB port · 16384" inputmode="numeric" spellcheck="false">
-                <button class="btn sm" id="btnConnect">Connect</button>
-                <button class="btn sm ghost" id="btnScanPorts" title="probe the usual MuMu ADB ports and fill in the first one that answers">scan ports</button>
-                <button class="btn sm ghost" id="btnAutoConnect" title="scan the ports and connect to the first emulator that answers">auto</button>
-              </div>
-              <div class="muted" id="scanHint" hidden></div>
-            </div>
-
-            <div class="card">
-              <div class="card-head">
-                <div class="card-title">Engine</div>
+                <div class="card-title">Engine <span class="muted">— live numbers</span></div>
                 <div class="card-tools">
                   <button class="btn sm ghost" id="btnResetStats" title="zero ticks, taps, fires and errors — keeps the engine running" disabled>reset counters</button>
-                  <span class="pill" id="enginePill">idle</span>
                 </div>
               </div>
+              <div class="engine-now" id="engineNow">idle — waiting for a start</div>
               <div class="stat-grid">
                 <div class="stat"><b id="stTicks">0</b><span>ticks</span></div>
                 <div class="stat"><b id="stTaps">0</b><span>taps</span></div>
                 <div class="stat"><b id="stIdle">0</b><span>idle</span></div>
                 <div class="stat"><b id="stFps">0</b><span>fps</span></div>
               </div>
-              <div class="kv"><span>last action</span><code id="stLast">—</code></div>
-              <div class="kv"><span>target</span><code id="stTarget">—</code></div>
-              <div class="kv"><span>missing</span><code id="stMissing">—</code></div>
-              <div class="kv"><span>fires</span><code id="stFires">—</code></div>
-              <div class="kv"><span>failures</span><code id="stFailures">—</code></div>
-              <div class="kv"><span>recoveries</span><code id="stRecoveries">—</code></div>
+              <div class="kv-grid">
+                <div class="kv"><span>last action</span><code id="stLast">—</code></div>
+                <div class="kv"><span>target</span><code id="stTarget">—</code></div>
+                <div class="kv"><span>missing</span><code id="stMissing">—</code></div>
+                <div class="kv"><span>fires</span><code id="stFires">—</code></div>
+                <div class="kv"><span>failures</span><code id="stFailures">—</code></div>
+                <div class="kv"><span>recoveries</span><code id="stRecoveries">—</code></div>
+              </div>
               <div class="engine-reason warn" id="stError" hidden></div>
               <div class="engine-reason" id="stReason" hidden></div>
             </div>
 
-            <div class="card">
+            <div class="card device-card">
+              <div class="card-head">
+                <div class="card-title">Device <span class="muted">— MuMu over adb</span></div>
+                <span class="pill" id="devicePill">offline</span>
+              </div>
+              <div class="kv-grid">
+                <div class="kv"><span>adb</span><code id="devAdb">—</code></div>
+                <div class="kv"><span>serial</span><code id="devSerial">—</code></div>
+                <div class="kv"><span>screen</span><code id="devSize">—</code></div>
+                <div class="kv" id="devErrorRow" hidden><span>last error</span><code id="devError">—</code></div>
+              </div>
+              <div class="row connect-row">
+                <input class="input sm" id="portInput" placeholder="ADB port · 16384" inputmode="numeric" spellcheck="false" autocomplete="off" aria-label="ADB port">
+                <button class="btn sm" id="btnConnect">Connect</button>
+                <button class="btn sm ghost" id="btnScanPorts" title="probe the usual MuMu ADB ports and fill in the first one that answers">scan ports</button>
+                <button class="btn sm ghost" id="btnAutoConnect" title="scan the ports and connect to the first emulator that answers">auto</button>
+              </div>
+              <div class="muted scan-hint" id="scanHint" hidden></div>
+            </div>
+
+            <div class="card routine-card">
               <div class="card-head">
                 <div class="card-title">Routine <span class="muted">— steps, scene timing and finished runs</span></div>
                 <div class="card-tools">
@@ -201,7 +239,7 @@
                 </div>
               </div>
               <div class="routine-schedule" id="routineSchedule">auto off</div>
-              <div class="routine-stop" id="routineStop">idle — no stop reason yet</div>
+              <div class="routine-stop" id="routineStop" role="status" aria-live="polite">idle — no stop reason yet</div>
               <div class="routine-steps" id="routineTimeline"><div class="routine-empty">no steps yet — start the engine or run routine once</div></div>
               <div class="routine-timing" id="routineTiming"></div>
               <div class="routine-frame" id="routineFrame" hidden>
@@ -329,6 +367,7 @@
                 </div>
               </div>
               <div class="daily-line" id="dailyLine"></div>
+              <div class="daily-bar" aria-hidden="true"><i id="dailyBar"></i></div>
               <div class="daily-list" id="dailyList" role="group" aria-label="daily checklist"></div>
             </div>
 
@@ -347,7 +386,7 @@
 
         <div class="card log-card" data-adv>
           <div class="card-head">
-            <div class="card-title">Log</div>
+            <div class="card-title">Log <span class="muted">— what the engine did, newest at the bottom</span></div>
             <div class="log-actions">
               <button class="btn sm ghost" id="btnLogCopy" title="copy the full event log to the clipboard">copy log</button>
               <button class="btn sm ghost" id="btnLogExport" title="download the full event log as text">download log</button>
@@ -383,225 +422,259 @@
       <section class="view" id="view-actions">
         <div class="card">
           <div class="card-head">
-            <div class="card-title">Engine settings</div>
+            <div class="card-title">Engine settings <span class="muted">— saved together with the actions below</span></div>
           </div>
-          <div class="settings-grid">
-            <label class="field">
-              <span>Tick (ms)</span>
-              <input class="input sm" id="cfgTick" type="number" min="150" max="10000" step="50">
-            </label>
-            <label class="field">
-              <span>Default threshold</span>
-              <input class="input sm" id="cfgConfidence" type="number" min="0.05" max="0.999" step="0.01">
-            </label>
-            <label class="field">
-              <span>Template width (0 = no scaling)</span>
-              <input class="input sm" id="cfgTplWidth" type="number" min="0" max="8192" step="1">
-            </label>
-            <label class="field">
-              <span>Tap jitter (px · 0-64)</span>
-              <input class="input sm" id="cfgTapJitter" type="number" min="0" max="64" step="1">
-            </label>
-            <label class="field">
-              <span>Tick jitter (% · 0-75)</span>
-              <input class="input sm" id="cfgTickJitter" type="number" min="0" max="75" step="1">
-            </label>
-            <label class="field">
-              <span>Require package</span>
-              <input class="input sm" id="cfgPackage" type="text" placeholder="com.devsisters.ck" spellcheck="false" autocomplete="off">
-            </label>
-            <label class="field">
-              <span>Max runtime (s · 0 = off)</span>
-              <input class="input sm" id="cfgMaxRuntime" type="number" min="0" max="86400" step="1">
-            </label>
-            <label class="field">
-              <span>Idle limit (ticks · 0 = off)</span>
-              <input class="input sm" id="cfgIdleLimit" type="number" min="0" step="1">
-            </label>
-            <label class="field">
-              <span>Post-tap settle (ms · 0-10000)</span>
-              <input class="input sm" id="cfgPostTap" type="number" min="0" max="10000" step="50">
-              <span class="muted">wait after a tap before the next capture</span>
-            </label>
-            <label class="field">
-              <span>Tap hold (ms · 0 = tap, up to 3000)</span>
-              <input class="input sm" id="cfgTapHold" type="number" min="0" max="3000" step="50">
-              <span class="muted">long press in place via input swipe when above 0</span>
-            </label>
-            <label class="field">
-              <span>Retry base (ms · 200-60000)</span>
-              <input class="input sm" id="cfgRetryBase" type="number" min="200" max="60000" step="100">
-              <span class="muted">first wait after a failed tick; doubles each failure</span>
-            </label>
-            <label class="field">
-              <span>Retry cap (ms · 1000-120000)</span>
-              <input class="input sm" id="cfgRetryMax" type="number" min="1000" max="120000" step="500">
-              <span class="muted">ceiling on the failure backoff</span>
-            </label>
-            <label class="field">
-              <span>Reconnect after failures (0 = never)</span>
-              <input class="input sm" id="cfgReconnect" type="number" min="0" max="100" step="1">
-              <span class="muted">calls device.connect() every N consecutive failures</span>
-            </label>
-            <label class="field">
-              <span>Max failures (0 = unlimited)</span>
-              <input class="input sm" id="cfgMaxFailures" type="number" min="0" max="10000" step="1">
-              <span class="muted">consecutive failed ticks before the run stops with failure limit reached</span>
-            </label>
-            <label class="field">
-              <span>Stop template</span>
-              <select class="input sm" id="cfgStopTemplate"></select>
-            </label>
-            <label class="field">
-              <span>Quiet template</span>
-              <select class="input sm" id="cfgQuietTemplate"></select>
-              <span class="muted">expected idle screen (battle): holds off stuck recovery</span>
-            </label>
-            <label class="field">
-              <span>Stuck after ticks (0 = off)</span>
-              <input class="input sm" id="cfgStuckAfter" type="number" min="0" max="1000" step="1">
-              <span class="muted">idle ticks with no match before a blind recovery tap</span>
-            </label>
-            <label class="field">
-              <span>Recovery taps (0-100)</span>
-              <input class="input sm" id="cfgRecoverMax" type="number" min="0" max="100" step="1">
-              <span class="muted">ceiling per run; then the engine stops with a clear reason</span>
-            </label>
-            <label class="field">
-              <span>Recovery tap (x,y)</span>
-              <input class="input sm" id="cfgRecoverTap" type="text" placeholder="1120,640" spellcheck="false" autocomplete="off">
-              <span class="muted">blind point such as a popup corner; empty = off</span>
-            </label>
-            <label class="field">
-              <span>Recovery sequence (x,y; x,y; …)</span>
-              <input class="input sm" id="cfgRecoverTaps" type="text" placeholder="1120,640; 1090,620" spellcheck="false" autocomplete="off">
-              <span class="muted">up to 4 close points tried in order, one per recovery; wins over the single tap</span>
-            </label>
-            <label class="field">
-              <span>Recovery backoff (ms)</span>
-              <input class="input sm" id="cfgRecoverWait" type="number" min="0" max="30000" step="50">
-              <span class="muted">wait before each recovery tap; doubles after every failed attempt</span>
-            </label>
-            <label class="field">
-              <span>Recovery backoff max (ms)</span>
-              <input class="input sm" id="cfgRecoverWaitMax" type="number" min="0" max="120000" step="100">
-              <span class="muted">ceiling on the wait; a real match resets it to the base</span>
-            </label>
-            <div class="field">
-              <span>Auto restart</span>
-              <label class="toggle field-toggle" title="a stop condition starts a fresh run instead of ending the loop">
-                <input type="checkbox" id="cfgAutoRestart">
-                <span class="track"></span>
-                <span class="label">auto restart</span>
+
+          <div class="settings-section">
+            <div class="settings-section-title">timing</div>
+            <div class="settings-grid">
+              <label class="field">
+                <span>Tick (ms)</span>
+                <input class="input sm" id="cfgTick" type="number" min="150" max="10000" step="50">
               </label>
-              <span class="muted">a stop condition (max runtime, idle limit, stop template) starts a fresh run</span>
-            </div>
-            <label class="field">
-              <span>Restart wait (s · 0-3600)</span>
-              <input class="input sm" id="cfgAutoRestartWait" type="number" min="0" max="3600" step="1">
-              <span class="muted">pause before the fresh run starts</span>
-            </label>
-            <label class="field">
-              <span>Max restarts (0 = unlimited)</span>
-              <input class="input sm" id="cfgAutoRestartMax" type="number" min="0" max="1000" step="1">
-              <span class="muted">stop the loop after this many automatic restarts</span>
-            </label>
-            <label class="field">
-              <span>Daily tap goal (0 = off)</span>
-              <input class="input sm" id="cfgDailyGoal" type="number" min="0" max="1000000" step="1">
-              <span class="muted">today strip shows progress towards this many taps</span>
-            </label>
-            <div class="field">
-              <span>Auto routine</span>
-              <label class="toggle field-toggle" title="run the routine automatically every N minutes inside the window">
-                <input type="checkbox" id="cfgScheduleEnabled">
-                <span class="track"></span>
-                <span class="label">schedule on</span>
+              <label class="field">
+                <span>Default threshold</span>
+                <input class="input sm" id="cfgConfidence" type="number" min="0.05" max="0.999" step="0.01">
               </label>
-              <span class="muted">same switch as the auto toggle in the Routine card</span>
-            </div>
-            <label class="field">
-              <span>Every (min · 5-1440)</span>
-              <input class="input sm" id="cfgScheduleEvery" type="number" min="5" max="1440" step="1">
-              <span class="muted">wait between automatic routine runs</span>
-            </label>
-            <label class="field">
-              <span>Fixed times (HH:MM,HH:MM — blank = every N min)</span>
-              <input class="input sm" id="cfgScheduleTimes" placeholder="09:00,21:30" spellcheck="false">
-              <span class="muted">runs at those clock times instead of the interval; the daily window is ignored</span>
-            </label>
-            <label class="field">
-              <span>Max runs (0 = unlimited)</span>
-              <input class="input sm" id="cfgScheduleMax" type="number" min="0" max="10000" step="1">
-              <span class="muted">disarms the schedule after this many automatic runs</span>
-            </label>
-            <label class="field">
-              <span>Window start (HH:MM · blank = any)</span>
-              <input class="input sm" id="cfgScheduleStart" type="text" placeholder="08:00" spellcheck="false" autocomplete="off">
-            </label>
-            <label class="field">
-              <span>Window end (HH:MM · blank = any)</span>
-              <input class="input sm" id="cfgScheduleEnd" type="text" placeholder="23:00" spellcheck="false" autocomplete="off">
-              <span class="muted">both ends or neither; a window past midnight wraps</span>
-            </label>
-            <div class="field">
-              <span>Days (schedule)</span>
-              <div class="day-chips" id="scheduleDays" role="group" aria-label="schedule days">
-                <button class="btn sm day-chip" data-day="1" title="Monday">Mo</button>
-                <button class="btn sm day-chip" data-day="2" title="Tuesday">Tu</button>
-                <button class="btn sm day-chip" data-day="3" title="Wednesday">We</button>
-                <button class="btn sm day-chip" data-day="4" title="Thursday">Th</button>
-                <button class="btn sm day-chip" data-day="5" title="Friday">Fr</button>
-                <button class="btn sm day-chip" data-day="6" title="Saturday">Sa</button>
-                <button class="btn sm day-chip" data-day="7" title="Sunday">Su</button>
-              </div>
-              <span class="muted">automatic runs only fire on the picked days (1 = Monday … 7 = Sunday)</span>
-            </div>
-            <div class="field">
-              <span>Stop frame</span>
-              <label class="toggle field-toggle" title="save the last captured frame when a run stops on its own">
-                <input type="checkbox" id="cfgSaveStopFrame">
-                <span class="track"></span>
-                <span class="label">save on stop</span>
+              <label class="field">
+                <span>Template width (0 = no scaling)</span>
+                <input class="input sm" id="cfgTplWidth" type="number" min="0" max="8192" step="1">
               </label>
-              <span class="muted">keeps the newest N under reports/</span>
+              <label class="field">
+                <span>Tap jitter (px · 0-64)</span>
+                <input class="input sm" id="cfgTapJitter" type="number" min="0" max="64" step="1">
+              </label>
+              <label class="field">
+                <span>Tick jitter (% · 0-75)</span>
+                <input class="input sm" id="cfgTickJitter" type="number" min="0" max="75" step="1">
+              </label>
+              <label class="field">
+                <span>Post-tap settle (ms · 0-10000)</span>
+                <input class="input sm" id="cfgPostTap" type="number" min="0" max="10000" step="50">
+                <span class="muted">wait after a tap before the next capture</span>
+              </label>
+              <label class="field">
+                <span>Tap hold (ms · 0 = tap, up to 3000)</span>
+                <input class="input sm" id="cfgTapHold" type="number" min="0" max="3000" step="50">
+                <span class="muted">long press in place via input swipe when above 0</span>
+              </label>
+              <label class="field">
+                <span>Max runtime (s · 0 = off)</span>
+                <input class="input sm" id="cfgMaxRuntime" type="number" min="0" max="86400" step="1">
+              </label>
+              <label class="field">
+                <span>Idle limit (ticks · 0 = off)</span>
+                <input class="input sm" id="cfgIdleLimit" type="number" min="0" step="1">
+              </label>
             </div>
-            <label class="field">
-              <span>Stop frames kept (1-50)</span>
-              <input class="input sm" id="cfgStopFrameKeep" type="number" min="1" max="50" step="1">
-              <span class="muted">newest N stop frames kept under reports/</span>
-            </label>
-            <label class="field">
-              <span>Webhook url (blank = off)</span>
-              <input class="input sm" id="cfgWebhookUrl" type="text" placeholder="https://discord.com/api/webhooks/…" spellcheck="false" autocomplete="off">
-              <span class="muted">compact JSON post on run events</span>
-            </label>
-            <div class="field">
-              <span>Webhook events</span>
-              <div class="check-row">
-                <label class="toggle field-toggle"><input type="checkbox" id="cfgWebhookStarted"><span class="track"></span><span class="label">started</span></label>
-                <label class="toggle field-toggle"><input type="checkbox" id="cfgWebhookStopped"><span class="track"></span><span class="label">stopped</span></label>
-                <label class="toggle field-toggle"><input type="checkbox" id="cfgWebhookFailureLimit"><span class="track"></span><span class="label">failure limit</span></label>
-                <label class="toggle field-toggle"><input type="checkbox" id="cfgWebhookAutoRestart"><span class="track"></span><span class="label">auto restart</span></label>
-              </div>
-              <div class="webhook-test-row">
-                <button class="btn sm ghost" id="btnWebhookTest" type="button" title="post a test notification now">send test</button>
-                <span class="muted" id="webhookTestOut"></span>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-title">matching and focus</div>
+            <div class="settings-grid">
+              <label class="field">
+                <span>Require package</span>
+                <input class="input sm" id="cfgPackage" type="text" placeholder="com.devsisters.ck" spellcheck="false" autocomplete="off">
+              </label>
+              <label class="field">
+                <span>Stop template</span>
+                <select class="input sm" id="cfgStopTemplate"></select>
+              </label>
+              <label class="field">
+                <span>Quiet template</span>
+                <select class="input sm" id="cfgQuietTemplate"></select>
+                <span class="muted">expected idle screen (battle): holds off stuck recovery</span>
+              </label>
+              <div class="field">
+                <span>Capture</span>
+                <label class="toggle field-toggle">
+                  <input type="checkbox" id="cfgFastCapture">
+                  <span class="track"></span>
+                  <span class="label">raw screencap (faster)</span>
+                </label>
+                <label class="toggle field-toggle" title="match on luminance only — about 1.7x faster, but two buttons that differ only in colour look identical">
+                  <input type="checkbox" id="cfgGray">
+                  <span class="track"></span>
+                  <span class="label">grayscale match</span>
+                </label>
+                <span class="muted">colour-blind — two buttons that differ only in hue look identical</span>
               </div>
             </div>
-            <div class="field">
-              <span>Capture</span>
-              <label class="toggle field-toggle">
-                <input type="checkbox" id="cfgFastCapture">
-                <span class="track"></span>
-                <span class="label">raw screencap (faster)</span>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-title">failures and recovery</div>
+            <div class="settings-grid">
+              <label class="field">
+                <span>Retry base (ms · 200-60000)</span>
+                <input class="input sm" id="cfgRetryBase" type="number" min="200" max="60000" step="100">
+                <span class="muted">first wait after a failed tick; doubles each failure</span>
               </label>
-              <label class="toggle field-toggle" title="match on luminance only — about 1.7x faster, but two buttons that differ only in colour look identical">
-                <input type="checkbox" id="cfgGray">
-                <span class="track"></span>
-                <span class="label">grayscale match</span>
+              <label class="field">
+                <span>Retry cap (ms · 1000-120000)</span>
+                <input class="input sm" id="cfgRetryMax" type="number" min="1000" max="120000" step="500">
+                <span class="muted">ceiling on the failure backoff</span>
               </label>
-              <span class="muted">colour-blind — two buttons that differ only in hue look identical</span>
+              <label class="field">
+                <span>Reconnect after failures (0 = never)</span>
+                <input class="input sm" id="cfgReconnect" type="number" min="0" max="100" step="1">
+                <span class="muted">calls device.connect() every N consecutive failures</span>
+              </label>
+              <label class="field">
+                <span>Max failures (0 = unlimited)</span>
+                <input class="input sm" id="cfgMaxFailures" type="number" min="0" max="10000" step="1">
+                <span class="muted">consecutive failed ticks before the run stops with failure limit reached</span>
+              </label>
+              <label class="field">
+                <span>Stuck after ticks (0 = off)</span>
+                <input class="input sm" id="cfgStuckAfter" type="number" min="0" max="1000" step="1">
+                <span class="muted">idle ticks with no match before a blind recovery tap</span>
+              </label>
+              <label class="field">
+                <span>Recovery taps (0-100)</span>
+                <input class="input sm" id="cfgRecoverMax" type="number" min="0" max="100" step="1">
+                <span class="muted">ceiling per run; then the engine stops with a clear reason</span>
+              </label>
+              <label class="field">
+                <span>Recovery tap (x,y)</span>
+                <input class="input sm" id="cfgRecoverTap" type="text" placeholder="1120,640" spellcheck="false" autocomplete="off">
+                <span class="muted">blind point such as a popup corner; empty = off</span>
+              </label>
+              <label class="field">
+                <span>Recovery sequence (x,y; x,y; …)</span>
+                <input class="input sm" id="cfgRecoverTaps" type="text" placeholder="1120,640; 1090,620" spellcheck="false" autocomplete="off">
+                <span class="muted">up to 4 close points tried in order, one per recovery; wins over the single tap</span>
+              </label>
+              <label class="field">
+                <span>Recovery backoff (ms)</span>
+                <input class="input sm" id="cfgRecoverWait" type="number" min="0" max="30000" step="50">
+                <span class="muted">wait before each recovery tap; doubles after every failed attempt</span>
+              </label>
+              <label class="field">
+                <span>Recovery backoff max (ms)</span>
+                <input class="input sm" id="cfgRecoverWaitMax" type="number" min="0" max="120000" step="100">
+                <span class="muted">ceiling on the wait; a real match resets it to the base</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-title">auto restart</div>
+            <div class="settings-grid">
+              <div class="field">
+                <span>Auto restart</span>
+                <label class="toggle field-toggle" title="a stop condition starts a fresh run instead of ending the loop">
+                  <input type="checkbox" id="cfgAutoRestart">
+                  <span class="track"></span>
+                  <span class="label">auto restart</span>
+                </label>
+                <span class="muted">a stop condition (max runtime, idle limit, stop template) starts a fresh run</span>
+              </div>
+              <label class="field">
+                <span>Restart wait (s · 0-3600)</span>
+                <input class="input sm" id="cfgAutoRestartWait" type="number" min="0" max="3600" step="1">
+                <span class="muted">pause before the fresh run starts</span>
+              </label>
+              <label class="field">
+                <span>Max restarts (0 = unlimited)</span>
+                <input class="input sm" id="cfgAutoRestartMax" type="number" min="0" max="1000" step="1">
+                <span class="muted">stop the loop after this many automatic restarts</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-title">schedule and daily goal</div>
+            <div class="settings-grid">
+              <div class="field">
+                <span>Auto routine</span>
+                <label class="toggle field-toggle" title="run the routine automatically every N minutes inside the window">
+                  <input type="checkbox" id="cfgScheduleEnabled">
+                  <span class="track"></span>
+                  <span class="label">schedule on</span>
+                </label>
+                <span class="muted">same switch as the auto toggle in the Routine card</span>
+              </div>
+              <label class="field">
+                <span>Every (min · 5-1440)</span>
+                <input class="input sm" id="cfgScheduleEvery" type="number" min="5" max="1440" step="1">
+                <span class="muted">wait between automatic routine runs</span>
+              </label>
+              <label class="field">
+                <span>Fixed times (HH:MM,HH:MM — blank = every N min)</span>
+                <input class="input sm" id="cfgScheduleTimes" placeholder="09:00,21:30" spellcheck="false">
+                <span class="muted">runs at those clock times instead of the interval; the daily window is ignored</span>
+              </label>
+              <label class="field">
+                <span>Max runs (0 = unlimited)</span>
+                <input class="input sm" id="cfgScheduleMax" type="number" min="0" max="10000" step="1">
+                <span class="muted">disarms the schedule after this many automatic runs</span>
+              </label>
+              <label class="field">
+                <span>Window start (HH:MM · blank = any)</span>
+                <input class="input sm" id="cfgScheduleStart" type="text" placeholder="08:00" spellcheck="false" autocomplete="off">
+              </label>
+              <label class="field">
+                <span>Window end (HH:MM · blank = any)</span>
+                <input class="input sm" id="cfgScheduleEnd" type="text" placeholder="23:00" spellcheck="false" autocomplete="off">
+                <span class="muted">both ends or neither; a window past midnight wraps</span>
+              </label>
+              <div class="field">
+                <span>Days (schedule)</span>
+                <div class="day-chips" id="scheduleDays" role="group" aria-label="schedule days">
+                  <button class="btn sm day-chip" data-day="1" title="Monday">Mo</button>
+                  <button class="btn sm day-chip" data-day="2" title="Tuesday">Tu</button>
+                  <button class="btn sm day-chip" data-day="3" title="Wednesday">We</button>
+                  <button class="btn sm day-chip" data-day="4" title="Thursday">Th</button>
+                  <button class="btn sm day-chip" data-day="5" title="Friday">Fr</button>
+                  <button class="btn sm day-chip" data-day="6" title="Saturday">Sa</button>
+                  <button class="btn sm day-chip" data-day="7" title="Sunday">Su</button>
+                </div>
+                <span class="muted">automatic runs only fire on the picked days (1 = Monday … 7 = Sunday)</span>
+              </div>
+              <label class="field">
+                <span>Daily tap goal (0 = off)</span>
+                <input class="input sm" id="cfgDailyGoal" type="number" min="0" max="1000000" step="1">
+                <span class="muted">today strip shows progress towards this many taps</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-section-title">stop frame and webhook</div>
+            <div class="settings-grid">
+              <div class="field">
+                <span>Stop frame</span>
+                <label class="toggle field-toggle" title="save the last captured frame when a run stops on its own">
+                  <input type="checkbox" id="cfgSaveStopFrame">
+                  <span class="track"></span>
+                  <span class="label">save on stop</span>
+                </label>
+                <span class="muted">keeps the newest N under reports/</span>
+              </div>
+              <label class="field">
+                <span>Stop frames kept (1-50)</span>
+                <input class="input sm" id="cfgStopFrameKeep" type="number" min="1" max="50" step="1">
+                <span class="muted">newest N stop frames kept under reports/</span>
+              </label>
+              <label class="field">
+                <span>Webhook url (blank = off)</span>
+                <input class="input sm" id="cfgWebhookUrl" type="text" placeholder="https://discord.com/api/webhooks/…" spellcheck="false" autocomplete="off">
+                <span class="muted">compact JSON post on run events</span>
+              </label>
+              <div class="field">
+                <span>Webhook events</span>
+                <div class="check-row">
+                  <label class="toggle field-toggle"><input type="checkbox" id="cfgWebhookStarted"><span class="track"></span><span class="label">started</span></label>
+                  <label class="toggle field-toggle"><input type="checkbox" id="cfgWebhookStopped"><span class="track"></span><span class="label">stopped</span></label>
+                  <label class="toggle field-toggle"><input type="checkbox" id="cfgWebhookFailureLimit"><span class="track"></span><span class="label">failure limit</span></label>
+                  <label class="toggle field-toggle"><input type="checkbox" id="cfgWebhookAutoRestart"><span class="track"></span><span class="label">auto restart</span></label>
+                </div>
+                <div class="webhook-test-row">
+                  <button class="btn sm ghost" id="btnWebhookTest" type="button" title="post a test notification now">send test</button>
+                  <span class="muted" id="webhookTestOut"></span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -609,7 +682,10 @@
         <div class="card">
           <div class="card-head">
             <div class="card-title">Actions <span class="muted">— first match wins, top to bottom</span></div>
-            <button class="btn sm" id="btnAddAction">+ Add action</button>
+            <div class="card-tools">
+              <span class="muted actions-summary" id="actionsSummary"></span>
+              <button class="btn sm" id="btnAddAction">+ Add action</button>
+            </div>
           </div>
           <div class="table-wrap">
             <table class="table" id="actionsTable">
@@ -640,15 +716,18 @@
         </div>
 
         <div class="card">
+          <div class="card-head">
+            <div class="card-title">Profiles and presets <span class="muted">— swap the whole config in one click</span></div>
+          </div>
           <div class="profile-row">
-            <input class="input sm" id="profileName" placeholder="profile name" spellcheck="false" autocomplete="off">
+            <input class="input sm" id="profileName" placeholder="profile name" spellcheck="false" autocomplete="off" aria-label="Profile name">
             <button class="btn sm ghost" id="btnProfileSave" title="save the current config as a profile">save profile</button>
-            <select class="input sm" id="profileSelect"><option value="">— no profiles —</option></select>
+            <select class="input sm" id="profileSelect" aria-label="Saved profiles"><option value="">— no profiles —</option></select>
             <button class="btn sm ghost" id="btnProfileLoad" title="replace the live config with this profile">load</button>
             <button class="btn sm ghost danger" id="btnProfileDelete" title="delete this profile">delete</button>
           </div>
           <div class="profile-row">
-            <select class="input sm" id="presetSelect"><option value="">— loading presets… —</option></select>
+            <select class="input sm" id="presetSelect" aria-label="Bundled presets"><option value="">— loading presets… —</option></select>
             <button class="btn sm ghost" id="btnPresetLoad" title="replace the live config with this bundled preset">load preset</button>
           </div>
           <div class="note">presets ship with the app (farm, daily…); profiles are yours, saved from the current config. Loading either replaces the live config.</div>
@@ -671,9 +750,13 @@
 
       <!-- TEMPLATES -->
       <section class="view" id="view-templates">
+        <div class="tpl-head">
+          <div><b>Templates</b> <span class="muted">— PNG crops the matcher looks for</span></div>
+          <span class="muted" id="tplViewSummary"></span>
+        </div>
         <div class="card drop-zone" id="dropZone">
           <div class="drop-zone-inner">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>
             <div>
               <b>Drop PNG crops here</b>
               <span class="muted">The filename becomes the template name. You can also capture from the Control tab.</span>
@@ -688,18 +771,18 @@
       <section class="view" id="view-speed">
         <div class="speed-grid">
           <div class="card">
-            <div class="card-head"><div class="card-title">GameGuardian speed hack</div></div>
+            <div class="card-head"><div class="card-title">GameGuardian speed hack <span class="muted">— four steps</span></div></div>
             <ol class="steps">
               <li>Install GameGuardian inside the MuMu instance (APK → drag onto the window).</li>
               <li>Open Cookie Run Kingdom, reach the lobby, then open GameGuardian and pick the CRK process.</li>
               <li>Menu → <b>Speed hack</b> → drag to <b>2.5</b>. Values above 4× desync server timers and eat runs.</li>
               <li>Or run <code>tools/crk_speed.lua</code> from GameGuardian's script list — same thing, one tap.</li>
             </ol>
-            <div class="note">Speed hack only affects local time. Use it to farm; leave it off in arena.</div>
+            <div class="callout warn">Speed hack only affects local time. Use it to farm; leave it off in arena.</div>
           </div>
           <div class="card">
             <div class="card-head">
-              <div class="card-title">crk_speed.lua</div>
+              <div class="card-title">crk_speed.lua <span class="muted">— 2.5× script</span></div>
               <button class="btn sm ghost" id="btnCopyLua">copy</button>
             </div>
             <pre class="code" id="luaCode">-- crk_speed.lua — run inside GameGuardian with Cookie Run Kingdom attached.
@@ -715,7 +798,7 @@ gg.toast("CRK speed 2.5x set")</pre>
   </main>
 </div>
 
-<div class="toasts" id="toasts"></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <script src="/assets/app.js"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
   <img alt="version" src="https://img.shields.io/badge/version-1.85.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-649%20passing-47d98a">
+  <img alt="tests" src="https://img.shields.io/badge/tests-660%20passing-47d98a">
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.85.0: Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.85.0: sticky transport bar with the engine state and Start / Stop / Pause, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -37,6 +37,10 @@ no Xposed, no GameGuardian required for the bot itself — just `screencap` in,
 cropped PNGs need refreshing, never the engine.
 
 - **Live screen** — MJPEG feed of the emulator, straight into the dashboard.
+- **Transport bar** — the sticky bar under the title always shows the engine state (`idle`, `running`, `paused`, `dry run`), the last match, fps and the Start / Stop / Pause buttons, so the main action never scrolls away. The Engine card repeats the state as a plain sentence.
+- **Grouped settings** — the Actions view splits the engine settings into six named sections (timing, matching and focus, failures and recovery, auto restart, schedule and daily goal, stop frame and webhook), keeps the table header and the save bar on screen, and shows how many actions are on.
+- **Template usage badges** — every template card says what uses the crop (`used by play`, `gate of claim`, `stop`, `quiet`, or `unused`), and the header counts used and unused crops.
+- **Live feedback** — today's goal cell and the daily checklist draw a progress bar, the log filter chips count each level, the run rows carry a clean / stopped / failed dot, and changed numbers bump once. Skip link, visible focus rings, `aria-current` on the active view and `aria-live` toasts keep the dashboard keyboard and screen-reader friendly.
 - **Capture templates by dragging** — name it, drag a box over the button, done. The crop is saved as `templates/<name>.png`.
 - **Priority engine** — actions run top to bottom, first match above threshold wins, per-action cooldown, fixed tick.
 - **Probe** — score every action against the current frame, no taps. Shows the score against the threshold, whether the action would fire, and the exact point the tap would land.
@@ -636,12 +640,13 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 649 tests
+python -m pytest -q   # 660 tests
 ```
 
-649 tests across forty-two files:
+660 tests across forty-three files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_ui_refresh.py` | 11 | UI refresh hooks: dark colour-scheme meta and skip link, transport bar ids and state helpers, cookie-ghost brand mark, nav badges and `aria-current`, focus rings and skip-link styles, no gradients or glows, six named settings sections with sticky table header and save bar, template usage badges, live log counts and progress bars, `aria-live` regions and icon labels, ui_check coverage |
 | `tests/test_round185.py` | 8 | rounds this session: session label clamps, settings text session line, driver status reports the limit, plan stops after the session limit, config round-trip and clamp, live sync on `set_config` keeping an explicit start override, `/api/fullauto/start` without body uses the saved limit, Auto card field and toggle pins, version 1.85.0 |
 | `tests/test_round184.py` | 7 | this week cell: week text with all parts, singular and partial parts, empty and junk, ISO week rollover on the plan, driver keeps week counters across days and exposes `week_report`, Auto card cell and version pin 1.84.0, update reads keep the newest answer |
 | `tests/test_round183.py` | 5 | copy settings in the Auto card: summary with switches and today's budget, unlimited and done, junk clamping, driver status carries `settings_report`, button and handler |
@@ -682,7 +687,7 @@ python -m pytest -q   # 649 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 323 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 371 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 
@@ -693,7 +698,7 @@ Ctrl+Enter, view keys, add action, duplicate-name error, save, export, import,
 reset, grayscale toggle, profile save/load/delete, template delete, connect
 error toast, RGB toggle (hue changes over time, fixed under reduce-motion,
 survives reload), update panel (changelog, newer release, error reply, Esc,
-outside click), log export and the MJPEG feed. The reset check hits
+outside click), log export and the MJPEG feed. The refresh checks cover the skip link, the transport bar state and note while idle / running / paused / stopped, the engine card sentence, nav counts and `aria-current`, template usage badges, the daily and goal progress bars, log filter counts, the actions summary and the focus-ring rule. The reset check hits
 `#btnResetStats` while the demo engine is running and confirms ticks dropped
 while `running` stayed true; the reorder checks confirm `↑` is disabled on the
 first row and `↓` on the last, and that a move-up saved through **save**
