@@ -48,6 +48,7 @@ def probe_actions(frame: np.ndarray, cfg: Config, store: TemplateStore) -> list[
             "hit": False,
             "hits": 0,
             "point": None,
+            "swipe": list(action.swipe) if action.swipe else None,
             "suggested": None,
         }
         if template is not None:
@@ -57,17 +58,22 @@ def probe_actions(frame: np.ndarray, cfg: Config, store: TemplateStore) -> list[
                 score, cx, cy = hit
                 entry["score"] = round(score, 4)
                 entry["hit"] = score >= action.threshold
-                if action.tap_all:
-                    # how many taps this action would land in one fire
-                    entry["hits"] = len(all_matches(frame, template, action.threshold,
-                                                    action.name, roi, limit=TAP_ALL_LIMIT))
-                elif entry["hit"]:
-                    entry["hits"] = 1
-                # predicted tap target: the fixed override wins over the match centre + offset
-                if action.tap and not action.tap_all:
-                    entry["point"] = [int(action.tap[0]), int(action.tap[1])]
+                if action.swipe:
+                    # a swipe fires once, whatever tap_all says
+                    entry["hits"] = 1 if entry["hit"] else 0
+                    entry["point"] = [int(action.swipe[0]), int(action.swipe[1])]
                 else:
-                    entry["point"] = [int(cx + action.offset[0]), int(cy + action.offset[1])]
+                    if action.tap_all:
+                        # how many taps this action would land in one fire
+                        entry["hits"] = len(all_matches(frame, template, action.threshold,
+                                                        action.name, roi, limit=TAP_ALL_LIMIT))
+                    elif entry["hit"]:
+                        entry["hits"] = 1
+                    # predicted tap target: the fixed override wins over the match centre + offset
+                    if action.tap and not action.tap_all:
+                        entry["point"] = [int(action.tap[0]), int(action.tap[1])]
+                    else:
+                        entry["point"] = [int(cx + action.offset[0]), int(cy + action.offset[1])]
                 entry["suggested"] = suggest_threshold(entry["score"])
         results.append(entry)
     return results

@@ -1464,3 +1464,22 @@ select.input option { background: var(--panel); color: var(--text); }
 .c-tap { width: 182px; }
 .probe-meta { align-items: center; }
 .probe-use { padding: 2px 7px; font-size: 10.5px; line-height: 1.3; }
+
+/* 1.89.0: swipe screen, swipe column, macros card, scan picker */
+.c-swipe { width: 196px; }
+.c-swipe .input { min-width: 150px; }
+.table { min-width: 1520px; }
+.scan-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.scan-pick { font-variant-numeric: tabular-nums; }
+.scan-pick.current { border-color: var(--accent-line, #ffb347); color: var(--text); }
+.macro-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.macro-row .input { flex: 1 1 150px; min-width: 0; }
+.macro-row .muted { flex: 1 1 220px; min-width: 0; font-size: 11.5px; }
+.macro-steps { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; max-height: 180px; overflow-y: auto; }
+.macro-step { display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-radius: 8px; background: var(--panel-2, rgba(255, 255, 255, 0.03)); border: 1px solid var(--line, #1d2632); font-size: 12px; }
+.macro-step b { font-family: var(--mono); color: var(--muted); min-width: 18px; }
+.macro-step span:first-of-type { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.macro-empty { color: var(--dim, var(--muted)); font-size: 12px; padding: 6px 2px; }
+.macro-status { margin-top: 8px; font-size: 11.5px; }
+.btn.rec { border-color: var(--red, #ff6b6b); color: var(--red, #ff6b6b); }
+.macro-rec-state { margin-top: 6px; font-size: 11.5px; }

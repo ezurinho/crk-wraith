@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.89.0",
+        "date": "2026-12-22",
+        "bullets": [
+            "swipe screen: drag on the live frame to swipe the emulator; actions can swipe instead of tapping",
+            "macros: record taps and swipes, save them under a name, play them back with stop",
+            "scan ports lists each emulator as a button that connects; dead full auto check removed",
+        ],
+    },
+    {
         "version": "1.88.0",
         "date": "2026-12-22",
         "bullets": [
@@ -82,15 +91,6 @@ BUNDLED: list[dict] = [
             "left today cell in the Auto card: rounds left in the daily budget plus an ETA (6 left Â· ~14m)",
             "budget_text() builds the text on the server and travels in the full auto status as budget_left",
             "unlimited, done today and no-pace-yet cases stay plain",
-        ],
-    },
-    {
-        "version": "1.79.0",
-        "date": "2026-12-21",
-        "bullets": [
-            "day stats in the Auto card: time in auto today, sessions, passes and the last stop reason",
-            "the day file keeps rounds, passes, seconds, sessions and last stop across restarts and resets at midnight",
-            "a finished session saves its totals right away; a gap longer than 30 s between ticks is not counted",
         ],
     },
     {

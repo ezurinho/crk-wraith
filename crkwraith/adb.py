@@ -193,6 +193,22 @@ class Device:
         except AdbError as exc:
             raise AdbError(f"hold ({tx}, {ty}, {hold} ms) failed: {exc}") from exc
 
+    def swipe(self, x1: int, y1: int, x2: int, y2: int, ms: int = 300) -> None:
+        """Drag from (x1, y1) to (x2, y2) over `ms` milliseconds (clamped to the screen)."""
+        ax, ay, bx, by = int(x1), int(y1), int(x2), int(y2)
+        if self.size:
+            width, height = self.size
+            ax = max(0, min(width - 1, ax))
+            ay = max(0, min(height - 1, ay))
+            bx = max(0, min(width - 1, bx))
+            by = max(0, min(height - 1, by))
+        duration = max(1, min(10_000, int(ms)))
+        try:
+            self.shell("input", "swipe", str(ax), str(ay), str(bx), str(by), str(duration),
+                       timeout=10.0 + duration / 1000.0)
+        except AdbError as exc:
+            raise AdbError(f"swipe ({ax}, {ay}) -> ({bx}, {by}) failed: {exc}") from exc
+
 
 MUMU_PORTS: tuple[int, ...] = (*range(16384, 16416), 7555, 5555, 21503)
 SCAN_TIMEOUT_S = 4.0

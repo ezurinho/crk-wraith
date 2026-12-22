@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.89.0 — 2026-12-22
+
+### Added
+
+- **Swipe** — `Device.swipe(x1, y1, x2, y2, ms)` in `crkwraith/adb.py` sends `input swipe` with both points clamped to the screen. `POST /api/device/swipe` with `{x1, y1, x2, y2, ms?}` sends one manual swipe from the dashboard: it clamps to the screen, logs `manual swipe (x1, y1) -> (x2, y2) · N ms` at tap level, and is refused while the engine is running (`engine is running — stop or pause it first`); a manual pause lets it through. `ms` is clamped 1–5000 (default 300). A device without `swipe` falls back to a tap at the start point.
+- **Swipe screen** — new `swipe screen` button in the Live screen card. Drag on the frame to send one swipe to the emulator; the duration follows the drag length (150–1200 ms), a line with an arrow marks the swipe, and `Esc` or `cancel swipe` leaves the mode. A drag shorter than 8 px says `drag further to swipe`.
+- **Swipe actions** — every action can carry `swipe: [x1, y1, x2, y2]` or `[x1, y1, x2, y2, ms]` (also as a string `"x1,y1,x2,y2,ms"`). When the action matches, the engine swipes instead of tapping (one swipe per fire; `tap_all` and `tap` override are ignored), logs `name · score 0.93 · swipe (x1, y1) -> (x2, y2) · 300 ms` and counts it as one tap. The Actions table gets a `swipe (x1,y1,x2,y2,ms)` column (`.a-swipe`), and probe rows carry `swipe` with the start point as `point`.
+- **Macros** — `crkwraith/macros.py` stores short tap/swipe sequences in `<home>/macros/<name>.json` (at most 100 steps, delays 0–60 s, atomic writes). The Macros card in Control (advanced mode) records the taps and swipes sent from the live screen, saves them under a name, and plays them back with `POST /api/macros/{name}/play` (`loops` 1–50, `speed` 0.25–4x), `POST /api/macros/stop`, `DELETE /api/macros/{name}` and `GET /api/macros`. Playback refuses while the engine is running, stops on a device error, and logs one `macro tap (x, y)` / `macro swipe (x1, y1) -> (x2, y2) · N ms` line per step. `/api/state` carries `macros` and `macro{playing, name, step, total, loop, loops, error, stopped, steps_done}`.
+- **Scan picker** — after **scan ports**, every emulator that answered shows as a button under the hint (`#scanList .scan-pick`); one click connects to that port.
+
+### Fixed
+
+- **Dead full auto check** — `FullAutoDriver.tick` had the lost-window stop check twice; the second copy could never run and is gone.
+
+### Tests
+
+- `tests/test_round189.py` (16 tests): manual swipe clamp/log/refusals/route errors, `Device.swipe` shell args, `FrameHub.swipe` fallback, action swipe config round-trip and clamp, engine fires a swipe instead of a tap, probe swipe target, macro store round-trip and validation, `run_macro` taps/swipes/delays/loops/speed/stop/error, macro routes save/play/stop/delete, macro play refused while the engine runs, UI hooks, dead full auto check gone, version and docs.
+- `tools/ui_check.py` adds checks for the swipe screen drag, macro record/save/play/delete, the scan picker buttons, the swipe column and the swipe input save.
+- Version pins move to 1.89.0; the bundled changelog drops 1.79.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.88.0 — 2026-12-22
 
 ### Changed

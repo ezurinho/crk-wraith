@@ -80,6 +80,24 @@ class TapBody(BaseModel):
     hold_ms: int = 0
 
 
+class SwipeBody(BaseModel):
+    x1: int
+    y1: int
+    x2: int
+    y2: int
+    ms: int = 300
+
+
+class MacroBody(BaseModel):
+    name: str
+    steps: list[dict]
+
+
+class MacroPlayBody(BaseModel):
+    loops: int = 1
+    speed: float = 1.0
+
+
 class WebhookTestBody(BaseModel):
     url: str = ""
 
@@ -190,6 +208,16 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         """One manual tap on the device from the dashboard; refused while the engine is running."""
         try:
             return state.device_tap(body.x, body.y, body.hold_ms)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AdbError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.post("/api/device/swipe")
+    def api_device_swipe(body: SwipeBody) -> dict:
+        """One manual swipe (drag) on the device; refused while the engine is running."""
+        try:
+            return state.device_swipe(body.x1, body.y1, body.x2, body.y2, body.ms)
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except AdbError as exc:
@@ -311,6 +339,44 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         """POST a test notification now. Delivery problems come back as ok false, never a 500."""
         url = body.url if body is not None else None
         return state.webhook_test(url)
+
+    # -- macros --------------------------------------------------------
+    @app.get("/api/macros")
+    def api_macros() -> dict:
+        return {"macros": state.list_macros(), "macro": state.macro_status()}
+
+    @app.post("/api/macros")
+    def api_macro_save(body: MacroBody) -> dict:
+        """Save a recorded tap/swipe sequence under a name."""
+        try:
+            saved = state.save_macro(body.name, body.steps)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"macro": saved, "macros": state.list_macros()}
+
+    @app.post("/api/macros/stop")
+    def api_macro_stop() -> dict:
+        """Stop the macro that is playing now."""
+        return state.stop_macro()
+
+    @app.post("/api/macros/{name}/play")
+    def api_macro_play(name: str, body: MacroPlayBody | None = None) -> dict:
+        """Play a saved macro on the device; refused while the engine is running."""
+        options = body or MacroPlayBody()
+        try:
+            return state.play_macro(name, loops=options.loops, speed=options.speed)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.delete("/api/macros/{name}")
+    def api_macro_delete(name: str) -> dict:
+        try:
+            removed = state.delete_macro(name)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not removed:
+            raise HTTPException(status_code=404, detail=f"no macro named {name}")
+        return {"deleted": name, "macros": state.list_macros()}
 
     # -- config --------------------------------------------------------
     @app.get("/api/config")

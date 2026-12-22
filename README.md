@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.88.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-707%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.89.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-723%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.88.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.89.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.85.0: sticky transport bar with the engine state and Start / Stop / Pause, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.89.0: sticky transport bar with the engine state and Start / Stop / Pause, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -37,13 +37,16 @@ no Xposed, no GameGuardian required for the bot itself — just `screencap` in,
 cropped PNGs need refreshing, never the engine.
 
 - **Live screen** — MJPEG feed of the emulator, straight into the dashboard.
-- **Fast port scan** — **scan ports** and **auto** in the Device card probe the 35 MuMu ports in parallel (8 at a time), keep the rows in port order, skip a port that times out and show how long the scan took.
+- **Fast port scan** — **scan ports** and **auto** in the Device card probe the 35 MuMu ports in parallel (8 at a time), keep the rows in port order, skip a port that times out and show how long the scan took. Every emulator that answers shows as a button under the hint; one click connects to that port.
 - **Transport bar** — the sticky bar under the title always shows the engine state (`idle`, `running`, `paused`, `dry run`), the last match, fps and the Start / Stop / Pause buttons, so the main action never scrolls away. The Engine card repeats the state as a plain sentence.
 - **Grouped settings** — the Actions view splits the engine settings into six named sections (timing, matching and focus, failures and recovery, auto restart, schedule and daily goal, stop frame and webhook), keeps the table header and the save bar on screen, and shows how many actions are on.
 - **Template usage badges** — every template card says what uses the crop (`used by play`, `gate of claim`, `stop`, `quiet`, or `unused`), and the header counts used and unused crops.
 - **Live feedback** — today's goal cell and the daily checklist draw a progress bar, the log filter chips count each level, the run rows carry a clean / stopped / failed dot, and changed numbers bump once. Skip link, visible focus rings, `aria-current` on the active view and `aria-live` toasts keep the dashboard keyboard and screen-reader friendly.
 - **Capture templates by dragging** — name it, drag a box over the button, done. The crop is saved as `templates/<name>.png`.
 - **Tap the live screen** — **tap screen** in the Live screen card turns the frame into a remote control: click anywhere to send one tap to the emulator (`POST /api/device/tap` with `{x, y, hold_ms?}`). The tap lands at the device point under the pointer, clamps to the screen, logs `manual tap (x, y)` at tap level and draws a short marker on the frame. The preview foot shows the device coordinates under the pointer. `Esc` or **cancel tap** leaves the mode. A manual tap is refused while the engine is running (`engine is running — stop or pause it first`); a manual pause lets it through. `hold_ms` (0–3000) uses a long press when the device has `press`.
+- **Swipe the live screen** — **swipe screen** in the Live screen card turns the frame into a drag pad: drag on the frame to send one swipe to the emulator (`POST /api/device/swipe` with `{x1, y1, x2, y2, ms?}`). The swipe clamps to the screen, logs `manual swipe (x1, y1) -> (x2, y2) · N ms` at tap level and draws a line with an arrow. The duration follows the drag length (150–1200 ms). `Esc` or **cancel swipe** leaves the mode. A manual swipe is refused while the engine is running; a manual pause lets it through.
+- **Swipe actions** — every action can carry `swipe: [x1, y1, x2, y2, ms]` (edited in the **swipe** column of the actions table). When the action matches, the engine swipes instead of tapping, so a bot can scroll mail, friends, shop or guild lists. One swipe per fire; `tap_all` and the `tap` override are ignored. Probe rows show the swipe path.
+- **Macros** — the Macros card (advanced mode) records the taps and swipes you send from the live screen, saves them under a name in `<home>/macros/<name>.json` (up to 100 steps), and plays them back with **play** / **stop** (`POST /api/macros/{name}/play`, loops 1–50, speed 0.25–4x). Playback refuses while the engine is running and stops on a device error. Good for fixed sequences: claim mail, open a shop, walk a menu.
 - **Pick points on the frame** — the `◎` button in the tap override cell and beside the two recovery tap fields jumps to Control, loads one frame and writes the clicked device point into the draft: `action.tap = [x, y]`, `recover_tap = [x, y]`, or the next `recover_taps` point (up to 4; a full sequence says so). Nothing is saved until **Save config**.
 - **Crop a template from a stop frame** — **crop template** in the last stop frame block loads the saved frame into the crop overlay: type a template name, drag a box, and the crop is saved as `templates/<name>.png` like a live capture. A popup that stopped a run becomes a template without waiting for it to show up live again.
 - **Probe threshold suggestion** — every probe row carries `suggested` (the score minus 0.05, only when the score is at least 0.5) and a `use 0.XX` button that writes it into the action threshold in the draft; save the config to keep it.
@@ -113,7 +116,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.88.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.89.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The dashboard opens in its own native window (WebView2). No browser tab and no fixed port.
 
@@ -379,6 +382,7 @@ helper.
 | `cooldown_jitter_pct` | 0 – 100 | 0 | Vary the cooldown applied after each fire by ± this percent (picked once per fire with the engine RNG, remembered until the next fire). 0 = the exact `cooldown_ms`. Cleared with `_fired` on reset, config swap, epoch change and auto-restart. |
 | `cooldown_jitter_pct` | 0 – 100 | 0 | Vary the cooldown applied after each fire by ± this percent (picked once per fire with the engine RNG). 0 = the exact `cooldown_ms`. Cleared with `_fired` on reset, config swap and auto-restart. |
 | `tap` | `[x, y]` or `null` | `null` | Fixed point to tap instead of the match centre. Wins over `offset`. |
+| `swipe` | `[x1, y1, x2, y2]` or `[x1, y1, x2, y2, ms]` or `null` | `null` | Swipe instead of tapping when the action fires. Coordinates are clamped to 0 and up; `ms` is clamped 1–5000 (default 300). One swipe per fire; `tap_all` and `tap` are ignored. |
 | `offset` | `[dx, dy]` | `[0, 0]` | Added to the match centre when `tap` is null. |
 | `roi` | `[x, y, w, h]` or `null`, min 4×4 | `null` | Restrict the search to this rectangle, in template (capture) pixels; scaled with `template_width`. Blank = whole screen. |
 | `enabled` | bool | `true` | Disabled actions are never matched and never reported as missing. |
@@ -570,6 +574,7 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | POST | `/api/update/apply` | Start the auto-update in the background (`updater.apply()`): `{ok, state, latest, message, error}`; progress shows in `GET /api/update` and `/api/state` `updater` |
 | POST | `/api/device/connect` | `{ adb_path?, port? }` |
 | POST | `/api/device/tap` | One manual tap from the dashboard: `{x, y, hold_ms?}` → `{ok, x, y, hold_ms}`; clamps to the screen, logs `manual tap (x, y)` at tap level; 400 when no device is connected or the engine is running (a manual pause lets it through), 502 on adb failure |
+| POST | `/api/device/swipe` | One manual swipe from the dashboard: `{x1, y1, x2, y2, ms?}` → `{ok, x1, y1, x2, y2, ms}`; clamps both points to the screen, `ms` 1–5000 (default 300), logs `manual swipe (x1, y1) -> (x2, y2) · N ms` at tap level; 400 when no device is connected or the engine is running, 502 on adb failure |
 | GET | `/api/frame` | Current frame, JPEG |
 | GET | `/api/stream` | MJPEG live feed |
 | POST | `/api/probe` | `{"results": […]}` — score every action, no taps; each row carries `suggested` (score minus 0.05, or `null` when the score is under 0.5); 400 with no device |
@@ -579,6 +584,11 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | POST | `/api/engine/reset` | Zero the engine's counters in place, keep `running`/`dry`, forget cooldowns → 200 engine JSON; 400 when no device is connected |
 | POST | `/api/routine/run` | Run one full routine pass: reset the scene when the device supports it, then start the engine → 200 engine JSON; 400 with a clear reason when the setup is not a routine (no stop template, no enabled actions, missing templates) or the engine is already running |
 | POST | `/api/webhook/test` | Send a test notification now (`{url?}`; blank uses the saved URL) → 200 `{ok, detail, url, status}`; delivery problems are `ok: false`, never a 500 |
+| GET | `/api/macros` | `{macros: [{name, steps, updated}], macro: {playing, name, step, total, loop, loops, error, stopped, steps_done}}` |
+| POST | `/api/macros` | Save a macro `{name, steps}` → `{macro: {name, steps}, macros}`; 400 on a bad step, an empty list or more than 100 steps |
+| POST | `/api/macros/{name}/play` | Play a saved macro `{loops?, speed?}` (loops 1–50, speed 0.25–4x) → macro status; 400 when the engine is running, no device is connected, the macro is missing or another macro is playing |
+| POST | `/api/macros/stop` | Stop the macro that is playing now → macro status |
+| DELETE | `/api/macros/{name}` | Delete a saved macro → `{deleted, macros}`; 404 when missing |
 | GET / PUT | `/api/config` | Read / validate + save config (400 on validation error) |
 | GET | `/api/profiles` | `{"profiles": [...]}` — saved config presets |
 | POST | `/api/profiles/{name}` | Snapshot the live config as a profile |
@@ -648,12 +658,13 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 707 tests
+python -m pytest -q   # 723 tests
 ```
 
-707 tests across forty-six files:
+723 tests across forty-seven files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round189.py` | 16 | swipe: manual swipe clamp/log/refusals/route errors, `Device.swipe` shell args, `FrameHub.swipe` fallback, action swipe config round-trip and clamp, engine fires a swipe instead of a tap, probe swipe target; macros: store round-trip and validation, `run_macro` taps/swipes/delays/loops/speed/stop/error, routes save/play/stop/delete, play refused while the engine runs; UI hooks, dead full auto check gone, version and docs |
 | `tests/test_round188.py` | 9 | parallel port scan: speed with a slow fake adb, port order when a later port answers first, a timed-out port skipped, empty port list, worker cap, dead `swap_program` and `/api/update/download` gone, scan hint time hooks, version and docs |
 | `tests/test_ui_refresh.py` | 11 | UI refresh hooks: dark colour-scheme meta and skip link, transport bar ids and state helpers, cookie-ghost brand mark, nav badges and `aria-current`, focus rings and skip-link styles, no gradients or glows, six named settings sections with sticky table header and save bar, template usage badges, live log counts and progress bars, `aria-live` regions and icon labels, ui_check coverage |
 | `tests/test_round187.py` | 9 | tap the live screen: manual tap clamp/scene/log, engine-running and no-device refusals, hold press and tap fallback, route 200/400/422/502, threshold suggestions, probe `suggested`, crop from a stop frame saved and matched, UI hooks, version and docs |
@@ -698,7 +709,7 @@ python -m pytest -q   # 707 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 395 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 407 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 
@@ -825,6 +836,16 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.89.0 changes
+
+- **Swipe** — `Device.swipe(x1, y1, x2, y2, ms)` sends `input swipe` clamped to the screen. `POST /api/device/swipe` sends one manual swipe from the dashboard (refused while the engine is running; a manual pause lets it through) and logs `manual swipe (x1, y1) -> (x2, y2) · N ms` at tap level.
+- **Swipe screen** — `swipe screen` in the Live screen card: drag on the frame to send one swipe; the duration follows the drag length (150–1200 ms), a line with an arrow marks it, `Esc` leaves the mode.
+- **Swipe actions** — an action can carry `swipe: [x1, y1, x2, y2, ms]`; when it matches, the engine swipes instead of tapping (one swipe per fire, `tap_all` and `tap` ignored). The Actions table gets a `swipe` column and probe rows show the swipe path.
+- **Macros** — `crkwraith/macros.py` saves short tap/swipe sequences in `<home>/macros/<name>.json` (max 100 steps, delays 0–60 s, atomic writes). The Macros card records taps and swipes from the live screen, saves them under a name and plays them back with loops and speed; playback refuses while the engine is running and stops on a device error. Routes: `GET/POST /api/macros`, `POST /api/macros/{name}/play`, `POST /api/macros/stop`, `DELETE /api/macros/{name}`.
+- **Scan picker** — after **scan ports**, each emulator that answered shows as a button under the hint; one click connects to that port.
+- **Fixed** — the duplicate lost-window check in `FullAutoDriver.tick` is gone.
+- **Tests** — `tests/test_round189.py` (16 tests); 723 tests across forty-seven files. Research note: [docs/research/round-1.89.0.md](docs/research/round-1.89.0.md).
 
 ## What 1.88.0 changes
 

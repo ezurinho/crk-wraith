@@ -11,6 +11,9 @@ from urllib.parse import urlsplit
 
 NAME_RE = re.compile(r"[^a-z0-9_-]+")
 TAP_RE = re.compile(r"^\s*(-?\d+)\s*,\s*(-?\d+)\s*$")
+SWIPE_RE = re.compile(r"^\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)(?:\s*,\s*(\d+))?\s*$")
+SWIPE_DEFAULT_MS = 300
+SWIPE_MAX_MS = 5000
 HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 DEFAULT_PORT = 16384
 WEBHOOK_EVENTS: tuple[str, ...] = ("started", "stopped", "failure_limit", "auto_restart")
@@ -150,6 +153,7 @@ class ActionSpec:
     cooldown_ms: int = 900
     cooldown_jitter_pct: int = 0          # random +-% on the cooldown actually applied after each fire
     tap: list[int] | None = None          # fixed device point; wins over the match centre
+    swipe: list[int] | None = None        # [x1, y1, x2, y2, ms]; swipe instead of tapping
     offset: list[int] = field(default_factory=lambda: [0, 0])
     roi: list[int] | None = None          # [x, y, w, h] search window; None = whole screen
     require_gone: bool = False            # after firing, wait until the template leaves the screen
@@ -168,6 +172,16 @@ class ActionSpec:
             if len(self.tap) != 2:
                 raise ValueError(f"{name}: tap needs [x, y]")
             tap = [int(self.tap[0]), int(self.tap[1])]
+        swipe = None
+        if self.swipe is not None:
+            if not isinstance(self.swipe, (list, tuple)) or len(self.swipe) not in (4, 5):
+                raise ValueError(f"{name}: swipe needs [x1, y1, x2, y2] or [x1, y1, x2, y2, ms]")
+            try:
+                sx1, sy1, sx2, sy2 = (int(value) for value in self.swipe[:4])
+                sms = int(self.swipe[4]) if len(self.swipe) == 5 else SWIPE_DEFAULT_MS
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{name}: swipe coordinates must be numbers") from exc
+            swipe = [max(0, sx1), max(0, sy1), max(0, sx2), max(0, sy2), int(clamp(sms, 1, SWIPE_MAX_MS))]
         offset = list(self.offset) if self.offset is not None else [0, 0]
         if len(offset) != 2:
             raise ValueError(f"{name}: offset needs [dx, dy]")
@@ -186,6 +200,7 @@ class ActionSpec:
             cooldown_ms=int(clamp(int(self.cooldown_ms), 0, 600_000)),
             cooldown_jitter_pct=int(clamp(_as_int_default(self.cooldown_jitter_pct, 0), 0, 100)),
             tap=tap,
+            swipe=swipe,
             offset=[int(offset[0]), int(offset[1])],
             roi=roi,
             require_gone=bool(self.require_gone),
@@ -206,6 +221,7 @@ class ActionSpec:
             "cooldown_ms": self.cooldown_ms,
             "cooldown_jitter_pct": self.cooldown_jitter_pct,
             "tap": list(self.tap) if self.tap else None,
+            "swipe": list(self.swipe) if self.swipe else None,
             "offset": list(self.offset),
             "roi": list(self.roi) if self.roi else None,
             "require_gone": self.require_gone,
@@ -231,6 +247,18 @@ class ActionSpec:
                 tap = [int(match.group(1)), int(match.group(2))]
             elif tap is not None and len(tap) != 2:
                 raise ValueError("tap must be [x, y] or null")
+            swipe = raw.get("swipe")
+            if isinstance(swipe, str):
+                match = SWIPE_RE.match(swipe)
+                if not match:
+                    raise ValueError(
+                        f"swipe must look like 'x1,y1,x2,y2' or 'x1,y1,x2,y2,ms' — got {swipe!r}"
+                    )
+                swipe = [int(match.group(i)) for i in (1, 2, 3, 4)]
+                if match.group(5) is not None:
+                    swipe.append(int(match.group(5)))
+            elif swipe is not None and (not isinstance(swipe, (list, tuple)) or len(swipe) not in (4, 5)):
+                raise ValueError("swipe must be [x1, y1, x2, y2] or [x1, y1, x2, y2, ms] or null")
             roi = raw.get("roi")
             if roi is not None and len(roi) != 4:
                 raise ValueError("roi must be [x, y, w, h] or null")
@@ -242,6 +270,7 @@ class ActionSpec:
                 cooldown_ms=_int_or_default(raw.get("cooldown_ms"), 900),
                 cooldown_jitter_pct=_as_int_default(raw.get("cooldown_jitter_pct"), 0),
                 tap=tap,
+                swipe=swipe,
                 offset=list(offset) if offset is not None else [0, 0],
                 roi=list(roi) if roi is not None else None,
                 require_gone=_as_bool_default(raw.get("require_gone"), False),

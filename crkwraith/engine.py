@@ -99,6 +99,14 @@ class FrameHub:
         else:
             self.device.tap(x, y)
 
+    def swipe(self, x1: int, y1: int, x2: int, y2: int, ms: int = 300) -> None:
+        """Swipe through the device; a device without swipe falls back to a tap at the start point."""
+        swipe = getattr(self.device, "swipe", None)
+        if callable(swipe):
+            swipe(x1, y1, x2, y2, ms)
+        else:
+            self.device.tap(x1, y1)
+
     def foreground_package(self) -> str | None:
         probe = getattr(self.device, "foreground_package", None)
         return probe() if callable(probe) else None
@@ -699,32 +707,47 @@ class Engine:
                     stats.action_counts[action.name] = stats.action_counts.get(action.name, 0) + 1
                     fired = True
                     try:
-                        for hit_index, hit in enumerate(hits):
-                            if action.tap and not action.tap_all:
-                                x, y = action.tap[0], action.tap[1]
-                            else:
-                                x = hit.cx + action.offset[0]
-                                y = hit.cy + action.offset[1]
-                            if cfg.tap_jitter_px:
-                                jitter = cfg.tap_jitter_px
-                                x += self._rng.randint(-jitter, jitter)
-                                y += self._rng.randint(-jitter, jitter)
+                        if action.swipe:
+                            sx1, sy1, sx2, sy2 = action.swipe[:4]
+                            sms = action.swipe[4] if len(action.swipe) > 4 else 300
                             if not dry:
-                                self._hub.tap(x, y, hold_ms=action.hold_ms or cfg.tap_hold_ms)
+                                self._hub.swipe(sx1, sy1, sx2, sy2, sms)
                                 stats.taps += 1
                             if action.require_gone:
-                                gone_waiting.add(action.name)   # only once a tap (or dry fire) landed
-                            stats.last_score = hit.score
-                            stats.last_target = (int(x), int(y))
+                                gone_waiting.add(action.name)
+                            stats.last_score = hits[0].score
+                            stats.last_target = (int(sx1), int(sy1))
                             mode = " · dry" if dry else ""
-                            extra = f" · x{len(hits)}" if (hit_index == 0 and len(hits) > 1) else ""
-                            log.add("tap", f"{action.name} · score {hit.score:.2f} · ({int(x)}, {int(y)})"
-                                           + extra + mode)
+                            log.add("tap", f"{action.name} · score {hits[0].score:.2f} · "
+                                           f"swipe ({sx1}, {sy1}) -> ({sx2}, {sy2}) · {sms} ms{mode}")
+                        else:
+                            for hit_index, hit in enumerate(hits):
+                                if action.tap and not action.tap_all:
+                                    x, y = action.tap[0], action.tap[1]
+                                else:
+                                    x = hit.cx + action.offset[0]
+                                    y = hit.cy + action.offset[1]
+                                if cfg.tap_jitter_px:
+                                    jitter = cfg.tap_jitter_px
+                                    x += self._rng.randint(-jitter, jitter)
+                                    y += self._rng.randint(-jitter, jitter)
+                                if not dry:
+                                    self._hub.tap(x, y, hold_ms=action.hold_ms or cfg.tap_hold_ms)
+                                    stats.taps += 1
+                                if action.require_gone:
+                                    gone_waiting.add(action.name)   # only once a tap (or dry fire) landed
+                                stats.last_score = hit.score
+                                stats.last_target = (int(x), int(y))
+                                mode = " · dry" if dry else ""
+                                extra = f" · x{len(hits)}" if (hit_index == 0 and len(hits) > 1) else ""
+                                log.add("tap", f"{action.name} · score {hit.score:.2f} · ({int(x)}, {int(y)})"
+                                               + extra + mode)
                     finally:
                         # cooldown runs from the end of the batch (or the failed attempt), not its start
                         tapped_at = time.monotonic()
                         self._fired[action.name] = tapped_at
-                    self._note_step(action.name, stats.last_score, len(hits) if not dry else 0, dry)
+                    step_taps = (1 if not dry else 0) if action.swipe else (len(hits) if not dry else 0)
+                    self._note_step(action.name, stats.last_score, step_taps, dry)
                     break
 
                 if fired:

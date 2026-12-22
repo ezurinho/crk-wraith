@@ -13,7 +13,7 @@ from crkwraith.server import create_app
 from crkwraith.state import AppState
 from crkwraith.templates import TemplateStore
 
-ENTRY_KEYS = {"name", "template", "threshold", "enabled", "missing", "score", "hit", "hits", "point", "suggested"}
+ENTRY_KEYS = {"name", "template", "threshold", "enabled", "missing", "score", "hit", "hits", "point", "swipe", "suggested"}
 
 
 # -- probe_actions on a synthetic frame -----------------------------------

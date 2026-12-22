@@ -500,6 +500,9 @@ def main() -> int:
                 check(page.is_enabled("#btnScanPorts"), "scan ports button re-enables after the scan")
                 check(any("found emulator on port 16384" in s for s in page.locator(".toast.ok").all_inner_texts()),
                       "scan ports toasts the emulator it found")
+                check(page.locator("#scanList .scan-pick").count() == 1
+                      and page.locator("#scanList .scan-pick").first.inner_text().strip().startswith("16384"),
+                      "scan ports lists each emulator as a button that connects")
 
                 # ── auto connect: scans the ports and connects to the first emulator that answers ──
                 page.fill("#portInput", "")
@@ -584,6 +587,66 @@ def main() -> int:
                 check(page.inner_text("#btnTapMode").strip() == "tap screen"
                       and not page.evaluate("() => document.querySelector('#crop').classList.contains('on')"),
                       "escape leaves tap mode")
+
+                # 1.89.0: swipe screen drags on the live frame and sends one swipe
+                page.click("#btnSwipeMode")
+                wait_until(page, "() => document.querySelector('#captureState').textContent.includes('swipe mode')")
+                check(page.inner_text("#btnSwipeMode").strip() == "cancel swipe"
+                      and page.evaluate("() => document.querySelector('#crop').classList.contains('tap-on')"),
+                      "swipe screen arms the swipe mode on the preview")
+                sx, sy = preview_point(page, 200, 600)
+                ex, ey = preview_point(page, 200, 300)
+                page.mouse.move(sx, sy)
+                page.mouse.down()
+                page.mouse.move(ex, ey, steps=4)
+                page.mouse.up()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => /^swipe \\(\\d+, \\d+\\) -> \\(\\d+, \\d+\\)$/.test(t.textContent.trim()))")
+                swipe_toast = toast_text(page, "swipe (")
+                swipe_events = [ev for ev in get_json(base, "/api/events?since=0")["events"]
+                                if ev["level"] == "tap" and ev["text"].startswith("manual swipe (")]
+                check(len(swipe_events) >= 1 and "->" in swipe_events[-1]["text"],
+                      f"manual swipe hits the device and logs manual swipe ({swipe_toast})")
+                check(get_json(base, "/api/state")["engine"]["taps"] == 0,
+                      "a manual swipe does not change the engine tap counter")
+                page.keyboard.press("Escape")
+                wait_until(page, "() => document.querySelector('#captureState').textContent === ''")
+                check(page.inner_text("#btnSwipeMode").strip() == "swipe screen",
+                      "escape leaves swipe mode")
+
+                # 1.89.0: record a tap, save the macro, play it, delete it
+                page.click("#btnMacroRecord")
+                wait_until(page, "() => document.querySelector('#btnMacroRecord').textContent.includes('stop recording')")
+                page.click("#btnTapMode")
+                wait_until(page, "() => document.querySelector('#captureState').textContent.includes('tap mode')")
+                mx, my = preview_point(page, 300, 400)
+                page.mouse.click(mx, my)
+                wait_until(page, "() => document.querySelectorAll('#macroSteps .macro-step').length === 1")
+                page.keyboard.press("Escape")
+                page.click("#btnMacroRecord")
+                wait_until(page, "() => document.querySelector('#btnMacroRecord').textContent.trim() === 'record'")
+                check("tap (" in page.inner_text("#macroSteps"), "macro record captures a manual tap as a step")
+                page.fill("#macroName", "ui-macro")
+                page.click("#btnMacroSave")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('macro saved: ui-macro'))")
+                wait_until(page, "() => [...document.querySelectorAll('#macroSelect option')]"
+                                 ".some(o => o.value === 'ui-macro')")
+                check(page.locator("#macroSelect option[value='ui-macro']").count() == 1,
+                      "saved macro shows up in the macro list")
+                page.click("#btnMacroPlay")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('playing macro ui-macro'))")
+                wait_until(page, "() => document.querySelector('#macroStatus').textContent.startsWith('done: ui-macro')")
+                macro_events = [ev for ev in get_json(base, "/api/events?since=0")["events"]
+                                if ev["level"] == "tap" and ev["text"].startswith("macro tap (")]
+                check(len(macro_events) >= 1, "playing a macro sends its taps and logs them")
+                page.click("#btnMacroDelete")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('macro deleted: ui-macro'))")
+                wait_until(page, "() => ![...document.querySelectorAll('#macroSelect option')]"
+                                 ".some(o => o.value === 'ui-macro')")
+                check(True, "delete removes the macro from the list")
 
                 # 1.87.0: point pickers fill the tap override and recovery taps from a click
                 page.click('.nav-btn[data-view="actions"]')
@@ -1180,10 +1243,12 @@ def main() -> int:
                 # ── actions editor: add, validation error, save, export, import ──
                 page.click('.nav-btn[data-view="actions"]')
                 wait_until(page, "() => document.querySelectorAll('#actionsBody tr').length === 4")
-                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 16
+                check(page.evaluate("() => document.querySelectorAll('#actionsTable thead th').length") == 17
                       and page.locator("#actionsTable thead th.c-max").inner_text().strip() == "max"
                       and page.locator("#actionsTable thead th.c-hold").inner_text().strip() == "hold ms",
-                      "action table header carries the max, settle, hold and jitter columns (16 columns)")
+                      "action table header carries the max, settle, hold and jitter columns (17 columns)")
+                check(page.locator("#actionsTable thead th.c-swipe").inner_text().strip() == "swipe (x1,y1,x2,y2,ms)",
+                      "action table header carries the swipe column")
                 check(page.locator("#actionsTable thead th.c-settle").inner_text().strip() == "settle ms",
                       "action table header carries the settle column")
                 check(page.locator("#actionsTable thead th.c-jit").inner_text().strip() == "±%"
@@ -1253,6 +1318,7 @@ def main() -> int:
                 page.locator("#actionsBody tr:last-child .a-jit").fill("25")
                 page.locator("#actionsBody tr:last-child .a-settle").fill("150")
                 page.locator("#actionsBody tr:last-child .a-hold").fill("600")
+                page.locator("#actionsBody tr:last-child .a-swipe").fill("100,600,100,200,250")
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')].some(t => t.textContent.includes('config saved'))")
                 check(len(get_json(base, "/api/config")["actions"]) == 5, "save config stores the new action")
@@ -1264,6 +1330,17 @@ def main() -> int:
                       "per-action settle input saves settle_ms to the config")
                 check(get_json(base, "/api/config")["actions"][-1]["hold_ms"] == 600,
                       "per-action hold input saves hold_ms to the config")
+                check(get_json(base, "/api/config")["actions"][-1]["swipe"] == [100, 600, 100, 200, 250],
+                      "swipe input saves the swipe path to the config")
+                toast_seq = page.evaluate(
+                    "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                    ".map(t => Number(t.dataset.seq || 0)))")
+                page.locator("#actionsBody tr:last-child .a-swipe").fill("")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
+                                 f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config", lambda c: c["actions"][-1].get("swipe") is None)
+                check(True, "clearing the swipe input saves a null swipe")
                 toast_seq = page.evaluate(
                     "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
                     ".map(t => Number(t.dataset.seq || 0)))")

@@ -628,12 +628,6 @@ class FullAutoDriver:
                         plan.note("waiting_game", f"game not in front ({fg}) — waiting for the game", moment)
                     plan.reason = "waiting for the game"
                     return self._status()
-                if waited > LOST_WINDOW_LIMIT_S or self._launch_attempts >= 6:
-                    plan.stop("game window lost")
-                    self._save_day()
-                    plan.note("stopped", f"game window lost — {fg} stayed in front for {int(waited)} s", moment)
-                    self._log_warn(f"full auto: {plan.reason}")
-                    return self._status()
                 if moment >= self._launch_tried_at and self._launch_enabled:
                     what = self._open_game(device)
                     self._launch_attempts += 1
