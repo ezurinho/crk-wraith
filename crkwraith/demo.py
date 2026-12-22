@@ -98,6 +98,7 @@ class DemoDevice:
         self.scene = "home"
         self.resume_scene = "home"
         self.taps: list[tuple[int, int]] = []
+        self.swipes: list[tuple[int, int, int, int, int]] = []
         self._lock = threading.RLock()
         self._t0 = time.monotonic()
 
@@ -129,6 +130,10 @@ class DemoDevice:
                         if nxt:
                             self.scene = nxt
                     return
+
+    def swipe(self, x1: int, y1: int, x2: int, y2: int, ms: int = 300) -> None:
+        with self._lock:
+            self.swipes.append((int(x1), int(y1), int(x2), int(y2), int(ms)))
 
     def _render(self, scene: str) -> np.ndarray:
         w, h = self.size

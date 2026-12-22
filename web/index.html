@@ -156,6 +156,7 @@
                 <input id="tplName" class="input sm" placeholder="template name" spellcheck="false" autocomplete="off" aria-label="Template name">
                 <button class="btn sm ghost" id="btnCheckTpl" title="score every template on the current frame">check templates</button>
                 <button class="btn sm ghost" id="btnTapMode" title="click the screen to tap the emulator (Esc cancels)">tap screen</button>
+                <button class="btn sm ghost" id="btnSwipeMode" title="drag on the screen to swipe the emulator (Esc cancels)">swipe screen</button>
                 <button class="btn sm" id="btnCapture">
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v4H3M17 3v4h4M7 21v-4H3M17 21v-4h4"/></svg>
                   <span id="btnCaptureLabel">Capture template</span>
@@ -229,6 +230,7 @@
                 <button class="btn sm ghost" id="btnAutoConnect" title="scan the ports and connect to the first emulator that answers">auto</button>
               </div>
               <div class="muted scan-hint" id="scanHint" hidden></div>
+              <div class="scan-list" id="scanList" hidden></div>
             </div>
 
             <div class="card routine-card">
@@ -376,6 +378,30 @@
               <div class="daily-line" id="dailyLine"></div>
               <div class="daily-bar" aria-hidden="true"><i id="dailyBar"></i></div>
               <div class="daily-list" id="dailyList" role="group" aria-label="daily checklist"></div>
+            </div>
+
+            <div class="card macro-card" id="macroCard" data-adv>
+              <div class="card-head">
+                <div class="card-title">Macros <span class="muted">— record taps and swipes, then play them back</span></div>
+                <div class="card-tools">
+                  <span class="pill" id="macroPill">idle</span>
+                </div>
+              </div>
+              <div class="macro-row">
+                <button class="btn sm ghost" id="btnMacroRecord" type="button" title="record the taps and swipes you send from the live screen">record</button>
+                <button class="btn sm ghost" id="btnMacroClear" type="button" title="drop the recorded steps">clear steps</button>
+              </div>
+              <div class="muted macro-rec-state" id="macroRecState">not recording — turn on tap screen or swipe screen, then click record</div>
+              <div class="macro-steps" id="macroSteps"><div class="macro-empty">no steps recorded yet</div></div>
+              <div class="macro-row">
+                <input class="input sm" id="macroName" placeholder="macro name" spellcheck="false" autocomplete="off" aria-label="Macro name">
+                <button class="btn sm ghost" id="btnMacroSave" type="button" title="save the recorded steps under this name">save macro</button>
+                <select class="input sm" id="macroSelect" aria-label="Saved macros"><option value="">— no macros —</option></select>
+                <button class="btn sm ghost" id="btnMacroPlay" type="button" title="play the selected macro on the device">play</button>
+                <button class="btn sm ghost" id="btnMacroStop" type="button" title="stop the macro playback">stop</button>
+                <button class="btn sm ghost danger" id="btnMacroDelete" type="button" title="delete the selected macro">delete</button>
+              </div>
+              <div class="muted macro-status" id="macroStatus">idle — record a few taps or swipes, save, then play</div>
             </div>
 
             <div class="card" data-adv>
@@ -718,6 +744,7 @@
                   <th class="c-gone">wait gone</th>
                   <th class="c-all">all</th>
                   <th class="c-tap">tap override (x,y)</th>
+                  <th class="c-swipe">swipe (x1,y1,x2,y2,ms)</th>
                   <th class="c-roi">roi (x,y,w,h)</th>
                   <th class="c-order"></th>
                 </tr>

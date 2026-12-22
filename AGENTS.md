@@ -8,27 +8,28 @@ match → `input tap`, with a FastAPI + vanilla JS dashboard. Version lives in
 
 | Path | What |
 |---|---|
-| `crkwraith/adb.py` | adb discovery, `Device` (connect with fix hints, size, `capture(fast)` with one-shot reconnect, `foreground_package`, `tap` clamped to screen), `scan_ports` (parallel probe, `SCAN_WORKERS = 8`), `decode_raw_screencap` |
+| `crkwraith/adb.py` | adb discovery, `Device` (connect with fix hints, size, `capture(fast)` with one-shot reconnect, `foreground_package`, `tap` / `press` / `swipe` clamped to screen), `scan_ports` (parallel probe, `SCAN_WORKERS = 8`), `decode_raw_screencap` |
 | `crkwraith/matcher.py` | `_correlate`, `best_score(..., roi)`, `best_match(..., roi)`, `resize_template` |
 | `crkwraith/config.py` | `ActionSpec`, `Config` validation/clamping, atomic save, `DEFAULT_ACTIONS`, `default_home` |
 | `crkwraith/templates.py` | `TemplateStore`: `templates/*.png`, mtime hot reload, `scaled()` cache, 4 MB guard, atomic writes |
-| `crkwraith/engine.py` | `FrameHub` (one capture at a time, cache, tap/focus passthrough) and `Engine` thread + `EngineStats`; `on_event` (webhook events) and `on_stop_frame` (last colour frame on a natural stop) callbacks |
+| `crkwraith/engine.py` | `FrameHub` (one capture at a time, cache, tap/swipe/focus passthrough) and `Engine` thread + `EngineStats`; `on_event` (webhook events) and `on_stop_frame` (last colour frame on a natural stop) callbacks; an action with `swipe` swipes instead of tapping |
 | `crkwraith/health.py` | pure `template_health`: referenced vs stored templates, missing, unused, duplicate PNG content |
 | `crkwraith/probe.py` | `probe_actions` — score every action on one frame, predicted tap point, `suggested` threshold (`suggest_threshold`: score minus 0.05 when the score is at least 0.5); `check_templates` — score every template PNG, best first (`GET /api/templates/check`) |
-| `crkwraith/state.py` | `AppState` composition root + `StateError`: scheduler thread (`schedule_tick`, `scheduler_start/stop`), webhook notifier + `webhook_test`, stop-frame save/list/name-check, today summary |
+| `crkwraith/state.py` | `AppState` composition root + `StateError`: scheduler thread (`schedule_tick`, `scheduler_start/stop`), webhook notifier + `webhook_test`, `device_tap` / `device_swipe`, macros (`list_macros`, `save_macro`, `delete_macro`, `play_macro`, `stop_macro`, `macro_status`), stop-frame save/list/name-check, today summary |
+| `crkwraith/macros.py` | `MacroStore` (`<home>/macros/*.json`, atomic writes, max 100 steps), `clean_step` / `clean_steps`, `step_text`, `run_macro` (taps + swipes, delays, loops 1–50, speed 0.25–4x, injectable sleep/stop/log) |
 | `crkwraith/scheduler.py` | pure clock helpers: `parse_hhmm`, `in_window`, `seconds_to_window`, `next_eligible_at` |
 | `crkwraith/webhook.py` | `webhook_payload`, `post_webhook` (3 s timeout, never raises), `WebhookNotifier` (off-thread delivery, log-once failures, `test`) |
 | `crkwraith/changelog.py` | short changelog parser, bundled fallback, GitHub latest-release check, download + SHA-256/size/digest checks |
 | `crkwraith/updater.py` | auto-update: pick the asset (Setup exe when frozen, source zip from source), download + verify, source file swap and rollback, hidden PowerShell helper for the installed app, background check/install loop, pending marker |
 | `crkwraith/updater_helper.py` | hidden helper for source runs: wait for the app to exit, swap files, start the app, roll back when it dies |
-| `crkwraith/server.py` | FastAPI app, routes (`/api/update`, `/api/update/apply`), MJPEG generator, lifespan shutdown |
+| `crkwraith/server.py` | FastAPI app, routes (`/api/update`, `/api/update/apply`, `/api/device/tap`, `/api/device/swipe`, `/api/macros`, `/api/macros/{name}/play`, `/api/macros/stop`), MJPEG generator, lifespan shutdown |
 | `crkwraith/events.py` | `EventLog` ring buffer |
 | `crkwraith/demo.py` | `DemoDevice` 1280×720 synthetic screen, package `com.devsisters.ck` |
 | `crkwraith/cli.py` | entry point (port 8791) |
-| `web/` | `index.html`, `style.css`, `app.js` — no build step; sticky transport bar (engine state + Start / Stop / Pause), Control column carries the Engine, Device, Routine (run routine once, step timeline, stop reason, run history), Auto, Daily and Probe cards; Actions view groups settings into six named sections; Templates cards show usage badges |
+| `web/` | `index.html`, `style.css`, `app.js` — no build step; sticky transport bar (engine state + Start / Stop / Pause), Control column carries the Engine, Device (scan picker), Routine (run routine once, step timeline, stop reason, run history), Auto, Daily, Macros and Probe cards; live screen has tap screen and swipe screen modes; Actions view groups settings into six named sections and the table has a swipe column; Templates cards show usage badges |
 | `tools/crk_speed.lua` | GameGuardian 2.5× speed script |
 | `tools/ui_check.py`, `render_dashboard.py`, `demo_server.py`, `seed_demo.py` | headless Chromium e2e checks and 1920/1366 renders against a throwaway `--demo` server |
-| `tests/` | pytest suite (707 tests across forty-six files) |
+| `tests/` | pytest suite (723 tests across forty-seven files) |
 | `docs/` | `ARCHITECTURE.md`, `TEMPLATE_GUIDE.md`, `renders/` |
 | `config/`, `templates/` | runtime state, gitignored |
 
@@ -39,8 +40,8 @@ pip install -r requirements.txt
 python -m crkwraith --autoconnect            # dashboard on http://127.0.0.1:8791/
 python -m crkwraith --demo                   # synthetic device, no emulator
 python -m crkwraith --demo --no-browser --port 8792
-python -m pytest -q                          # 707 tests
-python tools/ui_check.py                     # headless end-to-end dashboard check (395 checks)
+python -m pytest -q                          # 723 tests
+python tools/ui_check.py                     # headless end-to-end dashboard check (407 checks)
 python tools/render_dashboard.py             # dark renders at 1920x1080, 1366x768 and 1280x800
 ```
 
@@ -54,7 +55,8 @@ with Playwright and runs `python tools/ui_check.py`.
 - **Names are slugs.** `sanitize_name` in `config.py`: lowercase, non `[a-z0-9_-]` → `-`, collapse dashes, max 32 chars; empty raises. Applies to action names and template file stems. Template = `templates/<template>.png`.
 - **Validate on every config write.** Any new `Config`/`ActionSpec` field must be added to `normalised()`, `to_json()` and `from_json()` with the same default, so old config files keep loading. Clamp numbers rather than raising when out of range; raise `ValueError` for structural problems (duplicate names, bad tap/roi shape, bad `require_package`).
 - **Fail closed, bounded loops.** No unbounded reads: the engine caps templates and actions, the store scans `*.png` only, the decoder guards `MAX_DIM`, the event ring is fixed at 400, the template payload is capped at 4 MB, the dashboard log keeps 400 lines. A bad input or missing template returns `None`/miss, not an exception in the tick loop. `scan_ports` probes the MuMu ports in parallel with `SCAN_WORKERS = 8` workers, keeps the rows in port order and skips a port that times out.
-- **Atomic writes.** Config saves via `tmp` + `replace`; template PNGs write to a hidden tmp file + `os.replace`. Do not write directly to the live path.
+- **Atomic writes.** Config saves via `tmp` + `replace`; template PNGs and macro JSON files write to a hidden tmp file + `os.replace`. Do not write directly to the live path.
+- **Swipe and macros.** `POST /api/device/swipe` → `AppState.device_swipe(x1, y1, x2, y2, ms=300)`: clamps both points to the device size, refuses while the engine is running unless manually paused, calls `Device.swipe` (fallback tap at the start point), logs `manual swipe (x1, y1) -> (x2, y2) · N ms` at tap level. `ActionSpec.swipe` is `[x1, y1, x2, y2, ms]` (4 or 5 ints, or a string); the engine fires one swipe per match and ignores `tap_all` / `tap`. Macros live in `<home>/macros/<name>.json`; `play_macro` runs `run_macro` in a `crk-macro` daemon thread, refuses while the engine runs, and `engine_start` / `engine_run_routine` / `shutdown` stop a playing macro first. The Macros card records manual taps and swipes client-side (`state.macroSteps`) and posts them to `POST /api/macros`.
 - **Thread safety.** `FrameHub._lock` is held across an adb capture and serialises engine + preview + probe. `TemplateStore._lock` and `AppState._lock` are `RLock`; `EventLog._lock` and `Engine._lock` are `Lock`. Never capture a frame while holding `AppState._lock`. The engine thread reads config through the callable every tick; it must never hold a lock while sleeping (`_stop.wait(period)`). `state.connect()` stops the engine before swapping device/hub/engine.
 - **Error surfaces.** `AdbError` (adb/device failure) → HTTP 502; `StateError` (user-fixable) → HTTP 400; in the engine loop both `AdbError` and generic exceptions are logged, the loop waits 1 s and continues. A missing template is logged once per run and reported in `stats.missing`.
 - **Scheduler.** `schedule_enabled` arms `AppState._next_run_at`; the `crk-scheduler` daemon thread (0.25 s, started in the FastAPI lifespan) calls `schedule_tick()`: due + idle + device connected + inside the window -> `engine_run_routine()`. Enabling while idle is due now; a run that ends (or Stop) arms the next one a full `schedule_every_min` later; a blocked start logs once and retries in 30 s. `schedule_tick(now)` takes an explicit clock for tests. Never hold `_sched_lock` while calling `_schedule_json()` or `engine_run_routine()` (lock order is `_lock` then `_sched_lock`).

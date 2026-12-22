@@ -26,8 +26,16 @@
     roiDraw: null,           // action being edited while ROI box-drawing is armed
     pickDraw: null,          // tap point picker target (action tap or recovery tap)
     tapMode: false,          // click the live screen to tap the device
+    swipeMode: false,        // drag on the live screen to swipe the device
     cropFromFrame: false,    // crop box is drawn on the saved stop frame
     tapMark: null,           // last manual tap drawn on the preview canvas
+    swipeMark: null,         // last manual swipe drawn on the preview canvas
+    swipeDrag: null,         // drag in progress while swipe mode is on
+    macroRecording: false,   // record manual taps and swipes into macroSteps
+    macroSteps: [],          // recorded steps waiting to be saved
+    macroLastAt: 0,          // time of the last recorded step (for delay_ms)
+    macroKey: '',            // saved macro list key (rebuild the select only when it changes)
+    macroInfo: null,         // last macro status from /api/state
     actionsKey: '',
     probe: null,
     probeBusy: false,
@@ -289,6 +297,7 @@
     renderSchedule(snap);
     if (typeof paintFullAuto === 'function' && fullAutoInfo) paintFullAuto(fullAutoInfo);
     renderStopFrames(snap.stop_frames);
+    renderMacros(snap);
     const navActions = $('#navActionCount');
     if (navActions) navActions.textContent = String(((snap.config || {}).actions || []).length);
     const navTpls = $('#navTplCount');
@@ -326,7 +335,7 @@
       $('#previewMeta').textContent = 'no signal';
     }
     $('#btnCapture').disabled = !dev.connected;
-    ['#btnTapMode', '#btnRecoverTapPick', '#btnRecoverTapsPick'].forEach((sel) => {
+    ['#btnTapMode', '#btnSwipeMode', '#btnRecoverTapPick', '#btnRecoverTapsPick'].forEach((sel) => {
       const el = $(sel);
       if (el) el.disabled = !dev.connected;
     });
@@ -1737,6 +1746,155 @@
     }
   });
 
+  /* ── macros ──────────────────────────────────────────────────── */
+  function macroStepText(step) {
+    if (step.kind === 'swipe') return `swipe (${step.x}, ${step.y}) -> (${step.x2}, ${step.y2}) · ${step.ms} ms`;
+    return `tap (${step.x}, ${step.y})`;
+  }
+
+  function renderMacroSteps() {
+    const box = $('#macroSteps');
+    if (!box) return;
+    if (!state.macroSteps.length) {
+      box.innerHTML = '<div class="macro-empty">no steps recorded yet</div>';
+    } else {
+      box.innerHTML = state.macroSteps.map((step, i) =>
+        `<div class="macro-step"><b>${i + 1}</b><span>${esc(macroStepText(step))}</span>`
+        + `<span class="muted">+${Number(step.delay_ms || 0)} ms</span></div>`).join('');
+    }
+    const rec = $('#macroRecState');
+    if (rec) {
+      rec.textContent = state.macroRecording
+        ? `recording — ${state.macroSteps.length} step(s); use tap screen or swipe screen on the live screen`
+        : (state.macroSteps.length
+          ? `${state.macroSteps.length} step(s) ready — save them under a name`
+          : 'not recording — turn on tap screen or swipe screen, then click record');
+    }
+    const btn = $('#btnMacroRecord');
+    if (btn) {
+      btn.textContent = state.macroRecording ? 'stop recording' : 'record';
+      btn.classList.toggle('rec', state.macroRecording);
+    }
+  }
+
+  function recordMacroStep(step) {
+    if (!state.macroRecording) return;
+    const now = Date.now();
+    const delay = state.macroLastAt ? Math.max(0, Math.min(60000, now - state.macroLastAt)) : 0;
+    state.macroLastAt = now;
+    if (state.macroSteps.length >= 100) {
+      toast('macro is full (100 steps)', 'err');
+      return;
+    }
+    state.macroSteps.push({ ...step, delay_ms: delay });
+    renderMacroSteps();
+  }
+
+  function renderMacros(snap) {
+    const macros = snap.macros || [];
+    const info = snap.macro || {};
+    state.macroInfo = info;
+    const select = $('#macroSelect');
+    if (select) {
+      const key = JSON.stringify(macros.map((m) => [m.name, m.steps]));
+      if (key !== state.macroKey) {
+        const keep = select.value;
+        state.macroKey = key;
+        select.innerHTML = macros.length
+          ? macros.map((m) => `<option value="${esc(m.name)}">${esc(m.name)} · ${m.steps} steps</option>`).join('')
+          : '<option value="">— no macros —</option>';
+        if (macros.some((m) => m.name === keep)) select.value = keep;
+      }
+    }
+    const pill = $('#macroPill');
+    if (pill) {
+      pill.textContent = info.playing ? 'playing' : info.error ? 'error' : 'idle';
+      pill.className = `pill ${info.playing ? 'run' : info.error ? 'err' : ''}`;
+    }
+    const status = $('#macroStatus');
+    if (status) {
+      if (info.playing) {
+        status.textContent = `playing ${info.name} — step ${info.step}/${info.total} · loop ${info.loop}/${info.loops}`;
+      } else if (info.error) {
+        status.textContent = `last macro failed: ${info.error}`;
+      } else if (info.name) {
+        status.textContent = `${info.stopped ? 'stopped' : 'done'}: ${info.name} — ${info.steps_done || 0} step(s)`;
+      } else {
+        status.textContent = 'idle — record a few taps or swipes, save, then play';
+      }
+    }
+    const playBtn = $('#btnMacroPlay');
+    if (playBtn) playBtn.disabled = !!info.playing || !macros.length;
+    const stopBtn = $('#btnMacroStop');
+    if (stopBtn) stopBtn.disabled = !info.playing;
+  }
+
+  if ($('#btnMacroRecord')) $('#btnMacroRecord').addEventListener('click', () => {
+    state.macroRecording = !state.macroRecording;
+    if (state.macroRecording) state.macroLastAt = Date.now();
+    renderMacroSteps();
+    toast(state.macroRecording ? 'recording — tap or swipe on the live screen' : 'recording stopped', 'ok');
+  });
+
+  if ($('#btnMacroClear')) $('#btnMacroClear').addEventListener('click', () => {
+    state.macroSteps = [];
+    state.macroLastAt = Date.now();
+    renderMacroSteps();
+    toast('macro steps cleared');
+  });
+
+  if ($('#btnMacroSave')) $('#btnMacroSave').addEventListener('click', async () => {
+    const name = $('#macroName').value.trim() || $('#macroSelect').value;
+    if (!name) { toast('type a macro name first', 'err'); $('#macroName').focus(); return; }
+    if (!state.macroSteps.length) { toast('record a few steps first', 'err'); return; }
+    try {
+      const res = await api('/api/macros', { method: 'POST', body: { name, steps: state.macroSteps } });
+      toast(`macro saved: ${res.macro.name} (${res.macro.steps} steps)`, 'ok');
+      $('#macroName').value = '';
+      state.macroKey = '';
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  if ($('#btnMacroPlay')) $('#btnMacroPlay').addEventListener('click', async () => {
+    const name = $('#macroSelect').value;
+    if (!name) { toast('save a macro first', 'err'); return; }
+    try {
+      await api(`/api/macros/${encodeURIComponent(name)}/play`, { method: 'POST', body: { loops: 1, speed: 1 } });
+      toast(`playing macro ${name}`, 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  if ($('#btnMacroStop')) $('#btnMacroStop').addEventListener('click', async () => {
+    try {
+      await api('/api/macros/stop', { method: 'POST' });
+      toast('macro stopped', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  if ($('#btnMacroDelete')) $('#btnMacroDelete').addEventListener('click', async () => {
+    const name = $('#macroSelect').value;
+    if (!name) { toast('no macro selected', 'err'); return; }
+    try {
+      await api(`/api/macros/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      toast(`macro deleted: ${name}`, 'ok');
+      state.macroKey = '';
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  });
+
+  renderMacroSteps();
+
   /* ── probe panel ─────────────────────────────────────────────── */
   function resetProbe() {
     state.probe = null;
@@ -1756,7 +1914,11 @@
     const badgeClass = r.missing ? 'warn' : r.hit ? 'ok' : 'err';
     const fillClass = r.missing ? 'empty' : r.hit ? 'hit' : 'miss';
     const scoreText = r.missing ? 'no template' : `${score.toFixed(2)} / ${threshold.toFixed(2)}`;
-    const point = r.hit && r.point ? `tap (${r.point[0]}, ${r.point[1]})` : '';
+    const point = r.hit && r.point
+      ? (Array.isArray(r.swipe) && r.swipe.length >= 4
+        ? `swipe (${r.swipe[0]}, ${r.swipe[1]}) -> (${r.swipe[2]}, ${r.swipe[3]})`
+        : `tap (${r.point[0]}, ${r.point[1]})`)
+      : '';
     const suggested = r.suggested != null && Number.isFinite(Number(r.suggested)) ? Number(r.suggested) : null;
     const useBtn = suggested != null
       ? `<button class="btn sm ghost probe-use" type="button" data-index="${index}" title="set the threshold for ${esc(r.name)} to ${suggested.toFixed(2)} (score ${score.toFixed(2)} minus 0.05)">use ${suggested.toFixed(2)}</button>`
@@ -1886,6 +2048,44 @@
   });
 
   /* ── device + engine controls ────────────────────────────────── */
+  function renderScanList(rows) {
+    const box = $('#scanList');
+    if (!box) return;
+    if (!rows.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = rows.map((row) =>
+      `<button class="btn sm ghost scan-pick${row.current ? ' current' : ''}" type="button" data-port="${Number(row.port)}" title="connect to port ${Number(row.port)}">${Number(row.port)}${row.current ? ' · current' : ''}</button>`
+    ).join('');
+  }
+
+  if ($('#scanList')) $('#scanList').addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('.scan-pick');
+    if (!btn || btn.disabled) return;
+    const port = Number(btn.dataset.port);
+    btn.disabled = true;
+    try {
+      const adbInfo = await api('/api/adb');
+      const dev = await api('/api/device/connect', { method: 'POST', body: { port, adb_path: adbInfo.adb_path } });
+      $('#portInput').value = String(port);
+      const hint = $('#scanHint');
+      if (hint) {
+        hint.hidden = false;
+        hint.textContent = `connected to port ${port} · ${dev.width}×${dev.height}`;
+      }
+      toast(`connected ${dev.serial} · ${dev.width}×${dev.height}`, 'ok');
+      await pollState();
+      await pollEvents();
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   $('#btnScanPorts').addEventListener('click', async () => {
     const btn = $('#btnScanPorts');
     if (btn.dataset.busy) return;
@@ -1899,6 +2099,7 @@
       const data = await api('/api/devices');
       const rows = data.devices || [];
       const secs = ((performance.now() - started) / 1000).toFixed(1);
+      renderScanList(rows);
       if (!rows.length) {
         hint.textContent = `no emulator answered in ${secs}s — start MuMu and enable ADB debugging`;
         toast('no emulator found', 'err');
@@ -1928,6 +2129,7 @@
     try {
       const data = await api('/api/devices');
       const rows = data.devices || [];
+      renderScanList(rows);
       if (!rows.length) {
         hint.textContent = 'no emulator answered — start MuMu and enable ADB debugging';
         toast('no emulator found', 'err');
@@ -2084,6 +2286,7 @@
     if (state.roiDraw) return 'roi';
     if (state.pickDraw) return 'pick';
     if (state.tapMode) return 'tap';
+    if (state.swipeMode) return 'swipe';
     if (state.cropMode) return 'crop';
     return '';
   }
@@ -2096,6 +2299,7 @@
     if (mode === 'roi') return `Drag a box around the button for ${modeName()} · Esc cancels`;
     if (mode === 'pick') return `Click the tap point for ${modeName()} · Esc cancels`;
     if (mode === 'tap') return 'Click the screen to tap · Esc cancels';
+    if (mode === 'swipe') return 'Drag on the screen to swipe · Esc cancels';
     if (mode === 'crop') {
       return state.cropFromFrame ? 'Drag a box on the stop frame · Esc cancels' : 'Drag a box around the button · Esc cancels';
     }
@@ -2108,6 +2312,7 @@
     if (mode === 'roi') return `roi mode — drag a box around the button for ${modeName()} (Esc cancels)`;
     if (mode === 'pick') return `pick mode — click the tap point for ${modeName()} (Esc cancels)`;
     if (mode === 'tap') return 'tap mode — click the screen to tap (Esc cancels)';
+    if (mode === 'swipe') return 'swipe mode — drag on the screen to swipe (Esc cancels)';
     return state.cropFromFrame ? 'crop mode — drag a box on the stop frame' : 'crop mode — drag a box on the frame';
   }
 
@@ -2120,7 +2325,7 @@
     const mode = canvasMode();
     const on = !!mode;
     cropCanvas.classList.toggle('on', on);
-    cropCanvas.classList.toggle('tap-on', mode === 'tap');
+    cropCanvas.classList.toggle('tap-on', mode === 'tap' || mode === 'swipe');
     $('#previewHint').classList.toggle('show', on);
     if (on) $('#previewHint').textContent = modeHint(mode);
     const capLabel = $('#btnCaptureLabel');
@@ -2129,6 +2334,8 @@
       : state.cropMode ? 'Cancel capture' : 'Capture template';
     const tapBtn = $('#btnTapMode');
     if (tapBtn) tapBtn.textContent = state.tapMode ? 'Cancel tap' : 'Tap screen';
+    const swipeBtn = $('#btnSwipeMode');
+    if (swipeBtn) swipeBtn.textContent = state.swipeMode ? 'Cancel swipe' : 'Swipe screen';
     $('#captureState').textContent = cropStateText();
     if (!on) setCoordsText('');
   }
@@ -2146,11 +2353,40 @@
     cropCtx.stroke();
   }
 
+  function drawSwipeMark(mark) {
+    const { x1, y1, x2, y2 } = mark;
+    cropCtx.strokeStyle = '#ffb347';
+    cropCtx.fillStyle = '#ffb347';
+    cropCtx.lineWidth = 2;
+    cropCtx.beginPath();
+    cropCtx.moveTo(x1, y1);
+    cropCtx.lineTo(x2, y2);
+    cropCtx.stroke();
+    cropCtx.beginPath();
+    cropCtx.arc(x1, y1, 6, 0, Math.PI * 2);
+    cropCtx.stroke();
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    const head = 14;
+    cropCtx.beginPath();
+    cropCtx.moveTo(x2, y2);
+    cropCtx.lineTo(x2 - head * Math.cos(angle - 0.5), y2 - head * Math.sin(angle - 0.5));
+    cropCtx.lineTo(x2 - head * Math.cos(angle + 0.5), y2 - head * Math.sin(angle + 0.5));
+    cropCtx.closePath();
+    cropCtx.fill();
+  }
+
   function redrawCrop() {
     cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
     if (state.tapMode) {
       // tap mode keeps the canvas clear so the live feed shows through
       if (state.tapMark) drawTapMark(state.tapMark);
+      return;
+    }
+    if (state.swipeMode) {
+      if (state.swipeMark) drawSwipeMark(state.swipeMark);
+      if (state.swipeDrag) {
+        drawSwipeMark({ x1: state.swipeDrag.x0, y1: state.swipeDrag.y0, x2: state.swipeDrag.x1, y2: state.swipeDrag.y1 });
+      }
       return;
     }
     if (!state.cropSource) return;
@@ -2179,11 +2415,14 @@
     state.roiDraw = null;
     state.pickDraw = null;
     state.tapMode = false;
+    state.swipeMode = false;
     state.cropMode = false;
     state.cropFromFrame = false;
     state.crop = null;
     state.drag = null;
     state.tapMark = null;
+    state.swipeMark = null;
+    state.swipeDrag = null;
     state.cropSource?.close?.();
     state.cropSource = null;
     cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
@@ -2262,6 +2501,21 @@
     }
   }
 
+  async function startSwipeMode() {
+    exitCanvas();
+    try {
+      await loadFrame();
+      state.swipeMode = true;
+      redrawCrop();
+      setCanvasUi();
+      toast('swipe mode — drag on the screen to swipe (Esc cancels)');
+    } catch (err) {
+      state.swipeMode = false;
+      setCanvasUi();
+      toast(err.message, 'err');
+    }
+  }
+
   async function startPickDraw(handle) {
     exitCanvas();
     state.pickDraw = handle;
@@ -2285,11 +2539,31 @@
       state.tapMark = { x: res.x, y: res.y, at: Date.now() };
       if (state.tapMode) redrawCrop();
       toast(`tap (${res.x}, ${res.y})`, 'ok');
+      recordMacroStep({ kind: 'tap', x: res.x, y: res.y });
       const at = state.tapMark.at;
       setTimeout(() => {
         if (state.tapMark && state.tapMark.at === at) {
           state.tapMark = null;
           if (state.tapMode) redrawCrop();
+        }
+      }, 650);
+    } catch (err) {
+      toast(err.message, 'err');
+    }
+  }
+
+  async function sendManualSwipe(x1, y1, x2, y2, ms) {
+    try {
+      const res = await api('/api/device/swipe', { method: 'POST', body: { x1, y1, x2, y2, ms } });
+      state.swipeMark = { x1: res.x1, y1: res.y1, x2: res.x2, y2: res.y2, at: Date.now() };
+      if (state.swipeMode) redrawCrop();
+      toast(`swipe (${res.x1}, ${res.y1}) -> (${res.x2}, ${res.y2})`, 'ok');
+      recordMacroStep({ kind: 'swipe', x: res.x1, y: res.y1, x2: res.x2, y2: res.y2, ms: res.ms });
+      const at = state.swipeMark.at;
+      setTimeout(() => {
+        if (state.swipeMark && state.swipeMark.at === at) {
+          state.swipeMark = null;
+          if (state.swipeMode) redrawCrop();
         }
       }, 650);
     } catch (err) {
@@ -2387,6 +2661,11 @@
     else startTapMode();
   });
 
+  $('#btnSwipeMode').addEventListener('click', () => {
+    if (state.swipeMode) exitCanvas();
+    else startSwipeMode();
+  });
+
   $('#tplName').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !canvasMode()) startCapture();
   });
@@ -2399,6 +2678,12 @@
     setCoordsText(`${p.x}, ${p.y}`);
     if (mode === 'tap') {
       sendManualTap(p.x, p.y);
+      return;
+    }
+    if (mode === 'swipe') {
+      cropCanvas.setPointerCapture(ev.pointerId);
+      state.swipeDrag = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      redrawCrop();
       return;
     }
     if (mode === 'pick') {
@@ -2414,6 +2699,12 @@
   cropCanvas.addEventListener('pointermove', (ev) => {
     const p = eventToCanvas(ev);
     if (canvasMode()) setCoordsText(`${p.x}, ${p.y}`);
+    if (state.swipeDrag) {
+      state.swipeDrag.x1 = p.x;
+      state.swipeDrag.y1 = p.y;
+      redrawCrop();
+      return;
+    }
     if (!state.drag) return;
     state.crop.x1 = p.x;
     state.crop.y1 = p.y;
@@ -2423,6 +2714,23 @@
   cropCanvas.addEventListener('pointerleave', () => setCoordsText(''));
 
   cropCanvas.addEventListener('pointerup', async (ev) => {
+    if (state.swipeDrag) {
+      const p = eventToCanvas(ev);
+      const drag = state.swipeDrag;
+      state.swipeDrag = null;
+      drag.x1 = p.x;
+      drag.y1 = p.y;
+      const dist = Math.hypot(drag.x1 - drag.x0, drag.y1 - drag.y0);
+      if (dist < 8) {
+        redrawCrop();
+        toast('drag further to swipe', 'err');
+        return;
+      }
+      const ms = Math.max(150, Math.min(1200, Math.round(dist * 0.6)));
+      redrawCrop();
+      await sendManualSwipe(drag.x0, drag.y0, drag.x1, drag.y1, ms);
+      return;
+    }
     if (!state.drag) return;
     const p = eventToCanvas(ev);
     state.crop.x1 = p.x;
@@ -2440,6 +2748,7 @@
     // pointer stolen mid-drag: drop the selection instead of leaving a stuck half-box
     state.drag = null;
     state.crop = null;
+    state.swipeDrag = null;
     redrawCrop();
   });
 
@@ -2514,10 +2823,12 @@
         const wasRoi = !!state.roiDraw;
         const wasPick = !!state.pickDraw;
         const wasTap = state.tapMode;
+        const wasSwipe = state.swipeMode;
         exitCanvas();
         if (wasRoi) toast('roi draw cancelled');
         else if (wasPick) toast('pick cancelled');
         else if (wasTap) toast('tap mode off');
+        else if (wasSwipe) toast('swipe mode off');
       }
       return;
     }
@@ -2648,6 +2959,7 @@
       <td class="c-gone"><input type="checkbox" class="chk a-gone" title="wait until the template leaves the screen before firing again" ${action.require_gone ? 'checked' : ''}></td>
       <td class="c-all"><input type="checkbox" class="chk a-all" title="tap every match in one tick" ${action.tap_all ? 'checked' : ''}></td>
       <td class="c-tap"><div class="pick-cell"><input class="input sm cell-tap a-tap" placeholder="auto" value="${action.tap ? `${action.tap[0]},${action.tap[1]}` : ''}" spellcheck="false" ${action.tap_all ? 'disabled title="ignored when all is on"' : ''}><button class="btn sm icon ghost a-tap-pick" title="pick the tap point on the frame" ${state.snapshot?.device?.connected ? '' : 'disabled'}>◎</button></div></td>
+      <td class="c-swipe"><input class="input sm cell-swipe a-swipe" placeholder="off" value="${action.swipe ? action.swipe.join(',') : ''}" spellcheck="false" title="swipe from x1,y1 to x2,y2 over ms (default 300) instead of tapping"></td>
       <td class="c-roi">
         <div class="roi-cell">
           <input class="input sm cell-roi a-roi" placeholder="full screen" value="${action.roi ? action.roi.join(',') : ''}" spellcheck="false">
@@ -2718,6 +3030,16 @@
       if (!text) { action.tap = null; markDirty(); return; }
       const match = text.match(/^\s*(-?\d+)\s*,\s*(-?\d+)\s*$/);
       action.tap = match ? [Number(match[1]), Number(match[2])] : action.tap;
+      markDirty();
+    });
+    tr.querySelector('.a-swipe').addEventListener('input', (ev) => {
+      const text = ev.target.value.trim();
+      if (!text) { action.swipe = null; markDirty(); return; }
+      const match = text.match(/^\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)(?:\s*,\s*(\d+))?\s*$/);
+      if (match) {
+        action.swipe = [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4])];
+        if (match[5] !== undefined) action.swipe.push(Number(match[5]));
+      }
       markDirty();
     });
     tr.querySelector('.a-roi').addEventListener('input', (ev) => {

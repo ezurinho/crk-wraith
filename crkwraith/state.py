@@ -15,6 +15,7 @@ import cv2
 from . import __version__
 from .adb import DEFAULT_PORT, AdbError, Device, detect_adb, scan_ports
 from .health import template_health
+from .macros import MacroStore, run_macro
 from .quality import template_quality
 from .config import Config, default_config, sanitize_name
 from .doctor import has_failures, run_checks
@@ -56,6 +57,14 @@ class AppState:
         self.routine = routine
         self.log = EventLog()
         self.store = TemplateStore(self.home / "templates")
+        self.macros = MacroStore(self.home / "macros")
+        self._macro_lock = threading.RLock()
+        self._macro_stop = threading.Event()
+        self._macro_thread: threading.Thread | None = None
+        self._macro_state = {
+            "playing": False, "name": "", "step": 0, "total": 0, "loop": 0, "loops": 0,
+            "error": "", "stopped": False, "steps_done": 0,
+        }
         self._lock = threading.RLock()
         self._frame_lock = threading.Lock()
         self._sched_lock = threading.RLock()
@@ -394,6 +403,39 @@ class AppState:
         self.log.add("tap", line)
         return {"ok": True, "x": tx, "y": ty, "hold_ms": hold}
 
+    def device_swipe(self, x1: int, y1: int, x2: int, y2: int, ms: int = 300) -> dict:
+        """One manual swipe (drag) from the dashboard. Refused while the engine is tapping."""
+        with self._lock:
+            device = self.device
+            engine = self.engine
+        if device is None or not getattr(device, "connected", False):
+            raise StateError("no device connected")
+        if engine is not None and engine.running and not engine.paused:
+            raise StateError("engine is running — stop or pause it first")
+        ax, ay, bx, by = int(x1), int(y1), int(x2), int(y2)
+        size = getattr(device, "size", None)
+        if size and len(size) == 2 and int(size[0]) > 0 and int(size[1]) > 0:
+            width, height = int(size[0]), int(size[1])
+            ax = max(0, min(width - 1, ax))
+            ay = max(0, min(height - 1, ay))
+            bx = max(0, min(width - 1, bx))
+            by = max(0, min(height - 1, by))
+        duration = max(1, min(5000, int(ms or 300)))
+        swipe = getattr(device, "swipe", None)
+        try:
+            if callable(swipe):
+                swipe(ax, ay, bx, by, duration)
+            else:
+                device.tap(ax, ay)
+        except AdbError as exc:
+            self.log.error(f"manual swipe failed: {exc}")
+            raise
+        if callable(swipe):
+            self.log.add("tap", f"manual swipe ({ax}, {ay}) -> ({bx}, {by}) · {duration} ms")
+        else:
+            self.log.add("tap", f"manual tap ({ax}, {ay})")
+        return {"ok": True, "x1": ax, "y1": ay, "x2": bx, "y2": by, "ms": duration}
+
     def require_hub(self) -> FrameHub:
         with self._lock:
             if self.hub is None or self.device is None or not self.device.connected:
@@ -449,6 +491,7 @@ class AppState:
         """Stop the scheduler and the engine before the server process exits."""
         self.updater.stop()
         self.scheduler_stop()
+        self.stop_macro()
         with self._lock:
             engine = self.engine
         if engine is not None and engine.running:
@@ -457,6 +500,7 @@ class AppState:
 
     # -- engine --------------------------------------------------------
     def engine_start(self, dry: bool = False) -> dict:
+        self.stop_macro()
         with self._lock:
             if self.engine is None:
                 raise StateError("no device connected")
@@ -527,6 +571,7 @@ class AppState:
         Fail closed with a clear StateError when the config has no stop template or a referenced template
         is missing, so the dashboard's run-routine button never starts a loop that cannot end.
         """
+        self.stop_macro()
         with self._lock:
             engine = self.engine
             device = self.device
@@ -780,6 +825,99 @@ class AppState:
         else:
             self.log.warn(f"webhook test failed · {result.get('detail', '')}")
         return result
+
+    # -- macros --------------------------------------------------------
+    def list_macros(self) -> list[dict]:
+        return self.macros.list()
+
+    def macro_status(self) -> dict:
+        with self._macro_lock:
+            status = dict(self._macro_state)
+            thread = self._macro_thread
+        status["playing"] = bool(thread is not None and thread.is_alive())
+        return status
+
+    def save_macro(self, name: str, steps: object) -> dict:
+        try:
+            saved = self.macros.save(name, steps)
+        except ValueError as exc:
+            raise StateError(str(exc)) from exc
+        self.log.info(f"macro saved: {saved['name']} — {saved['steps']} steps")
+        return saved
+
+    def delete_macro(self, name: str) -> bool:
+        try:
+            removed = self.macros.delete(name)
+        except ValueError as exc:
+            raise StateError(str(exc)) from exc
+        if removed:
+            self.log.info(f"macro deleted: {name}")
+        return removed
+
+    def play_macro(self, name: str, loops: int = 1, speed: float = 1.0) -> dict:
+        """Play a saved macro on the device in a background thread."""
+        with self._lock:
+            device = self.device
+            engine = self.engine
+        if device is None or not getattr(device, "connected", False):
+            raise StateError("no device connected")
+        if engine is not None and engine.running and not engine.paused:
+            raise StateError("engine is running — stop or pause it first")
+        try:
+            steps = self.macros.load(name)
+        except ValueError as exc:
+            raise StateError(str(exc)) from exc
+        try:
+            loop_count = max(1, min(50, int(loops or 1)))
+            rate = max(0.25, min(4.0, float(speed or 1.0)))
+        except (TypeError, ValueError) as exc:
+            raise StateError("loops and speed must be numbers") from exc
+        with self._macro_lock:
+            thread = self._macro_thread
+            if thread is not None and thread.is_alive():
+                raise StateError("a macro is already playing")
+            self._macro_stop.clear()
+            self._macro_state = {
+                "playing": True, "name": sanitize_name(name), "step": 0, "total": len(steps),
+                "loop": 0, "loops": loop_count, "error": "", "stopped": False, "steps_done": 0,
+            }
+            self._macro_thread = threading.Thread(
+                target=self._macro_loop, args=(device, steps, loop_count, rate),
+                name="crk-macro", daemon=True,
+            )
+            self._macro_thread.start()
+        self.log.info(f"macro playing: {sanitize_name(name)} — {len(steps)} steps x{loop_count}")
+        return self.macro_status()
+
+    def _macro_loop(self, device, steps: list[dict], loops: int, speed: float) -> None:
+        def on_step(loop: int, index: int, step: dict) -> None:
+            with self._macro_lock:
+                self._macro_state["loop"] = loop + 1
+                self._macro_state["step"] = index + 1
+                self._macro_state["steps_done"] = self._macro_state.get("steps_done", 0) + 1
+
+        result = run_macro(device, steps, loops=loops, speed=speed, stop=self._macro_stop,
+                           log=self.log, on_step=on_step)
+        with self._macro_lock:
+            self._macro_state["playing"] = False
+            self._macro_state["error"] = result.get("error", "")
+            self._macro_state["stopped"] = bool(result.get("stopped"))
+            self._macro_state["steps_done"] = int(result.get("steps", 0))
+        if result.get("error"):
+            self.log.error(f"macro failed: {result['error']}")
+        elif result.get("stopped"):
+            self.log.info(f"macro stopped ({result.get('steps', 0)} steps)")
+        else:
+            self.log.info(f"macro done ({result.get('steps', 0)} steps)")
+
+    def stop_macro(self) -> dict:
+        """Ask the macro playback thread to stop and wait briefly for it."""
+        self._macro_stop.set()
+        with self._macro_lock:
+            thread = self._macro_thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(1.0)
+        return self.macro_status()
 
     # -- stop frames ---------------------------------------------------
     def save_stop_frame(self, frame, reason: str = "", now: float | None = None) -> str | None:
@@ -1199,5 +1337,7 @@ class AppState:
                 "today": self._today_summary(),
                 "event": self._event_summary(),
                 "stop_frames": self.list_stop_frames(),
+                "macros": self.list_macros(),
+                "macro": self.macro_status(),
                 "updater": self.updater.status_dict(),
             }
