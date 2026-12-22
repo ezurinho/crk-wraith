@@ -76,6 +76,12 @@ class PauseBody(BaseModel):
     paused: bool = True
 
 
+class TapBody(BaseModel):
+    x: int
+    y: int
+    hold_ms: int = 0
+
+
 class WebhookTestBody(BaseModel):
     url: str = ""
 
@@ -195,6 +201,16 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
             return state.connect(body.adb_path, body.port)
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/device/tap")
+    def api_device_tap(body: TapBody) -> dict:
+        """One manual tap on the device from the dashboard; refused while the engine is running."""
+        try:
+            return state.device_tap(body.x, body.y, body.hold_ms)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AdbError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     @app.get("/api/frame")
     def api_frame() -> Response:

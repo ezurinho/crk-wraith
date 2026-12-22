@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.87.0",
+        "date": "2026-12-22",
+        "bullets": [
+            "tap screen mode: click the live frame to tap the emulator, with a marker and live coordinates",
+            "pick buttons fill an action tap override and the recovery taps from a click on the frame",
+            "crop a template from the last stop frame; probe rows offer use 0.XX to set the threshold",
+        ],
+    },
+    {
         "version": "1.86.0",
         "date": "2026-12-22",
         "bullets": [
@@ -120,13 +129,6 @@ BUNDLED: list[dict] = [
             "automatic update check on open, every 10 minutes and when the window regains focus",
             "update pill, toast and tab title appear by themselves when a newer release exists",
             "daily checklist card: eight Cookie Run: Kingdom dailies, reset every day, saved on this PC",
-        ],
-    },
-    {
-        "version": "1.72.0",
-        "date": "2026-12-16",
-        "bullets": [
-            "reports carry the fixed schedule times and the daily tap goal progress",
         ],
     },
 ][:MAX_VERSIONS]

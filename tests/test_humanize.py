@@ -85,4 +85,4 @@ def test_update_pill_only_shows_when_a_newer_release_exists():
 
 
 def test_bundled_changelog_starts_with_1_67_0():
-    assert len(next(e for e in BUNDLED if e["version"] == "1.72.0")["bullets"]) == 1
+    assert len(next(e for e in BUNDLED if e["version"] == "1.74.0")["bullets"]) == 3

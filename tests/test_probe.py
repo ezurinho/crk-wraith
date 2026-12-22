@@ -13,7 +13,7 @@ from crkwraith.server import create_app
 from crkwraith.state import AppState
 from crkwraith.templates import TemplateStore
 
-ENTRY_KEYS = {"name", "template", "threshold", "enabled", "missing", "score", "hit", "hits", "point"}
+ENTRY_KEYS = {"name", "template", "threshold", "enabled", "missing", "score", "hit", "hits", "point", "suggested"}
 
 
 # -- probe_actions on a synthetic frame -----------------------------------
@@ -50,12 +50,14 @@ def test_probe_actions_reports_every_action_in_config_order(tmp_path):
     assert ghost["point"] is None
     assert ghost["template"] == "ghost"
     assert ghost["threshold"] == 0.8
+    assert ghost["suggested"] is None
 
     assert visible["missing"] is False
     assert visible["score"] > 0.99
     assert visible["hit"] is True
     assert visible["point"] == [560, 424]
     assert visible["enabled"] is True
+    assert visible["suggested"] == round(min(0.999, visible["score"] - 0.05), 2)
 
     # disabled actions are still scored — the dashboard shows what an action would do
     assert off["enabled"] is False
@@ -158,11 +160,13 @@ def test_api_probe_scores_actions_against_the_live_frame(client):
     assert bx <= px <= bx + bw and by <= py <= by + bh
     assert play["threshold"] == 0.85
     assert play["enabled"] is True
+    assert play["suggested"] == round(min(0.999, play["score"] - 0.05), 2)
 
     assert ghost["missing"] is True
     assert ghost["score"] == 0.0
     assert ghost["hit"] is False
     assert ghost["point"] is None
+    assert ghost["suggested"] is None
 
     assert roi_miss["missing"] is False
     assert roi_miss["hit"] is False
