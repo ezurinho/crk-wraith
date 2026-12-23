@@ -1995,3 +1995,11 @@ select.input option { background: var(--panel); color: var(--text); }
 .mumu-tip { color: var(--muted); }
 .mumu-tip.on { color: var(--teal); }
 .mumu-cpu-err { font-size: 11.5px; color: var(--red); }
+
+/* ── 1.103.0: turn on low CPU tips and cap CPU ────────────────── */
+.mumu-cpu-head { flex-wrap: wrap; }
+.mumu-cpu-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mumu-tip .mumu-fix { margin-left: 4px; padding: 2px 6px; font-size: 11px; line-height: 1.2; }
+.mumu-cpu-cap { display: flex; align-items: center; gap: 6px; font-size: 11.5px; }
+.mumu-cap { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; font: inherit; font-size: 11.5px; }
+.mumu-cap:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

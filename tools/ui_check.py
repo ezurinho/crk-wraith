@@ -862,6 +862,18 @@ def main() -> int:
                           for ev in get_json(base, "/api/events?since=0")["events"]),
                       "open game launches the game and logs it")
 
+                # ── 1.103.0: restart game button force-stops and opens the game again ──
+                check(page.locator("#btnRestartGame").count() == 1
+                      and page.get_attribute("#btnRestartGame", "title")
+                      == "close Cookie Run: Kingdom and open it again",
+                      "device card has a restart game button")
+                page.click("#btnRestartGame")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('game restarted (com.devsisters.ck)'))")
+                check(any("game restarted (com.devsisters.ck)" in ev["text"]
+                          for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "restart game force-stops and opens the game again")
+
                 # ── 1.99.0: MuMu instances through MuMuManager ──
                 check(page.locator("#btnMumuInstances").count() == 1
                       and "find MuMu instances" in page.inner_text("#mumuHint"),
@@ -901,6 +913,44 @@ def main() -> int:
                 check("✓ dynamic frame rate" in cpu_rows.nth(1).inner_text()
                       and "✓ system sound off" in cpu_rows.nth(1).inner_text(),
                       "an instance with every tip on shows three checks")
+                # ── 1.103.0: turn on low CPU tips and cap CPU from the panel ──
+                check(page.locator("#mumuCpu .mumu-fix").count() == 2
+                      and page.locator("#mumuCpu .mumu-fix-all").count() == 1,
+                      "missing low CPU tips offer turn on buttons")
+                check(page.get_attribute('#mumuCpu .mumu-fix[data-key="dynamic_adjust_frame_rate"]', "title")
+                      == "turn on dynamic frame rate for MuMu 12 with MuMuManager",
+                      "turn on names the tip and the instance")
+                page.click('#mumuCpu .mumu-fix[data-key="dynamic_adjust_frame_rate"]')
+                wait_until(page, "() => document.querySelector('#mumuHint').textContent.includes('low CPU tips: 5/6 on')"
+                                 " && [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('turned on 1 tip(s) for MuMu 12'))")
+                check("2/3 tips" in page.locator("#mumuCpu .mumu-cpu-row").nth(0).inner_text()
+                      and page.locator("#mumuCpu .mumu-fix").count() == 1,
+                      "turn on flips the tip and updates the row")
+                check(any("turned on dynamic_adjust_frame_rate for instance 0" in ev["text"]
+                          for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "turn on is logged in the event log")
+                page.click('#mumuCpu .mumu-fix-all[data-index="0"]')
+                wait_until(page, "() => document.querySelector('#mumuHint').textContent.includes('low CPU tips: 6/6 on')"
+                                 " && [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('low CPU tips: 6/6 on'))")
+                check("3/3 tips" in page.locator("#mumuCpu .mumu-cpu-row").nth(0).inner_text()
+                      and page.locator("#mumuCpu .mumu-fix-all").count() == 0
+                      and page.locator("#mumuCpu .mumu-fix").count() == 0,
+                      "turn on all fills every tip and hides the button")
+                check(page.locator("#mumuCpu .mumu-cap").count() == 2
+                      and page.locator("#mumuCpu .mumu-cap option").count() == 8,
+                      "each low CPU row has a cpu cap select")
+                page.select_option('#mumuCpu .mumu-cap[data-index="0"]', "50")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('cpu cap 50% for MuMu 12'))")
+                check(any("cpu cap 50% for instance 0" in ev["text"]
+                          for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "cpu cap calls MuMuManager downcpu and logs it")
+                page.select_option('#mumuCpu .mumu-cap[data-index="0"]', "100")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('cpu cap off for MuMu 12'))")
+                check(True, "cpu cap off is offered as no cap")
                 # ── 1.101.0: restart and close MuMu instances from the row ──
                 check(page.locator("#mumuList .mumu-item").count() == 3
                       and page.locator("#mumuList .mumu-restart").count() == 2

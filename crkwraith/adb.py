@@ -174,6 +174,14 @@ class Device:
         """Bring the game to the front with the launcher intent (adb monkey)."""
         return self.shell("monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1", timeout=10.0)
 
+    def restart_game(self, package: str = "com.devsisters.ck") -> str:
+        """Force-stop the game and open it again with the launcher intent."""
+        try:
+            self.shell("am", "force-stop", package, timeout=10.0)
+        except AdbError as exc:
+            raise AdbError(f"restart game failed: {exc}") from exc
+        return self.launch_game(package)
+
     def tap(self, x: int, y: int) -> None:
         tx, ty = int(x), int(y)
         if self.size:

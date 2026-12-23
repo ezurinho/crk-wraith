@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.103.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "turn on low CPU tips from the low CPU panel: one tip or all three with MuMuManager",
+            "cpu cap per MuMu instance: no cap, 75%, 50% or 25% until it restarts",
+            "restart game button: close Cookie Run: Kingdom and open it again in one click",
+        ],
+    },
+    {
         "version": "1.102.0",
         "date": "2026-12-23",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "hidden window sleeps: the live preview and the polls stop in the tray, so the bot uses less CPU",
             "finish button: let this run end on its own, then stay stopped instead of auto-restarting",
             "recapture button on each template card replaces a crop from the live screen",
-        ],
-    },
-    {
-        "version": "1.96.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "start delay: wait a few seconds before the first tick so you can bring the game to the front",
-            "launch game on start, a sound when a run ends, and today's taps in the tray tooltip",
-            "skip this version in the update panel; Ctrl+Alt+R runs the routine once",
         ],
     },
     {
