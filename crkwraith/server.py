@@ -60,6 +60,10 @@ class StartBody(BaseModel):
     dry: bool = False
 
 
+class MumuLaunchBody(BaseModel):
+    index: int = 0
+
+
 class TemplateBody(BaseModel):
     name: str
     png: str
@@ -324,6 +328,18 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
             media_type=f"multipart/x-mixed-replace; boundary={BOUNDARY}",
             headers={"Cache-Control": "no-store"},
         )
+
+    # -- mumu instances ------------------------------------------------
+    @app.get("/api/mumu/instances")
+    def api_mumu_instances() -> dict:
+        return state.mumu_instances()
+
+    @app.post("/api/mumu/launch")
+    def api_mumu_launch(body: MumuLaunchBody) -> dict:
+        try:
+            return state.mumu_launch(body.index)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     # -- probe ---------------------------------------------------------
     @app.get("/api/devices")

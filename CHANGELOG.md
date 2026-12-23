@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.99.0 — 2026-12-23
+
+### Added
+
+- **MuMu instances** — new `crkwraith/mumu.py` finds `MuMuManager.exe` (env `CRK_WRAITH_MUMU_MANAGER`, then the usual `Program Files\Netease\MuMuPlayer-12.0\shell` and `Program Files\Netease\MuMu\nx_main` folders on C:, D: and E:) and reads `info -v all`: index, name, ADB port, main flag and state (running, starting, stopped). Every call runs hidden (`CREATE_NO_WINDOW`) and errors come back as text. The Device card has a **find MuMu** button and one row per instance: a running one reads `name · port · connect` and connects to that port; a stopped one reads `name · start`, starts with the game package (`require_package`) and polls until its `adb_port` shows up (`name is up on port N — click connect`). `GET /api/mumu/instances` and `POST /api/mumu/launch` (`{index}`; 400 on a bad index or a failed start). Demo mode returns three fake instances (two running, one stopped) so the checks work with no emulator.
+- **Connect on start retries** — `AppState.auto_connect(tries=1, wait_s=0)` asks MuMuManager for a running instance port first (the last used port when it is one of them, else the main instance), falls back to the last port / 16384, and the CLI starts it with 6 tries, 5 s apart, so a booting emulator still connects. Logs `auto connect failed: …` once when every try fails.
+- **Taskbar progress** — new `crkwraith/taskbar.py` wraps Windows `ITaskbarList3` (`SetProgressValue` / `SetProgressState`): while the engine runs the taskbar button shows progress toward the daily tap goal (or the max runtime when no goal is set), paused runs show the paused state, and an idle engine or a closed window clears the bar. A 1 s `crk-taskbar` thread in `desktop.py` applies it only when the value changes; every COM failure is swallowed.
+- **Next run in the tray tooltip** — when the engine is idle and the schedule is armed the tooltip reads `CRK Wraith — idle · next run in 12m · today 120/400` (`tray.next_run_text`: `45s`, `12m`, `1h`, `1h 5m`); running and paused keep their own text.
+- **Ctrl+S saves the config** — Ctrl+S / Cmd+S clicks **save config** when the draft is dirty, even while the cursor is in a field; the `?` shortcut list names it.
+- **Super Bounties in the daily checklist** — the December 16 update added Super Bounties (up to 3 clears per boss per day); the checklist now has fourteen items with `super bounties` next to `daily bounties`.
+
+### Changed
+
+- **Device card** — `find MuMu` button, `#mumuHint` line and `#mumuList` rows (`.mumu-row`); the scan picker and the MuMu rows share one `connectPort(port)` helper.
+- **Docs** — `docs/research/round-1.99.0.md` (MuMuManager CLI and ADB port rules, Microsoft `ITaskbarList3` and `NOTIFYICONDATAW`, CRK December 16 update notice), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round199.py` adds 18 tests (884 tests across fifty-seven files): MuMu info parsing, manager lookup, list/launch args and errors, demo and real state rows with logs, routes, port preference, auto connect retries, CLI retries, tray next run text, taskbar progress state, the COM object on Windows, the taskbar spec and loop, desktop next run and taskbar wiring, UI hooks, ui_check coverage, research note and docs.
+- Version pins move to 1.99.0; the bundled changelog adds 1.99.0 and drops 1.92.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned). The daily checklist pins move from 13 to 14 items.
+
 ## 1.98.0 — 2026-12-23
 
 ### Added

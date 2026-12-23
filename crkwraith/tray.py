@@ -82,8 +82,20 @@ def menu_items(running: bool, paused: bool, finishing: bool = False) -> list[dic
     ]
 
 
+def next_run_text(seconds: int) -> str:
+    """Short countdown for the tray tooltip: 45s, 12m, 1h, 1h 5m."""
+    total = max(0, int(seconds or 0))
+    if total < 60:
+        return f"{total}s"
+    minutes = total // 60
+    if minutes < 60:
+        return f"{minutes}m"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes}m" if minutes else f"{hours}h"
+
+
 def tooltip_text(running: bool, paused: bool, taps: int = 0, today: int | None = None,
-                 goal: int | None = None, finishing: bool = False) -> str:
+                 goal: int | None = None, finishing: bool = False, next_run_s: int = 0) -> str:
     """Tray tooltip: the app name, the engine state and today's taps in a few words."""
     if running and paused:
         state = "paused"
@@ -91,6 +103,8 @@ def tooltip_text(running: bool, paused: bool, taps: int = 0, today: int | None =
         state = f"finishing · {int(taps)} taps"
     elif running:
         state = f"running · {int(taps)} taps"
+    elif int(next_run_s or 0) > 0:
+        state = f"idle · next run in {next_run_text(next_run_s)}"
     else:
         state = "idle"
     if today is not None:
@@ -344,7 +358,7 @@ class TrayIcon:
         goal = state.get("goal")
         tip = tooltip_text(bool(state.get("running")), bool(state.get("paused")), int(state.get("taps") or 0),
                            None if today is None else int(today), None if goal is None else int(goal),
-                           bool(state.get("finishing")))
+                           bool(state.get("finishing")), int(state.get("next_run_s") or 0))
         if tip == self._last_tip:
             return
         self._last_tip = tip

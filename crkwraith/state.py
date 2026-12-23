@@ -18,6 +18,7 @@ from . import __version__, app_settings, autostart, tray
 from .adb import DEFAULT_PORT, AdbError, Device, detect_adb, scan_ports
 from .health import template_health
 from .macros import MacroStore, run_macro
+from . import mumu
 from .quality import template_quality
 from .config import Config, default_config, sanitize_name
 from .doctor import has_failures, run_checks
@@ -71,6 +72,7 @@ class AppState:
         self.hotkeys_failed: list[str] = []
         self._run_end_listeners: list = []
         self._autostart_backend = autostart.MemoryBackend() if self.demo else None
+        self._demo_mumu_started: set[str] = set()
         self.log = EventLog()
         self.store = TemplateStore(self.home / "templates")
         self.macros = MacroStore(self.home / "macros")
@@ -440,16 +442,76 @@ class AppState:
         self.log.info(f"connected to {device.serial} — {width}x{height}")
         return self.snapshot()["device"]
 
-    def auto_connect(self) -> bool:
-        """Try the last MuMu port (or 16384) once at startup; never raises."""
+    def _mumu_port(self) -> int | None:
+        """ADB port of a running MuMu instance: the last used one, else the main one."""
+        try:
+            info = mumu.list_instances()
+        except Exception:
+            return None
+        rows = [row for row in (info.get("instances") or []) if row.get("android") and row.get("port")]
+        if not rows:
+            return None
+        last = self.last_port()
+        for row in rows:
+            if last and int(row["port"]) == last:
+                return last
+        for row in rows:
+            if row.get("main"):
+                return int(row["port"])
+        return int(rows[0]["port"])
+
+    def auto_connect(self, tries: int = 1, wait_s: float = 0.0) -> bool:
+        """Try the MuMu port (or the last one) at startup; retries while the emulator boots."""
         if self.demo:
             return False
+        attempts = max(1, int(tries or 1))
+        last_error = ""
+        for attempt in range(attempts):
+            port = self._mumu_port()
+            try:
+                self.connect(port=port)
+                return True
+            except Exception as exc:
+                last_error = str(exc)
+                if attempt + 1 < attempts:
+                    time.sleep(max(0.0, float(wait_s or 0.0)))
+        self.log.warn(f"auto connect failed: {last_error}")
+        return False
+
+    def mumu_instances(self) -> dict:
+        """List MuMu instances through MuMuManager (demo returns fake rows)."""
+        if self.demo:
+            rows = mumu.demo_instances(self._demo_mumu_started)
+            return {"manager": "demo", "instances": rows, "error": "", "demo": True}
+        result = mumu.list_instances()
+        result["demo"] = False
+        if result.get("error"):
+            self.log.warn(f"mumu: {result['error']}")
+        else:
+            self.log.info(f"mumu: {len(result.get('instances') or [])} instance(s) found")
+        return result
+
+    def mumu_launch(self, index: int) -> dict:
+        """Start one MuMu instance (with the game package when set)."""
         try:
-            self.connect()
-        except Exception as exc:
-            self.log.warn(f"auto connect failed: {exc}")
-            return False
-        return True
+            idx = int(index)
+        except (TypeError, ValueError) as exc:
+            raise StateError("bad MuMu instance index") from exc
+        if idx < 0:
+            raise StateError("bad MuMu instance index")
+        key = str(idx)
+        if self.demo:
+            self._demo_mumu_started.add(key)
+            self.log.info(f"mumu: starting instance {key}")
+            return {"ok": True, "index": key, "demo": True}
+        with self._lock:
+            package = str(getattr(self.config, "require_package", "") or "")
+        ok, detail = mumu.launch_instance(key, package=package)
+        if not ok:
+            self.log.warn(f"mumu: could not start instance {key} — {detail}")
+            raise StateError(f"could not start MuMu instance {key}: {detail}")
+        self.log.info(f"mumu: starting instance {key}")
+        return {"ok": True, "index": key}
 
     def last_port(self) -> int | None:
         """The MuMu port that last connected on this home folder, or None."""

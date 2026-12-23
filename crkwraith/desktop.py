@@ -25,7 +25,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import app_settings, tray
+from . import app_settings, taskbar, tray
 from .app_settings import load_app_settings
 from .single_instance import SingleInstance
 from .window_state import DEFAULTS as WINDOW_DEFAULTS
@@ -127,6 +127,17 @@ class LocalServer:
         self.thread.join(timeout=5.0)
 
 
+def find_window(title: str = APP_TITLE) -> int:
+    """HWND of the open window with this title, or 0."""
+    if os.name != "nt":
+        return 0
+    try:
+        import ctypes
+        return int(ctypes.windll.user32.FindWindowW(None, title) or 0)
+    except Exception:
+        return 0
+
+
 def wake_window(title: str = APP_TITLE) -> bool:
     """Bring an already running window back to the front, even when hidden to the tray."""
     if os.name != "nt":
@@ -226,6 +237,51 @@ def report_startup_error(exc: BaseException, home=None) -> str:
     return str(path)
 
 
+def _taskbar_spec(state):
+    """Taskbar progress for the current run: daily goal first, else max runtime."""
+    engine = getattr(state, "engine", None)
+    if engine is None:
+        return None
+    stats = engine.stats
+    cfg = getattr(state, "config", None)
+    goal = int(getattr(cfg, "daily_tap_goal", 0) or 0)
+    max_runtime_s = int(getattr(cfg, "max_runtime_s", 0) or 0)
+    today = 0
+    if goal > 0:
+        try:
+            today = int(state._taps_today())
+        except Exception:
+            today = 0
+    elapsed = float(getattr(stats, "uptime", 0.0) or 0.0)
+    return taskbar.progress_state(bool(stats.running), bool(stats.paused), today, goal, elapsed, max_runtime_s)
+
+
+def _taskbar_loop(state, stop_event, bar, title: str = APP_TITLE, hwnd_fn=None, interval: float = 1.0) -> None:
+    """Keep the taskbar progress in step with the engine; clears it when the window closes."""
+    find = hwnd_fn or (lambda: find_window(title))
+    hwnd = 0
+    last = "unset"
+    try:
+        while not stop_event.is_set():
+            if not hwnd:
+                hwnd = int(find() or 0)
+                last = "unset"
+            if hwnd:
+                spec = _taskbar_spec(state)
+                if spec != last:
+                    bar.apply(hwnd, spec)
+                    last = spec
+            stop_event.wait(interval)
+    except Exception:
+        pass
+    finally:
+        if hwnd:
+            try:
+                bar.apply(hwnd, None)
+            except Exception:
+                pass
+
+
 def beep() -> bool:
     """Short Windows chime for a run end; never raises and does nothing off Windows."""
     if os.name != "nt":
@@ -238,7 +294,7 @@ def beep() -> bool:
         return False
 
 
-def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
+def run_desktop(state, title: str = APP_TITLE, tray_factory=None, taskbar_factory=None) -> int:
     """Open the native window; return when it closes.
 
     The tray icon, the global hotkeys and the run end balloon are wired here.
@@ -274,6 +330,9 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
         raise RuntimeError("the local API did not start")
     tray_ctl = None
     on_run_end = None
+    taskbar_stop = None
+    taskbar_bar = None
+    taskbar_thread = None
     try:
         saved = load_window_state(home) if home is not None else dict(WINDOW_DEFAULTS)
         settings = load_app_settings(home) if home is not None else dict(app_settings.DEFAULTS)
@@ -314,20 +373,27 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
         def engine_state():
             today = 0
             goal = 0
+            next_run = 0
             try:
                 summary = state._today_summary() or {}
                 today = int(summary.get("taps") or 0)
                 goal = int(getattr(state.config, "daily_tap_goal", 0) or 0)
             except Exception:
                 pass
+            try:
+                sched = state._schedule_json() or {}
+                if sched.get("enabled") and sched.get("next_run_in_s") is not None:
+                    next_run = max(0, int(sched["next_run_in_s"]))
+            except Exception:
+                pass
             engine = getattr(state, "engine", None)
             if engine is None:
                 return {"running": False, "paused": False, "finishing": False, "taps": 0,
-                        "today": today, "goal": goal}
+                        "today": today, "goal": goal, "next_run_s": next_run}
             stats = engine.stats
             return {"running": bool(stats.running), "paused": bool(stats.paused),
                     "finishing": bool(getattr(engine, "finishing", False)), "taps": int(stats.taps),
-                    "today": today, "goal": goal}
+                    "today": today, "goal": goal, "next_run_s": next_run}
 
         def toggle_engine():
             info = engine_state()
@@ -414,6 +480,21 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
 
         state.add_run_end_listener(on_run_end)
 
+        taskbar_stop = threading.Event()
+        taskbar_bar = None
+        taskbar_thread = None
+        if os.name == "nt" and not getattr(state, "demo", False):
+            try:
+                make_bar = taskbar_factory or taskbar.TaskbarProgress
+                taskbar_bar = make_bar()
+                taskbar_thread = threading.Thread(
+                    target=_taskbar_loop, args=(state, taskbar_stop, taskbar_bar, title),
+                    name="crk-taskbar", daemon=True)
+                taskbar_thread.start()
+            except Exception:
+                taskbar_bar = None
+                taskbar_thread = None
+
         def on_closing(*_args):
             snapshot_window()
             if ctl.quitting:
@@ -461,6 +542,11 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
             return 1
         return 0
     finally:
+        if taskbar_thread is not None:
+            taskbar_stop.set()
+            taskbar_thread.join(timeout=2.0)
+        if taskbar_bar is not None:
+            taskbar_bar.close()
         if on_run_end is not None:
             try:
                 state.remove_run_end_listener(on_run_end)
