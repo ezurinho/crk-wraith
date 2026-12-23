@@ -1943,3 +1943,8 @@ select.input option { background: var(--panel); color: var(--text); }
   .update-panel { position: fixed; left: 10px; right: 10px; width: auto; max-width: none; top: auto; }
   .shortcut-panel { width: auto; }
 }
+
+/* ── 1.97.0: finish run, recapture, hidden preview sleep ───────── */
+#btnFinish.fin { border-color: var(--accent-line); color: var(--amber); background: var(--amber-soft); }
+.tpl-rec { color: var(--muted); }
+.tpl-rec:hover { color: var(--amber); }

@@ -74,6 +74,10 @@ class PauseBody(BaseModel):
     paused: bool = True
 
 
+class FinishBody(BaseModel):
+    on: bool = True
+
+
 class TapBody(BaseModel):
     x: int
     y: int
@@ -353,6 +357,14 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
     def api_pause(body: PauseBody) -> dict:
         try:
             return state.engine_pause(body.paused)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/engine/finish")
+    def api_finish(body: FinishBody) -> dict:
+        """Stop after this run: let it end on its own, then no auto-restart."""
+        try:
+            return state.engine_finish(body.on)
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

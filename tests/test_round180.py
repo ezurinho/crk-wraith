@@ -140,7 +140,7 @@ def test_auto_card_has_copy_day_button_and_version():
     assert "day summary copied" in app
     assert app.index("fullAutoInfo.day_report") < app.index("toast(ok ? 'day summary copied'")
     assert "autoCopyDay" in check
-    assert __version__ == "1.96.0"
+    assert __version__ == "1.97.0"
 
 
 if __name__ == "__main__":

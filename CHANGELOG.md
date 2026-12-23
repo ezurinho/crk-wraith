@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.97.0 — 2026-12-23
+
+### Added
+
+- **Hidden preview sleep** — when the window is hidden (tray or minimized) the dashboard closes the MJPEG preview: `<img id="stream">` loses its `src`, so the server stops capturing frames and encoding JPEGs (`state.stream_frame()` stops within one in-flight frame; a local test measured 10 calls in 0.8 s while open and no more calls after the socket closed). The 600 ms state poll, the 800 ms event poll and the 10-minute update check skip while `document.hidden` (`visibilitychange`). Coming back refreshes state and events at once and restarts the stream on the next snapshot.
+- **Finish this run** — new transport button `Finish` (`#btnFinish`, `POST /api/engine/finish` with `{"on": true|false}`): the current run ends on its own (stop template, idle limit, max runtime, daily goal) and no auto-restart starts after it. Press again (`Cancel finish`) to keep auto-restart. Pressing it during the auto-restart wait cuts the wait and ends the run within 1 s. In full auto the pass finishes, then the plan stops with `finish after this pass`. `/api/state` reports `engine.finishing`; the pill shows `finishing` and the transport note says `finishing after this run — it stops on its own`. Stop and Start clear the flag; the stop reason stays the natural one.
+- **Recapture template** — each Templates card gets a `↻` recapture button: it fills the template name, jumps to Control, scrolls the preview into view and opens the crop overlay; the saved crop overwrites the same PNG, so actions, stop template and gates keep working after a game UI change.
+
+### Changed
+
+- **Transport bar** — `Stop`, `Pause`, `Finish`, `Start engine`; Finish turns amber while armed (`.fin`, `#btnFinish.fin`).
+- **Docs** — `docs/research/round-1.97.0.md` (MDN Page Visibility API, Chrome timer throttling in hidden pages, Starlette StreamingResponse and the disconnect discussion, soft-stop pattern), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round197.py` adds 15 tests (852 tests across fifty-five files): finish toggle/cancel/wait/stop-after-run/start-clear, full auto finish after the pass, full auto keeps going after a hand stop, finish with no engine or an idle engine, state flag round trip, finish route, transport button hooks, hidden preview sleep hooks, recapture card hooks, ui_check coverage, research note and docs.
+- Version pins move to 1.97.0; the bundled changelog adds 1.97.0 and drops 1.90.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.96.0 — 2026-12-23
 
 ### Added

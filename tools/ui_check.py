@@ -985,9 +985,26 @@ def main() -> int:
 
                 # ── pause / resume: pill flips, the run stays alive ──
                 check(page.is_disabled("#btnPause"), "pause is disabled while the engine is idle")
+                check(page.is_disabled("#btnFinish"), "finish is disabled while the engine is idle")
                 page.click("#btnStart")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
                 wait_until(page, "() => !document.querySelector('#btnPause').disabled")
+                # 1.97.0: finish lets this run end on its own, then stays stopped
+                wait_until(page, "() => !document.querySelector('#btnFinish').disabled")
+                page.click("#btnFinish")
+                wait_until(page, "() => document.querySelector('#btnFinish').textContent.trim() === 'Cancel finish'")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'finishing'")
+                check(page.inner_text("#transportNote").startswith("finishing after this run")
+                      and get_json(base, "/api/state")["engine"]["finishing"] is True,
+                      "finish marks the run to stop on its own")
+                finish_events = [ev["text"] for ev in get_json(base, "/api/events?since=0")["events"]]
+                check(any("finish requested — this run will stop on its own" in text for text in finish_events),
+                      "finish logs the request in the Log card")
+                page.click("#btnFinish")
+                wait_until(page, "() => document.querySelector('#btnFinish').textContent.trim() === 'Finish'")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
+                check(get_json(base, "/api/state")["engine"]["finishing"] is False,
+                      "cancel finish clears the request")
                 page.click("#btnPause")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'paused (manual)'")
                 wait_until(page, "() => document.querySelector('#transport').dataset.state === 'paused'")
@@ -2027,6 +2044,38 @@ def main() -> int:
                 dialog_text["value"] = None
                 check(any(t["name"] == "renamed-tpl" for t in get_json(base, "/api/templates")),
                       "rename template through the prompt")
+                # 1.97.0: recapture a template from its card (fresh crop replaces the PNG)
+                rec_card = page.locator("#tplGrid .tpl:has(.tpl-name:text-is('renamed-tpl.png'))")
+                check(rec_card.count() == 1, "renamed template card is still in the grid")
+                before_tpl = next(t for t in get_json(base, "/api/templates") if t["name"] == "renamed-tpl")
+                rec_card.locator(".tpl-rec").click()
+                wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
+                wait_until(page, "() => document.querySelector('#captureState').textContent.includes('crop')")
+                check(page.input_value("#tplName") == "renamed-tpl"
+                      and page.evaluate("() => document.querySelector('#crop').classList.contains('on')"),
+                      "recapture from a template card fills the name and opens the crop")
+                page.evaluate("() => document.querySelector('#preview').scrollIntoView({block: 'center'})")
+                page.wait_for_timeout(150)
+                box = page.evaluate("""() => {
+                  const r = document.querySelector('#crop').getBoundingClientRect();
+                  return {x: r.left, y: r.top, w: r.width, h: r.height};
+                }""")
+                page.mouse.move(box["x"] + box["w"] * (520 / 1280), box["y"] + box["h"] * (380 / 720))
+                page.mouse.down()
+                page.mouse.move(box["x"] + box["w"] * (760 / 1280), box["y"] + box["h"] * (440 / 720), steps=4)
+                page.mouse.up()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('saved renamed-tpl.png'))")
+                after_tpl = next(t for t in get_json(base, "/api/templates") if t["name"] == "renamed-tpl")
+                check(238 <= after_tpl["width"] <= 242 and 58 <= after_tpl["height"] <= 62
+                      and after_tpl["updated"] >= before_tpl["updated"],
+                      f"recapture replaces the template PNG with the new crop ({after_tpl})")
+                check(page.evaluate("() => document.querySelector('#captureState').textContent === ''"
+                                    " && !document.querySelector('#crop').classList.contains('on')"),
+                      "recapture closes the crop overlay and clears the name")
+                page.click('.nav-btn[data-view="templates"]')
+                wait_until(page, "() => document.querySelector('#view-templates').classList.contains('active')")
+                wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 4")
                 page.locator("#tplGrid .tpl .tpl-del").first.click()
                 wait_until(page, "() => document.querySelectorAll('#tplGrid .tpl').length === 3")
                 check(len(get_json(base, "/api/templates")) == 3, "delete template removes the PNG")
@@ -2060,6 +2109,50 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
                 wait_until(page, "() => document.querySelector('#stream').naturalWidth > 0", timeout=12000)
                 check(True, "mjpeg live feed paints in the preview")
+                # ── 1.97.0: hidden window drops the live preview and stops the polls ──
+                hits = {"state": 0, "events": 0}
+
+                def count_state(route):
+                    hits["state"] += 1
+                    route.continue_()
+
+                def count_events(route):
+                    hits["events"] += 1
+                    route.continue_()
+
+                page.route("**/api/state", count_state)
+                page.route("**/api/events*", count_events)
+                wait_until(page, "() => document.querySelector('#stream').hasAttribute('src')")
+                deadline = time.time() + 4.0
+                while time.time() < deadline and (hits["state"] < 1 or hits["events"] < 1):
+                    page.wait_for_timeout(100)
+                check(hits["state"] >= 1 and hits["events"] >= 1,
+                      f"visible window polls state and events ({hits['state']}, {hits['events']})")
+                page.evaluate("""() => {
+                  Object.defineProperty(document, 'hidden', {configurable: true, get: () => true});
+                  document.dispatchEvent(new Event('visibilitychange'));
+                }""")
+                wait_until(page, "() => !document.querySelector('#stream').hasAttribute('src')")
+                check(not page.evaluate("() => document.querySelector('#stream').hasAttribute('src')"),
+                      "hidden window drops the live preview")
+                page.wait_for_timeout(250)
+                hidden_at = dict(hits)
+                page.wait_for_timeout(1700)
+                check(hits["state"] == hidden_at["state"] and hits["events"] == hidden_at["events"],
+                      "hidden window stops the state and event polls "
+                      f"({hidden_at['state']} -> {hits['state']}, {hidden_at['events']} -> {hits['events']})")
+                page.evaluate("""() => {
+                  delete document.hidden;
+                  document.dispatchEvent(new Event('visibilitychange'));
+                }""")
+                wait_until(page, "() => document.querySelector('#stream').hasAttribute('src')"
+                                 " && document.querySelector('#stream').naturalWidth > 0", timeout=10000)
+                page.wait_for_timeout(900)
+                check(hits["state"] > hidden_at["state"] and hits["events"] > hidden_at["events"]
+                      and page.evaluate("() => !document.hidden"),
+                      "visible window brings the stream and the polls back")
+                page.unroute("**/api/state", count_state)
+                page.unroute("**/api/events*", count_events)
                 # four intended 400s: duplicate action name, connect error stub, routine-not-set-up stub,
                 # open data folder in demo mode
                 check(len(expected_400) == 4, f"only the four intended 400s hit the console ({len(expected_400)})")

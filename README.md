@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.96.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-837%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.97.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-852%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.96.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.97.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current desktop app (1.96.0: start delay countdown, launch game on start, sound when a run ends, skip this version in the update panel, Ctrl+Alt+R run routine hotkey, today's taps in the tray tooltip, what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with six toggles, arena and guild presets, thirteen dailies with daily bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
+*Renders are from the current desktop app (1.97.0: finish button in the transport bar, recapture button on template cards, hidden window sleeps the preview and the polls, start delay countdown, launch game on start, sound when a run ends, skip this version in the update panel, Ctrl+Alt+R run routine hotkey, today's taps in the tray tooltip, what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with six toggles, arena and guild presets, thirteen dailies with daily bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause / Finish, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -36,9 +36,9 @@ no Xposed, no GameGuardian required for the bot itself — just `screencap` in,
 `input tap` out. That is why it keeps working after a game update: only the
 cropped PNGs need refreshing, never the engine.
 
-- **Live screen** — MJPEG feed of the emulator, straight into the dashboard.
+- **Live screen** — MJPEG feed of the emulator, straight into the dashboard. When the window is hidden (tray or minimized) the dashboard closes the stream (`#stream` loses `src`), so the server stops capturing frames and encoding JPEGs, and the state poll, event poll and update check pause (`document.hidden` + `visibilitychange`); coming back refreshes at once and restarts the preview.
 - **Fast port scan** — **scan ports** and **auto** in the Device card probe the 35 MuMu ports in parallel (8 at a time), keep the rows in port order, skip a port that times out and show how long the scan took. Every emulator that answers shows as a button under the hint; one click connects to that port.
-- **Transport bar** — the sticky bar under the title always shows the engine state (`idle`, `running`, `paused`, `dry run`), the last match, fps and the Start / Stop / Pause buttons, so the main action never scrolls away. The Engine card repeats the state as a plain sentence.
+- **Transport bar** — the sticky bar under the title always shows the engine state (`idle`, `running`, `paused`, `dry run`), the last match, fps and the Start / Stop / Pause / Finish buttons, so the main action never scrolls away. The Engine card repeats the state as a plain sentence.
 - **Grouped settings** — the Actions view splits the engine settings into six named sections (timing, matching and focus, failures and recovery, auto restart, schedule and daily goal, stop frame and webhook), keeps the table header and the save bar on screen, and shows how many actions are on.
 - **Template usage badges** — every template card says what uses the crop (`used by play`, `gate of claim`, `stop`, `quiet`, or `unused`), and the header counts used and unused crops.
 - **Live feedback** — today's goal cell and the daily checklist draw a progress bar, the log filter chips count each level, the run rows carry a clean / stopped / failed dot, and changed numbers bump once. Skip link, visible focus rings, `aria-current` on the active view and `aria-live` toasts keep the dashboard keyboard and screen-reader friendly.
@@ -60,6 +60,7 @@ cropped PNGs need refreshing, never the engine.
 - **Stuck recovery with backoff** — `stuck_after_ticks` (0 = off) counts consecutive idle ticks with no match; at the limit the engine re-reads the screen and taps the next point of `recover_taps` (or `recover_tap`) up to `recover_max` times per run, logs `stuck-recovery · tap (x, y)` and adds it to the step timeline. `recover_wait_ms` (0 = off, default 0) waits before each attempt and doubles after every unproductive tap up to `recover_wait_max_ms` (default 8000); a real action match resets the step, and Stop cuts the wait short. `quiet_template` marks an expected idle screen (battle) so it never trips recovery. When the budget is gone the run stops with `stuck recovery exhausted (N taps)`. The demo device adds `disconnect`, `popup`, `mail`, `battle`, `maintenance`, `update`, `login` and `tutorial` scenes; `python tools/stuck_check.py` proves popup + disconnect blind recovery, maintenance + login state detection and exhaustion headlessly, and `tests/test_recovery_scenes.py` covers the same paths. Each blind attempt lands in `engine.recovery_log` (last 8: point, backoff, stuck ticks, resolved) and the log prints `stuck recovery worked after N tap(s)` when a real action fires; the Engine card shows `recoveries · last (x, y) · worked/no change`. Known blockers (`ok`, `update`, `login`, `skip` actions) are handled by template detection before blind taps run. What is still needed on real MuMu is listed in `docs/MUMU_PENDING.md`.
 - **Routine card** — the Control column shows a live step timeline (last 12 fires with the gap in ms), the stop reason and the finished-run history (last 20 runs: time, duration, taps, failures, stop reason). **run routine once** (`POST /api/routine/run`) resets the scene when the device supports it and starts the engine; it fails closed with a clear 400 when the config has no stop template, no enabled actions or a missing template.
 - **Manual pause / resume** — **Pause** in the engine row (`#btnPause`, between **Stop** and **Start engine**, disabled unless the engine is running) posts `POST /api/engine/pause` with `{"paused": true|false}`: ticks keep counting uptime but nothing is captured or tapped, and a second click resumes the loop. The label flips `Pause` / `Resume` from `engine.paused`, the log gets `engine paused (manual)` / `engine resumed`, and stopping while paused clears the flag.
+- **Finish this run** — **Finish** in the transport bar (`#btnFinish`, `POST /api/engine/finish` with `{"on": true|false}`) lets the current run end on its own (stop template, idle limit, max runtime, daily goal) and then stays stopped instead of auto-restarting: `Engine._finish` is checked before the auto-restart limit and inside the sliced auto-restart wait, so pressing it during the delay ends the run within 1 s. Press again (`Cancel finish`) to keep auto-restart. The pill shows `finishing`, the note says `finishing after this run — it stops on its own`, the log gets `finish requested — this run will stop on its own` / `finish cancelled — auto-restart stays on` / `finish requested — stopping after this run (<reason>)`, and `/api/state` reports `engine.finishing`. In full auto the pass finishes, then the plan stops with `finish after this pass`. Stop and Start clear the flag; the stop reason stays the natural one.
 - **Stop template** — `stop_template` names a crop that means "the run is done" (the out-of-tickets dialog, a refill prompt). It is scored full-screen every tick before any action is matched; a hit stops the engine with its own `stop_reason` and taps nothing.
 - **Tap hold** — `tap_hold_ms` (0..3000, default 0): above 0 every tap goes through `AdbDevice.press(x, y, ms)` (`input swipe x y x y ms` in place), so buttons that need a press-and-hold work; devices without `press` fall back to a plain tap. Settings → **Tap hold**. Each action can override it with its own `hold_ms` (0 = global), edited in the **hold ms** column of the actions table.
 - **Post-tap settle** — `post_tap_ms` holds the next capture for at least that long after a real tap, so the game has time to paint the new screen before the loop looks again.
@@ -100,6 +101,7 @@ Actions / Schedule / Config / History tables — no remote assets.
 - **Dry run** — logs every match and score without tapping, so you can tune thresholds safely.
 - **Self-healing** — a failed tick does not spin: `retry_base_ms` doubles per consecutive failure up to `retry_max_ms`, and every `reconnect_after` consecutive failures the engine calls `device.connect()` to re-attach a dropped emulator. A reconnect that works resets the streak and retries after at most 250 ms instead of sitting out the grown backoff. The first failure logs at error level, the capped backoff is announced once, a reconnect logs `adb reconnected — retrying`, and a good tick logs `recovered after N failed tick(s)`. `failures`, `reconnects` and `last_error` are in the stats, and the Engine card shows a `failures` row plus the current error in amber while the engine runs.
 - **Template rename** — the `✎` button on a template card renames the PNG and the server repoints every action and the `stop_template` that referenced the old name, saving the config only when something changed. `POST /api/templates/rename` with `{ old, new }` returns the renamed template, the updated config, `repinned` and `profiles_updated` (saved profiles that referenced the old name are rewritten too); a missing source, a name that already exists or a same-slug rename (`play` → `Play`) is handled without touching the config.
+- **Template recapture** — the `↻` button on a template card fills the template name, jumps to Control, scrolls the preview into view and opens the crop overlay on the live frame; saving overwrites the same PNG through `POST /api/templates`, so actions, stop template and gates keep working after a game UI change.
 - **Doctor** — `python -m crkwraith --doctor` runs one pass over python and its deps, config, templates and their references, adb, the emulator, capture speed and the focus gate, prints a row per check with a `-> hint` under anything not ok, and exits 1 if any row failed. The same sweep runs from the dashboard: Control → **Doctor** → **Run checks** hits `GET /api/doctor` and renders the rows; in demo mode the emulator row is skipped.
 - **Resilient** — adb hiccups are logged and retried with the backoff above; a missing template is reported, not fatal.
 - **Doctor** — `python -m crkwraith --doctor` runs one pass over python and its deps, config, templates and their references, adb, the emulator, capture speed and the focus gate, prints a row per check with a `-> hint` under anything not ok, and exits 1 if any row failed.
@@ -130,7 +132,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.96.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.97.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts with the cookie icon, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The app opens in its own native window (WebView2). No browser tab and no fixed port. One window per PC: opening it again brings the open window back. The window size and position are remembered.
 4. Open the **App** card in Control: `start with Windows` starts the app in the tray with Windows (one HKCU Run value, no admin rights), `close to tray` keeps the bot running when you click the X, `notify when a run ends` shows a tray message, `global hotkeys` turns on `Ctrl+Alt+S` / `Ctrl+Alt+P` / `Ctrl+Alt+O`, `always on top` pins the window and `open data folder` opens `%LOCALAPPDATA%\crk-wraith`.
@@ -622,6 +624,7 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | POST | `/api/engine/start` | `{ dry: bool }` |
 | POST | `/api/engine/stop` | Stop and join |
 | POST | `/api/engine/pause` | `{"paused": bool}` (default `true`) — hold the loop without stopping it, or resume → 200 engine JSON; 400 when no device is connected or the engine is not running |
+| POST | `/api/engine/finish` | `{"on": bool}` (default `true`) — let this run end on its own, then stay stopped instead of auto-restarting (`on: false` cancels) → 200 engine JSON with `finishing`; 400 when no device is connected or the engine is not running |
 | POST | `/api/engine/reset` | Zero the engine's counters in place, keep `running`/`dry`, forget cooldowns → 200 engine JSON; 400 when no device is connected |
 | POST | `/api/routine/run` | Run one full routine pass: reset the scene when the device supports it, then start the engine → 200 engine JSON; 400 with a clear reason when the setup is not a routine (no stop template, no enabled actions, missing templates) or the engine is already running |
 | POST | `/api/webhook/test` | Send a test notification now (`{url?}`; blank uses the saved URL) → 200 `{ok, detail, url, status}`; delivery problems are `ok: false`, never a 500 |
@@ -705,12 +708,13 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 837 tests
+python -m pytest -q   # 852 tests
 ```
 
-837 tests across fifty-four files:
+852 tests across fifty-five files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round197.py` | 15 | finish toggle/cancel/wait/stop-after-run/start-clear, full auto finish after the pass and keeps going after a hand stop, finish with no engine or an idle engine, state flag round trip, finish route, transport button hooks, hidden preview sleep hooks, recapture card hooks, ui_check coverage, research note and docs |
 | `tests/test_round196.py` | 20 | config round trip and clamp for `start_delay_s` / `launch_on_start`, engine start countdown and stop cancel, launch on start on/off/failure, routine launch, app settings sound and skipped version, `set_app_settings` skip/unskip/sound, `/api/update` skipped flags, updater auto loop skipping and installing, routine hotkey and tooltip today, hotkey dispatch, desktop sound beep and demo silence, desktop engine state today/goal, UI hooks, ui_check coverage, research note and docs |
 | `tests/test_round195.py` | 14 | `Device.launch_game` shell args, demo launch, `/api/device/launch` 200/400/502 and log line, `require_package` used, tray menu routine item, tray handlers, desktop tray run routine once and failure log, start with Windows hides on shown, what's new and get started UI hooks, ui_check coverage, render script, research note, version and docs |
 | `tests/test_round194.py` | 20 | app settings defaults/normalise/round-trip, tray menu/tooltip/notify helpers, Win32 struct sizes and icon, tray start off Windows, window control show/hide/on top/quit, `/api/app` desktop block, `/api/app/settings` 200/400/422 and log lines, settings applied to window and tray, `/api/app/open-folder` demo 400 and Windows open, desktop tray wiring (open, start, pause, stop), close to tray cancels the close and quit destroys, closing without tray or setting, run end notify only when hidden and only for run end events, tray skipped in demo and with `--no-tray`, CLI `--no-tray`, arena and guild presets, App card UI hooks, ui_check coverage, research note, version and docs |
@@ -890,6 +894,13 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.97.0 changes
+
+- **Hidden preview sleep** — when the window is hidden (tray or minimized) the dashboard closes the MJPEG preview (`#stream` loses `src`), so the server stops capturing frames and encoding JPEGs, and the state poll, event poll and update check pause (`document.hidden` + `visibilitychange`). Coming back refreshes state and events at once and restarts the stream.
+- **Finish this run** — new **Finish** button in the transport bar (`POST /api/engine/finish` with `{"on": true|false}`): the current run ends on its own, then stays stopped instead of auto-restarting; press again (`Cancel finish`) to keep auto-restart. In full auto the pass finishes, then the plan stops with `finish after this pass`.
+- **Recapture template** — the `↻` button on each Templates card fills the template name, jumps to Control and opens the crop overlay; the saved crop overwrites the same PNG, so actions keep working.
+- **Tests** — `tests/test_round197.py` (15 tests); 852 tests across fifty-five files. Research note: [docs/research/round-1.97.0.md](docs/research/round-1.97.0.md).
 
 ## What 1.96.0 changes
 

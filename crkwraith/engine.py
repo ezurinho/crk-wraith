@@ -201,6 +201,7 @@ class Engine:
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._pause = threading.Event()     # manual pause from the dashboard: skips ticks, keeps the run alive
+        self._finish = threading.Event()    # stop after this run: no auto-restart when the run ends
         self._epoch = 0                     # bumped by reset_state(): clears per-action memory on the next tick
         self._fired: dict[str, float] = {}
         self._cooldown_for: dict[str, float] = {}   # effective cooldown chosen at the last fire (jittered)
@@ -220,6 +221,11 @@ class Engine:
         """True once the loop has been told to end; the thread may still be archiving the run."""
         return self._stop.is_set()
 
+    @property
+    def finishing(self) -> bool:
+        """True when the user asked to stop after this run (no auto-restart once it ends)."""
+        return self._finish.is_set()
+
     def start(self, dry: bool = False) -> bool:
         with self._lock:
             thread = self._thread
@@ -232,6 +238,7 @@ class Engine:
                     return False
             self._stop.clear()
             self._pause.clear()
+            self._finish.clear()
             self._fired.clear()
             self._cooldown_for.clear()
             self._last_fire = None
@@ -521,6 +528,23 @@ class Engine:
     def paused(self) -> bool:
         return self._pause.is_set()
 
+    def finish(self, on: bool = True) -> bool:
+        """Stop after this run: the loop lets the run end on its own, then no auto-restart.
+
+        Toggle back with on=False while the run is still going. False when the engine is not running.
+        """
+        if not self.running or self._stop.is_set():
+            return False
+        if on:
+            if not self._finish.is_set():
+                self._finish.set()
+                self._log.info("finish requested — this run will stop on its own")
+            return True
+        if self._finish.is_set():
+            self._finish.clear()
+            self._log.info("finish cancelled — auto-restart stays on")
+        return False
+
     def reset_stats(self) -> None:
         """Replace the counters without stopping: running/dry kept, uptime restarts, cooldowns and idle streak cleared.
 
@@ -540,6 +564,7 @@ class Engine:
     def stop(self, timeout: float = 4.0) -> None:
         with self._lock:
             self._stop.set()
+            self._finish.clear()
             thread = self._thread
         if thread is not None:
             thread.join(timeout)
@@ -1055,6 +1080,9 @@ class Engine:
         `streak` is the consecutive restart count: the log announces the first restart and every 20th after
         it, so an idle loop that restarts forever does not flood the event ring.
         """
+        if self._finish.is_set():
+            self._log.info(f"finish requested — stopping after this run ({reason})")
+            return False
         limit = int(cfg.auto_restart_max)
         if limit > 0 and self.stats.restarts >= limit:
             reason_text = f"auto-restart limit reached ({limit})"
@@ -1065,8 +1093,18 @@ class Engine:
         announce = streak == 1 or streak % 20 == 0
         if announce:
             self._log.info(f"auto-restart in {wait_s}s — {reason}")
-        if self._stop.wait(wait_s):
-            return False                      # user stop during the delay
+        # sliced wait: a manual Stop or a finish request during the delay ends the run right away
+        deadline = time.monotonic() + wait_s
+        while True:
+            if self._stop.is_set():
+                return False
+            if self._finish.is_set():
+                self._log.info(f"finish requested — stopping after this run ({reason})")
+                return False
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            self._stop.wait(min(0.25, remaining))
         self._emit("auto_restart", reason)
         self.stats.stop_reason = ""
         self.stats.started_at = time.time()   # a fresh run: uptime and max_runtime restart
