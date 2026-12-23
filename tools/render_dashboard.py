@@ -127,6 +127,8 @@ def main() -> int:
                     if tag in ("1920x1080", "1440x900", "390x844"):
                         for item in ("login", "energy", "quests"):
                             page.click(f'#dailyList .daily-item[data-item="{item}"]')
+                        for item in ("quests", "guild"):
+                            page.click(f'#weeklyList .daily-item[data-item="{item}"]')
                         page.wait_for_timeout(150)
                         daily_card = page.locator("#dailyCard")
                         daily_card.scroll_into_view_if_needed()

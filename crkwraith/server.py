@@ -341,6 +341,20 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @app.post("/api/mumu/restart")
+    def api_mumu_restart(body: MumuLaunchBody) -> dict:
+        try:
+            return state.mumu_restart(body.index)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/mumu/shutdown")
+    def api_mumu_shutdown(body: MumuLaunchBody) -> dict:
+        try:
+            return state.mumu_shutdown(body.index)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     # -- probe ---------------------------------------------------------
     @app.get("/api/devices")
     def api_devices() -> dict:

@@ -601,6 +601,66 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#dailyPill').textContent === '0/16'")
                 check(page.evaluate("() => JSON.parse(localStorage.getItem('crk-daily-v1')).done.length === 0"),
                       "reset clears today's checks")
+                # ── 1.101.0: weekly checklist resets on Monday 00:00 KST ──
+                wait_until(page, "() => document.querySelectorAll('#weeklyList .daily-item').length === 4")
+                check(page.inner_text("#weeklyPill") == "0/4" and page.inner_text("#weeklyLine") == "0 of 4 done · 4 left",
+                      "weekly checklist starts empty with the progress line")
+                wlabels = page.evaluate("() => [...document.querySelectorAll('#weeklyList .daily-item')].map(b => b.textContent.trim())")
+                check("weekly quests" in wlabels and "guild battle weekly rewards" in wlabels
+                      and "arena season rewards" in wlabels and "weekly shop stock" in wlabels,
+                      "weekly checklist lists the Cookie Run: Kingdom weeklies")
+                wreset = page.inner_text("#weeklyReset")
+                check(wreset.startswith("reset in ") and page.get_attribute("#weeklyReset", "title")
+                      == "time until the weekly reset (Monday 00:00 KST / Sunday 15:00 UTC)",
+                      f"weekly block shows the countdown to the weekly reset ({wreset})")
+                page.click('#weeklyList .daily-item[data-item="quests"]')
+                page.click('#weeklyList .daily-item[data-item="guild"]')
+                wait_until(page, "() => document.querySelector('#weeklyPill').textContent === '2/4'")
+                check(page.inner_text("#weeklyLine") == "2 of 4 done · 2 left", "ticking two weeklies updates the progress line")
+                check(page.evaluate("() => document.querySelector('#weeklyBar').style.width") == "50%",
+                      "weekly progress bar follows the ticked items")
+                wsaved = page.evaluate("() => JSON.parse(localStorage.getItem('crk-weekly-v1'))")
+                kst_week = page.evaluate("""() => {
+                  const d = new Date(Date.now() + 9 * 3600000);
+                  const weekday = (d.getUTCDay() + 6) % 7;
+                  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - weekday)).toISOString().slice(0, 10);
+                }""")
+                check(wsaved["done"] == ["quests", "guild"] and wsaved["week"] == kst_week,
+                      "the weekly checklist is saved in localStorage with the week start day (Monday 00:00 KST)")
+                page.reload(wait_until="domcontentloaded")
+                wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
+                wait_until(page, "() => document.querySelector('#weeklyPill') && document.querySelector('#weeklyPill').textContent === '2/4'")
+                check(page.get_attribute('#weeklyList .daily-item[data-item="quests"]', "aria-pressed") == "true",
+                      "the weekly checklist survives a reload")
+                page.evaluate("() => localStorage.setItem('crk-weekly-v1', JSON.stringify({week: '2000-01-03', done: ['quests', 'guild']}))")
+                page.reload(wait_until="domcontentloaded")
+                wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
+                wait_until(page, "() => document.querySelector('#weeklyPill') && document.querySelector('#weeklyPill').textContent === '0/4'")
+                check(page.inner_text("#weeklyLine") == "0 of 4 done · 4 left",
+                      "a weekly checklist saved on an older week starts fresh")
+                for item in ("quests", "guild", "arena", "shop"):
+                    page.click(f'#weeklyList .daily-item[data-item="{item}"]')
+                wait_until(page, "() => document.querySelector('#weeklyPill').textContent === '4/4'")
+                wreset_text = page.evaluate("""() => {
+                  const now = Date.now();
+                  const d = new Date(now + 9 * 3600000);
+                  const weekday = (d.getUTCDay() + 6) % 7;
+                  const reset = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - weekday) + 7 * 86400000 - 9 * 3600000;
+                  const r = new Date(reset);
+                  const p = (n) => String(n).padStart(2, '0');
+                  return `${p(r.getHours())}:${p(r.getMinutes())}`;
+                }""")
+                check(page.inner_text("#weeklyLine") == f"all done this week · next reset at {wreset_text}",
+                      f"all four ticked says all done this week with the local reset time ({wreset_text})")
+                check(page.get_attribute("#weeklyLine", "title")
+                      == "Cookie Run: Kingdom resets every Monday at 00:00 KST (Sunday 15:00 UTC)",
+                      "the weekly line explains the weekly reset time")
+                check(any("weekly checklist complete" in text for text in page.locator(".toast").all_inner_texts()),
+                      "completing the weekly checklist shows a toast")
+                page.click("#btnWeeklyReset")
+                wait_until(page, "() => document.querySelector('#weeklyPill').textContent === '0/4'")
+                check(page.evaluate("() => JSON.parse(localStorage.getItem('crk-weekly-v1')).done.length === 0"),
+                      "weekly reset clears this week's checks")
                 # ── app card: version, mode, data folder, window memory and start with Windows ──
                 wait_until(page, f"() => document.querySelector('#appVersion').textContent.trim() === 'v{__version__}'")
                 check(page.inner_text("#appModePill") == "demo" and page.inner_text("#appHome") != "—",
@@ -815,6 +875,37 @@ def main() -> int:
                       "MuMu rows show the port and connect for running instances")
                 check(labels[2] == "guild alt · start",
                       "MuMu rows show start for stopped instances")
+                # ── 1.101.0: restart and close MuMu instances from the row ──
+                check(page.locator("#mumuList .mumu-item").count() == 3
+                      and page.locator("#mumuList .mumu-restart").count() == 2
+                      and page.locator("#mumuList .mumu-close").count() == 2
+                      and page.locator('#mumuList .mumu-item:has(.mumu-pick[data-index="2"]) .mumu-restart').count() == 0,
+                      "running MuMu rows offer restart and close, stopped rows do not")
+                check(page.get_attribute('#mumuList .mumu-restart[data-index="1"]', "title")
+                      == "restart farm alt with MuMuManager"
+                      and page.get_attribute('#mumuList .mumu-close[data-index="1"]', "title")
+                      == "close farm alt with MuMuManager",
+                      "restart and close buttons name the instance")
+                page.click('#mumuList .mumu-restart[data-index="1"]')
+                wait_until(page, "() => document.querySelector('#mumuHint').textContent.includes('farm alt is up on port 16416')"
+                                 " && [...document.querySelectorAll('.toast.ok')].some(t => t.textContent.includes('restarting farm alt'))")
+                check(any("restarting instance 1" in ev["text"] for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "restart calls MuMuManager and waits for the port again")
+                page.click('#mumuList .mumu-close[data-index="1"]')
+                wait_until(page, "() => document.querySelector('#mumuHint').textContent.includes('closed farm alt')"
+                                 " && [...document.querySelectorAll('#mumuList .mumu-pick')]"
+                                 ".some(b => b.dataset.index === '1' && b.dataset.state === 'stopped')")
+                check("farm alt · start" in page.inner_text("#mumuList")
+                      and page.locator("#mumuList .mumu-restart").count() == 1,
+                      "close stops the instance and turns the row into start")
+                check(any("closing instance 1" in ev["text"] for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "close is logged in the event log")
+                page.click('#mumuList .mumu-pick[data-index="1"]')
+                wait_until(page, "() => document.querySelector('#mumuHint').textContent.includes('farm alt is up on port 16416')"
+                                 " && [...document.querySelectorAll('#mumuList .mumu-pick')]"
+                                 ".some(b => b.dataset.index === '1' && b.dataset.state === 'running')")
+                check(page.locator("#mumuList .mumu-restart").count() == 2,
+                      "start opens a closed instance again")
                 page.click('#mumuList .mumu-pick[data-index="1"]')
                 wait_until(page, "() => document.querySelector('#portInput').value === '16416'"
                                  " && document.querySelector('#mumuHint').textContent.includes('farm alt connected on port 16416')")

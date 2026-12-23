@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import mumu
 from .adb import DEFAULT_PORT, AdbError, Device, detect_adb
 from .config import Config, default_config
 
@@ -103,6 +104,14 @@ def check_adb(adb_path: str | None = None) -> tuple[list[Check], str | None]:
     return rows, path
 
 
+def check_mumu() -> list[Check]:
+    path = mumu.find_manager()
+    if not path:
+        return [Check("mumu", "warn", "MuMuManager not found",
+                      "find MuMu needs MuMu Player 12 (4.0.0+) or set CRK_WRAITH_MUMU_MANAGER")]
+    return [Check("mumu", "ok", f"MuMuManager at {path}")]
+
+
 def check_device(adb_path: str, port: int, cfg: Config) -> tuple[list[Check], Device | None]:
     device = Device(adb_path, port)
     rows: list[Check] = []
@@ -171,6 +180,7 @@ def run_checks(home: Path, port: int = DEFAULT_PORT, adb_path: str | None = None
         return adb_rows
 
     rows.extend(_guard("adb", _adb))
+    rows.extend(_guard("mumu", check_mumu))
     if adb_box and probe_device:
         rows.extend(_guard("emulator", lambda: check_device(adb_box[0], port, cfg)[0]))
     return rows
