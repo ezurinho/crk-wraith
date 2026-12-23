@@ -32,6 +32,7 @@ from .window_state import DEFAULTS as WINDOW_DEFAULTS
 from .window_state import load_window_state, save_window_state
 
 APP_TITLE = "CRK Wraith"
+TRAY_CLASS = "CRKWraithTray"
 WINDOW_SIZE = (1360, 860)
 MIN_SIZE = (960, 640)
 BG = "#0b0e13"
@@ -127,15 +128,65 @@ class LocalServer:
         self.thread.join(timeout=5.0)
 
 
-def find_window(title: str = APP_TITLE) -> int:
-    """HWND of the open window with this title, or 0."""
+def window_matches(class_name: str, text: str, title: str = APP_TITLE) -> bool:
+    """True for the app window: not the hidden tray window, and the title is
+    the base title or the base title plus a state suffix.
+    """
+    if (class_name or "") == TRAY_CLASS:
+        return False
+    text = text or ""
+    return text == title or text.startswith(f"{title} — ")
+
+
+def window_title(running: bool, paused: bool, finishing: bool = False, title: str = APP_TITLE) -> str:
+    """Window title with the engine state: CRK Wraith — running / paused / finishing."""
+    if running and paused:
+        return f"{title} — paused"
+    if running and finishing:
+        return f"{title} — finishing"
+    if running:
+        return f"{title} — running"
+    return title
+
+
+def _enum_windows() -> list[tuple[int, str, str]]:
+    """Top-level windows as (hwnd, class name, text), top of the Z-order first."""
     if os.name != "nt":
-        return 0
+        return []
     try:
         import ctypes
-        return int(ctypes.windll.user32.FindWindowW(None, title) or 0)
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        rows: list[tuple[int, str, str]] = []
+        callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        user32.EnumWindows.argtypes = [callback_type, wintypes.LPARAM]
+        user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+        user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+
+        def callback(hwnd, _lparam):
+            cls = ctypes.create_unicode_buffer(256)
+            text = ctypes.create_unicode_buffer(512)
+            user32.GetClassNameW(hwnd, cls, 256)
+            user32.GetWindowTextW(hwnd, text, 512)
+            rows.append((int(hwnd), cls.value, text.value))
+            return True
+
+        user32.EnumWindows(callback_type(callback), 0)
+        return rows
     except Exception:
-        return 0
+        return []
+
+
+def find_window(title: str = APP_TITLE) -> int:
+    """HWND of the app window with this title (or a state suffix), or 0.
+
+    The tray icon lives in a hidden window with the same title, so the class
+    name is checked: only the real WebView window counts.
+    """
+    for hwnd, class_name, text in _enum_windows():
+        if window_matches(class_name, text, title):
+            return hwnd
+    return 0
 
 
 def wake_window(title: str = APP_TITLE) -> bool:
@@ -145,7 +196,7 @@ def wake_window(title: str = APP_TITLE) -> bool:
     try:
         import ctypes
         user32 = ctypes.WinDLL("user32", use_last_error=True)
-        hwnd = user32.FindWindowW(None, title)
+        hwnd = find_window(title)
         if not hwnd:
             return False
         if not user32.IsWindowVisible(hwnd):
@@ -237,6 +288,15 @@ def report_startup_error(exc: BaseException, home=None) -> str:
     return str(path)
 
 
+def _engine_flags(state) -> tuple[bool, bool, bool]:
+    """(running, paused, finishing) for the tray, the taskbar and the window title."""
+    engine = getattr(state, "engine", None)
+    if engine is None:
+        return False, False, False
+    stats = engine.stats
+    return bool(stats.running), bool(stats.paused), bool(getattr(engine, "finishing", False))
+
+
 def _taskbar_spec(state):
     """Taskbar progress for the current run: daily goal first, else max runtime."""
     engine = getattr(state, "engine", None)
@@ -280,6 +340,39 @@ def _taskbar_loop(state, stop_event, bar, title: str = APP_TITLE, hwnd_fn=None, 
                 bar.apply(hwnd, None)
             except Exception:
                 pass
+
+
+def _set_window_text(hwnd: int, text: str) -> bool:
+    """Set the native window title; never raises."""
+    if os.name != "nt" or not hwnd:
+        return False
+    try:
+        import ctypes
+        return bool(ctypes.windll.user32.SetWindowTextW(int(hwnd), str(text)))
+    except Exception:
+        return False
+
+
+def _title_loop(state, stop_event, title: str = APP_TITLE, hwnd_fn=None, set_title=None,
+                interval: float = 1.0) -> None:
+    """Keep the window title in step with the engine: CRK Wraith — running / paused / finishing."""
+    find = hwnd_fn or (lambda: find_window(title))
+    apply = set_title or _set_window_text
+    hwnd = 0
+    last = ""
+    try:
+        while not stop_event.is_set():
+            if not hwnd:
+                hwnd = int(find() or 0)
+                last = ""
+            if hwnd:
+                want = window_title(*_engine_flags(state), title=title)
+                if want != last:
+                    apply(hwnd, want)
+                    last = want
+            stop_event.wait(interval)
+    except Exception:
+        pass
 
 
 def beep() -> bool:
@@ -333,6 +426,8 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None, taskbar_factor
     taskbar_stop = None
     taskbar_bar = None
     taskbar_thread = None
+    title_stop = None
+    title_thread = None
     try:
         saved = load_window_state(home) if home is not None else dict(WINDOW_DEFAULTS)
         settings = load_app_settings(home) if home is not None else dict(app_settings.DEFAULTS)
@@ -494,6 +589,16 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None, taskbar_factor
             except Exception:
                 taskbar_bar = None
                 taskbar_thread = None
+        title_stop = threading.Event()
+        title_thread = None
+        if os.name == "nt" and not getattr(state, "demo", False):
+            try:
+                title_thread = threading.Thread(
+                    target=_title_loop, args=(state, title_stop, title),
+                    name="crk-title", daemon=True)
+                title_thread.start()
+            except Exception:
+                title_thread = None
 
         def on_closing(*_args):
             snapshot_window()
@@ -542,6 +647,9 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None, taskbar_factor
             return 1
         return 0
     finally:
+        if title_thread is not None:
+            title_stop.set()
+            title_thread.join(timeout=2.0)
         if taskbar_thread is not None:
             taskbar_stop.set()
             taskbar_thread.join(timeout=2.0)

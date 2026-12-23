@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.100.0 — 2026-12-23
+
+### Added
+
+- **Command palette** — Ctrl+K / Cmd+K opens a search box over the dashboard (`#palette`, `#paletteInput`, `#paletteList`): it lists every command (start or stop the engine, pause, finish, run the routine once, connect, auto connect, scan ports, find MuMu, open game, probe, save the config, reset the draft, advanced mode, rgb theme, update panel, shortcut list, copy or download the report, backup zip, open the data folder, log copy / download / clear) and the four views. Type to filter, arrow keys move, Enter or a click runs, Esc or a click on the backdrop closes. The `?` shortcut list names it and the hotkey hint line shows `Ctrl+K commands`.
+- **Window title shows the engine state** — `desktop.window_title(running, paused, finishing)` gives `CRK Wraith`, `CRK Wraith — running`, `CRK Wraith — paused` or `CRK Wraith — finishing`; a 1 s `crk-title` thread (`_title_loop`) calls `SetWindowTextW` only when the title changes, so the title bar and the taskbar hover show the state.
+- **Tray icon shows the engine state** — `scripts/make_icon.py` now also draws `assets/icon-running.ico` (green dot) and `assets/icon-paused.ico` (amber dot) with the same seven sizes. `tray.state_icon_name(running, paused)` picks the icon; `TrayIcon._sync_icon` loads it, sends `NIM_MODIFY` with `NIF_ICON`, keeps the old icon when Windows refuses the change and destroys the old handle only when the app owns it. `refresh_tooltip` runs the sync on every timer tick, before the tooltip text check. The App card hint reads `tray icon: green dot running · amber dot paused · plain idle`.
+- **MuMu tips for low CPU** — the Device card has a collapsible `MuMu tips for low CPU` block (`#mumuTips`): batch settings (fewer cores and less RAM per instance), read-only system disk, lower resolution and dynamic frame rate, turn off system sound.
+- **WafflePhone daily gifts and Gift Workshop crafts** — the December 16 update added WafflePhone daily gifts (up to 3 Cookies at Affection 6+) and raised the Gift Workshop daily craft limit to 13; the daily checklist now has sixteen items with `wafflephone daily gifts` and `gift workshop crafts`.
+
+### Fixed
+
+- **The real window, not the hidden tray window** — the tray icon lives in a hidden window with the same title as the app window, so `FindWindowW(NULL, "CRK Wraith")` could return the tray window and the taskbar progress or `wake_window` landed on the wrong window. `desktop.find_window` now enumerates top-level windows with `EnumWindows`, skips the `CRKWraithTray` class and matches the base title or the base title plus ` — state` (`window_matches`); `wake_window` uses it.
+
+### Changed
+
+- **Dashboard** — `.palette` overlay with `.palette-box`, `.palette-row`, `.palette-hint` and a 160 ms `palette-in` animation (off under reduce-motion); `.mumu-tips` and `.mumu-tips-list`; `#appTrayHint`; `#dailyPill` starts at `0/16`.
+- **Docs** — `docs/research/round-1.100.0.md` (Microsoft `EnumWindows`, `SetWindowTextW` and `NOTIFYICONDATAW`, VS Code command palette, MuMu multi-instance performance guide, CRK 7.12 patch notes and WafflePhone daily gifts, pywebview API), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round1100.py` adds 18 tests (902 tests across fifty-eight files): window title and match helpers, `find_window` skipping the tray class (fake rows and two hidden real windows on Windows), `wake_window` without a window, engine flags and the title loop, the title loop waiting for the window, tray state icon names and paths, valid ICO headers for the three icons, the icon script hooks, `_sync_icon` swapping and destroying icons, keeping the old icon on failure, `refresh_tooltip` syncing the icon, desktop title thread wiring, UI hooks, sixteen dailies, ui_check coverage, render script hooks, research note and docs.
+- Version pins move to 1.100.0; the bundled changelog adds 1.100.0 and drops 1.93.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned). The daily checklist pins move from 14 to 16 items; the shortcut rows pin adds `ctrl + k`.
+
 ## 1.99.0 — 2026-12-23
 
 ### Added

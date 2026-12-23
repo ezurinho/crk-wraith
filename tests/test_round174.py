@@ -157,10 +157,10 @@ def test_daily_checklist_helpers_are_local_only_and_reset_with_the_date():
     end = js.index("if ($('#dailyList'))")
     body = js[start:end]
     assert "fetch(" not in body and "/api/" not in body, "the checklist is local only"
-    for item in ("login", "energy", "quests", "shop", "gifts", "guild", "arena", "battle", "event", "fountain", "balloon",
-                 "bounties", "super", "wishes"):
+    for item in ("login", "energy", "quests", "shop", "gifts", "wafflephone", "workshop", "guild", "arena",
+                 "battle", "event", "fountain", "balloon", "bounties", "super", "wishes"):
         assert f"['{item}'," in body, item
-    assert 'id="dailyPill">0/14<' in _html()
+    assert 'id="dailyPill">0/16<' in _html()
 
 
 def test_daily_checklist_has_accessible_buttons_and_motion_contract():
@@ -180,7 +180,7 @@ def test_daily_checklist_has_accessible_buttons_and_motion_contract():
 def test_bundled_changelog_includes_1_74_0():
     assert any(entry["version"] == "1.74.0" for entry in BUNDLED)
     assert len(BUNDLED) >= 4
-    assert [e["version"] for e in BUNDLED][:4] == ["1.99.0", "1.98.0", "1.97.0", "1.96.0"]
+    assert [e["version"] for e in BUNDLED][:4] == ["1.100.0", "1.99.0", "1.98.0", "1.97.0"]
     text = " ".join(next(e for e in BUNDLED if e["version"] == "1.74.0")["bullets"]).lower()
     assert "automatic update check" in text and "daily checklist" in text
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
