@@ -73,6 +73,7 @@ class AppState:
         self._run_end_listeners: list = []
         self._autostart_backend = autostart.MemoryBackend() if self.demo else None
         self._demo_mumu_started: set[str] = set()
+        self._demo_mumu_closed: set[str] = set()
         self.log = EventLog()
         self.store = TemplateStore(self.home / "templates")
         self.macros = MacroStore(self.home / "macros")
@@ -481,7 +482,7 @@ class AppState:
     def mumu_instances(self) -> dict:
         """List MuMu instances through MuMuManager (demo returns fake rows)."""
         if self.demo:
-            rows = mumu.demo_instances(self._demo_mumu_started)
+            rows = mumu.demo_instances(self._demo_mumu_started, self._demo_mumu_closed)
             return {"manager": "demo", "instances": rows, "error": "", "demo": True}
         result = mumu.list_instances()
         result["demo"] = False
@@ -491,16 +492,20 @@ class AppState:
             self.log.info(f"mumu: {len(result.get('instances') or [])} instance(s) found")
         return result
 
-    def mumu_launch(self, index: int) -> dict:
-        """Start one MuMu instance (with the game package when set)."""
+    def _mumu_index(self, index: int) -> str:
         try:
             idx = int(index)
         except (TypeError, ValueError) as exc:
             raise StateError("bad MuMu instance index") from exc
         if idx < 0:
             raise StateError("bad MuMu instance index")
-        key = str(idx)
+        return str(idx)
+
+    def mumu_launch(self, index: int) -> dict:
+        """Start one MuMu instance (with the game package when set)."""
+        key = self._mumu_index(index)
         if self.demo:
+            self._demo_mumu_closed.discard(key)
             self._demo_mumu_started.add(key)
             self.log.info(f"mumu: starting instance {key}")
             return {"ok": True, "index": key, "demo": True}
@@ -511,6 +516,36 @@ class AppState:
             self.log.warn(f"mumu: could not start instance {key} — {detail}")
             raise StateError(f"could not start MuMu instance {key}: {detail}")
         self.log.info(f"mumu: starting instance {key}")
+        return {"ok": True, "index": key}
+
+    def mumu_restart(self, index: int) -> dict:
+        """Restart one MuMu instance through MuMuManager."""
+        key = self._mumu_index(index)
+        if self.demo:
+            self._demo_mumu_closed.discard(key)
+            self._demo_mumu_started.add(key)
+            self.log.info(f"mumu: restarting instance {key}")
+            return {"ok": True, "index": key, "demo": True}
+        ok, detail = mumu.control_instance(key, "restart")
+        if not ok:
+            self.log.warn(f"mumu: could not restart instance {key} — {detail}")
+            raise StateError(f"could not restart MuMu instance {key}: {detail}")
+        self.log.info(f"mumu: restarting instance {key}")
+        return {"ok": True, "index": key}
+
+    def mumu_shutdown(self, index: int) -> dict:
+        """Close one MuMu instance through MuMuManager."""
+        key = self._mumu_index(index)
+        if self.demo:
+            self._demo_mumu_started.discard(key)
+            self._demo_mumu_closed.add(key)
+            self.log.info(f"mumu: closing instance {key}")
+            return {"ok": True, "index": key, "demo": True}
+        ok, detail = mumu.control_instance(key, "shutdown")
+        if not ok:
+            self.log.warn(f"mumu: could not close instance {key} — {detail}")
+            raise StateError(f"could not close MuMu instance {key}: {detail}")
+        self.log.info(f"mumu: closing instance {key}")
         return {"ok": True, "index": key}
 
     def last_port(self) -> int | None:

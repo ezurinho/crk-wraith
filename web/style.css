@@ -1976,3 +1976,12 @@ select.input option { background: var(--panel); color: var(--text); }
 @media (prefers-reduced-motion: reduce) {
   .palette-box { animation: none; }
 }
+
+/* ── 1.101.0: MuMu restart and close, weekly checklist ────────── */
+.mumu-item { display: inline-flex; align-items: center; gap: 4px; }
+.mumu-item .mumu-restart, .mumu-item .mumu-close { padding: 5px 7px; line-height: 1; }
+.weekly-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.weekly-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.weekly-title { font-size: 12px; font-weight: 600; color: var(--text); }
+.weekly-block .daily-line { margin: 0 0 6px; }
+.weekly-block .daily-bar { margin-bottom: 10px; }

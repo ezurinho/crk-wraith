@@ -2,7 +2,8 @@
 
 MuMuManager ships with MuMu Player 12 (V4.0.0.3179 and up) and knows every
 instance: its index, name, state and ADB port. ``info -v all`` prints JSON,
-``control -v N launch`` starts an instance (optionally with an app package)
+``control -v N launch`` starts an instance (optionally with an app package),
+``control -v N restart`` and ``control -v N shutdown`` restart or close it,
 and ``adb -v N`` prints the ADB port. Every call runs hidden (no console
 window) and never raises: a missing tool or a bad answer comes back as an
 error string the dashboard can show.
@@ -20,6 +21,7 @@ REL_PATHS = (
     ("MuMu", "nx_main", "MuMuManager.exe"),
 )
 DRIVES = ("C:", "D:", "E:")
+CONTROL_ACTIONS = ("restart", "shutdown")
 
 
 def _decode(data: bytes) -> str:
@@ -146,9 +148,25 @@ def launch_instance(index: int | str, package: str = "", manager: str | None = N
     return True, text
 
 
-def demo_instances(started: set[str] | None = None) -> list[dict]:
+def control_instance(index: int | str, action: str, manager: str | None = None,
+                     timeout: float = 15.0) -> tuple[bool, str]:
+    """Restart or close one MuMu instance through MuMuManager."""
+    if action not in CONTROL_ACTIONS:
+        return False, f"unknown action: {action}"
+    path = manager if manager is not None else find_manager()
+    if not path:
+        return False, "MuMuManager not found"
+    code, text = _run([path, "control", "-v", str(index), action], timeout=timeout)
+    if code != 0:
+        detail = text.splitlines()[-1] if text else f"exit code {code}"
+        return False, detail
+    return True, text
+
+
+def demo_instances(started: set[str] | None = None, closed: set[str] | None = None) -> list[dict]:
     """Fake instances for --demo so the dashboard and the checks work with no MuMu."""
     live = {str(item) for item in (started or set())}
+    shut = {str(item) for item in (closed or set())}
     rows = [
         {"index": "0", "name": "MuMu 12", "port": 16384, "running": True, "android": True,
          "main": True, "state": "running", "player_state": "start_finished"},
@@ -158,7 +176,10 @@ def demo_instances(started: set[str] | None = None) -> list[dict]:
          "main": False, "state": "stopped", "player_state": ""},
     ]
     for row in rows:
-        if row["index"] in live and row["state"] != "running":
+        if row["index"] in shut:
+            row.update({"port": 0, "running": False, "android": False,
+                        "state": "stopped", "player_state": ""})
+        elif row["index"] in live and row["state"] != "running":
             row.update({"port": 16384 + 32 * int(row["index"]), "running": True, "android": True,
                         "state": "running", "player_state": "start_finished"})
     return rows

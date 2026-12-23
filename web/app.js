@@ -2212,7 +2212,11 @@
       const label = live ? `${name} · ${port} · connect` : `${name} · ${st === 'starting' ? 'starting' : 'start'}`;
       const title = live ? `connect to ${name} on port ${port}` : `start ${name} with MuMuManager`;
       const cls = live && cur === port ? ' current' : '';
-      return `<button class="btn sm ghost scan-pick mumu-pick${cls}" type="button" data-index="${esc(row.index)}" data-port="${port}" data-state="${esc(st)}" data-name="${name}" title="${title}">${label}</button>`;
+      const tools = live
+        ? `<button class="btn sm icon ghost mumu-restart" type="button" data-index="${esc(row.index)}" data-name="${name}" title="restart ${name} with MuMuManager">↻</button>`
+          + `<button class="btn sm icon ghost danger mumu-close" type="button" data-index="${esc(row.index)}" data-name="${name}" title="close ${name} with MuMuManager">✕</button>`
+        : '';
+      return `<span class="mumu-item"><button class="btn sm ghost scan-pick mumu-pick${cls}" type="button" data-index="${esc(row.index)}" data-port="${port}" data-state="${esc(st)}" data-name="${name}" title="${title}">${label}</button>${tools}</span>`;
     }).join('');
   }
 
@@ -2270,6 +2274,46 @@
   });
 
   if ($('#mumuList')) $('#mumuList').addEventListener('click', async (ev) => {
+    const restart = ev.target.closest('.mumu-restart');
+    if (restart && !restart.disabled) {
+      const index = restart.dataset.index;
+      const name = restart.dataset.name || `instance ${index}`;
+      const hint = $('#mumuHint');
+      restart.disabled = true;
+      hint.textContent = `restarting ${name}…`;
+      try {
+        await api('/api/mumu/restart', { method: 'POST', body: { index: Number(index) } });
+        toast(`restarting ${name}`, 'ok');
+        await waitForMumu(index, name);
+      } catch (err) {
+        hint.textContent = `could not restart ${name}: ${err.message}`;
+        toast(`could not restart ${name}: ${err.message}`, 'err');
+      } finally {
+        restart.disabled = false;
+      }
+      return;
+    }
+    const close = ev.target.closest('.mumu-close');
+    if (close && !close.disabled) {
+      const index = close.dataset.index;
+      const name = close.dataset.name || `instance ${index}`;
+      const hint = $('#mumuHint');
+      close.disabled = true;
+      hint.textContent = `closing ${name}…`;
+      try {
+        await api('/api/mumu/shutdown', { method: 'POST', body: { index: Number(index) } });
+        toast(`closed ${name}`, 'ok');
+        const data = await api('/api/mumu/instances');
+        renderMumuList(data);
+        hint.textContent = `closed ${name} — press start to open it again`;
+      } catch (err) {
+        hint.textContent = `could not close ${name}: ${err.message}`;
+        toast(`could not close ${name}: ${err.message}`, 'err');
+      } finally {
+        close.disabled = false;
+      }
+      return;
+    }
     const btn = ev.target.closest('.mumu-pick');
     if (!btn || btn.disabled) return;
     const index = btn.dataset.index;
@@ -5040,6 +5084,142 @@
     });
   }
 
+  /* ── 1.101.0: weekly checklist ───────────────────────────────── */
+  // The game week resets on Monday 00:00 KST (Sunday 15:00 UTC). Local
+  // only: saved in localStorage with the week start day, so a new week
+  // starts fresh.
+  const WEEKLY_KEY = 'crk-weekly-v1';
+  const WEEKLY_ITEMS = [
+    ['quests', 'weekly quests'],
+    ['guild', 'guild battle weekly rewards'],
+    ['arena', 'arena season rewards'],
+    ['shop', 'weekly shop stock'],
+  ];
+  let weeklyShownWeek = '';
+
+  function weeklyStartKst(nowMs) {
+    const raw = Number(nowMs);
+    const now = Number.isFinite(raw) && raw > 0 ? raw : Date.now();
+    const d = new Date(now + 9 * 3600000);
+    const weekday = (d.getUTCDay() + 6) % 7;
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - weekday);
+  }
+
+  function weeklyResetAt(nowMs) {
+    return weeklyStartKst(nowMs) + 7 * 86400000 - 9 * 3600000;
+  }
+
+  function weeklyResetText(nowMs) {
+    const d = new Date(weeklyResetAt(nowMs));
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
+  function weeklyResetIn(nowMs) {
+    const raw = Number(nowMs);
+    const now = Number.isFinite(raw) && raw > 0 ? raw : Date.now();
+    return Math.max(0, weeklyResetAt(now) - now);
+  }
+
+  function weeklyResetInText(nowMs) {
+    const total = Math.floor(weeklyResetIn(nowMs) / 60000);
+    const days = Math.floor(total / 1440);
+    const h = Math.floor((total % 1440) / 60);
+    const m = total % 60;
+    if (days > 0) return `reset in ${days}d ${h}h`;
+    if (h > 0) return `reset in ${h}h ${m}m`;
+    if (m > 0) return `reset in ${m}m`;
+    return 'reset in <1m';
+  }
+
+  function weeklyDay(nowMs) {
+    return new Date(weeklyStartKst(nowMs)).toISOString().slice(0, 10);
+  }
+
+  function weeklyNormalize(raw, nowMs) {
+    const week = weeklyDay(nowMs);
+    const done = new Set(raw && raw.week === week && Array.isArray(raw.done) ? raw.done : []);
+    return { week, done: WEEKLY_ITEMS.map(([id]) => id).filter((id) => done.has(id)) };
+  }
+
+  function loadWeekly(nowMs) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(WEEKLY_KEY) || 'null'); } catch (err) { saved = null; }
+    return weeklyNormalize(saved, nowMs);
+  }
+
+  function saveWeekly(week) {
+    try { localStorage.setItem(WEEKLY_KEY, JSON.stringify(week)); } catch (err) { /* storage blocked */ }
+  }
+
+  function weeklyLine(done) {
+    const left = WEEKLY_ITEMS.length - done;
+    if (left <= 0) return `all done this week · next reset at ${weeklyResetText()}`;
+    return `${done} of ${WEEKLY_ITEMS.length} done · ${left} left`;
+  }
+
+  function toggleWeekly(id, nowMs) {
+    const week = loadWeekly(nowMs);
+    const rest = week.done.filter((x) => x !== id);
+    const next = week.done.includes(id) ? rest : [...week.done, id];
+    week.done = WEEKLY_ITEMS.map(([key]) => key).filter((key) => next.includes(key));
+    saveWeekly(week);
+    return week;
+  }
+
+  function paintWeeklyReset(nowMs) {
+    const el = $('#weeklyReset');
+    if (!el) return;
+    el.textContent = weeklyResetInText(nowMs);
+    el.title = 'time until the weekly reset (Monday 00:00 KST / Sunday 15:00 UTC)';
+  }
+
+  function paintWeekly(nowMs) {
+    const list = $('#weeklyList');
+    if (!list) return;
+    const week = loadWeekly(nowMs);
+    weeklyShownWeek = week.week;
+    const done = new Set(week.done);
+    list.innerHTML = WEEKLY_ITEMS.map(([id, label]) => {
+      const on = done.has(id);
+      return `<button class="daily-item${on ? ' done' : ''}" type="button" data-item="${esc(id)}" aria-pressed="${on ? 'true' : 'false'}">`
+        + `<span class="daily-box" aria-hidden="true"></span><span class="daily-label">${esc(label)}</span></button>`;
+    }).join('');
+    const pill = $('#weeklyPill');
+    if (pill) pill.textContent = `${week.done.length}/${WEEKLY_ITEMS.length}`;
+    const line = $('#weeklyLine');
+    if (line) {
+      line.textContent = weeklyLine(week.done.length);
+      line.title = 'Cookie Run: Kingdom resets every Monday at 00:00 KST (Sunday 15:00 UTC)';
+    }
+    const bar = $('#weeklyBar');
+    if (bar) bar.style.width = `${Math.round((week.done.length / WEEKLY_ITEMS.length) * 100)}%`;
+    paintWeeklyReset(nowMs);
+  }
+
+  function refreshWeekly() {
+    const week = weeklyDay();
+    if (week !== weeklyShownWeek) paintWeekly();
+    else paintWeeklyReset();
+  }
+
+  if ($('#weeklyList')) {
+    $('#weeklyList').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('.daily-item');
+      if (!btn) return;
+      const before = loadWeekly().done.length;
+      const week = toggleWeekly(btn.dataset.item);
+      paintWeekly();
+      if (week.done.length === WEEKLY_ITEMS.length && before < WEEKLY_ITEMS.length) toast('weekly checklist complete', 'ok');
+      else if (week.done.length < WEEKLY_ITEMS.length && before === WEEKLY_ITEMS.length) toast(`${WEEKLY_ITEMS.length - week.done.length} weekly left`, 'ok');
+    });
+    $('#btnWeeklyReset').addEventListener('click', () => {
+      saveWeekly({ week: weeklyDay(), done: [] });
+      paintWeekly();
+      toast('weekly checklist reset', 'ok');
+    });
+  }
+
   /* ── command palette (Ctrl+K) ────────────────────────────────── */
   const PALETTE_VIEWS = [
     ['control', 'control view', '1'],
@@ -5281,6 +5461,7 @@
   initMode();
   setView('control');
   paintDaily();
+  paintWeekly();
   loadAppInfo();
   updateLogCounts();
   loadUpdate(false);
@@ -5291,6 +5472,7 @@
   setInterval(() => { if (!document.hidden) pollEvents(); }, 800);
   setInterval(() => { if (!document.hidden) autoCheckUpdate(false); }, UPDATE_EVERY_MS);
   setInterval(refreshDaily, 60000);
+  setInterval(refreshWeekly, 60000);
   window.addEventListener('focus', () => autoCheckUpdate(false));
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

@@ -262,15 +262,15 @@ def test_ui_hooks_for_tap_pick_crop_and_probe_use():
 
 
 def test_version_and_docs_for_1_87_0():
-    assert __version__ == "1.100.0"
-    assert 'version = "1.100.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.101.0"
+    assert 'version = "1.101.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.87.0" in changelog and "Tap the live screen" in changelog
-    assert BUNDLED[0]["version"] == "1.100.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.100.0", "1.99.0", "1.98.0", "1.97.0"]
+    assert BUNDLED[0]["version"] == "1.101.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.101.0", "1.100.0", "1.99.0", "1.98.0"]
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "POST | `/api/device/tap`" in readme
-    assert "CRK-Wraith-Setup-1.100.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.101.0.exe" in readme
     assert "crop template" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "device_tap" in agents
