@@ -1955,3 +1955,24 @@ select.input option { background: var(--panel); color: var(--text); }
 /* ── 1.99.0: MuMu instances row ───────────────────────────────── */
 .mumu-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .mumu-row .muted { font-size: 11.5px; overflow-wrap: anywhere; }
+
+/* ── 1.100.0: command palette, MuMu tips, tray hint ───────────── */
+.palette { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px; background: rgba(4, 6, 10, 0.72); }
+.palette[hidden] { display: none; }
+.palette-box { width: min(560px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; animation: palette-in 160ms ease-out; }
+@keyframes palette-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
+.palette-input { width: 100%; font-size: 14px; padding: 10px 12px; }
+.palette-list { max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.palette-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 8px 10px; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.palette-row:hover, .palette-row.active { background: var(--panel-2); }
+.palette-row.active { outline: 1px solid var(--line); }
+.palette-row .palette-hint { color: var(--dim); font-family: var(--mono); font-size: 11px; }
+.palette-empty { padding: 10px; color: var(--muted); font-size: 12px; }
+.palette-foot { font-size: 11px; text-align: right; }
+.mumu-tips { margin-top: 8px; font-size: 11.5px; }
+.mumu-tips summary { cursor: pointer; color: var(--muted); }
+.mumu-tips summary:hover { color: var(--text); }
+.mumu-tips-list { margin: 6px 0 0 16px; padding: 0; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .palette-box { animation: none; }
+}

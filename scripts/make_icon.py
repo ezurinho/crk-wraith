@@ -1,9 +1,12 @@
-"""Draw the CRK Wraith app icon: a warm cookie on a dark rounded square.
+"""Draw the CRK Wraith app icons: a warm cookie on a dark rounded square.
 
     python scripts/make_icon.py
 
-Writes assets/icon.ico (16, 24, 32, 48, 64, 128, 256 px) and assets/icon.png
-(256 px). The installer, the exe and the window shortcuts use the .ico.
+Writes assets/icon.ico (16, 24, 32, 48, 64, 128, 256 px), assets/icon.png
+(256 px), and the tray state icons assets/icon-running.ico (green dot) and
+assets/icon-paused.ico (amber dot). The installer, the exe and the window
+shortcuts use the plain .ico; the tray swaps to the state icons while a run
+is active.
 """
 from __future__ import annotations
 
@@ -20,9 +23,13 @@ COOKIE = (245, 166, 35, 255)
 COOKIE_LIGHT = (255, 196, 92, 255)
 CHIP = (122, 72, 18, 255)
 EYE = (28, 20, 12, 255)
+BADGES = {
+    "running": (52, 211, 153, 255),
+    "paused": (251, 191, 36, 255),
+}
 
 
-def draw_icon(size: int = 256) -> Image.Image:
+def draw_icon(size: int = 256, badge: str | None = None) -> Image.Image:
     scale = 4
     big = size * scale
     img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
@@ -43,6 +50,13 @@ def draw_icon(size: int = 256) -> Image.Image:
     for dx in (-0.24, 0.24):
         px, py = cx + int(r * dx), cy + int(r * 0.02)
         draw.ellipse((px - eye_r, py - eye_r, px + eye_r, py + eye_r), fill=EYE)
+    color = BADGES.get(badge or "")
+    if color:
+        bx, by = int(big * 0.78), int(big * 0.78)
+        br = int(big * 0.17)
+        ring = max(2, int(big * 0.045))
+        draw.ellipse((bx - br - ring, by - br - ring, bx + br + ring, by + br + ring), fill=BG)
+        draw.ellipse((bx - br, by - br, bx + br, by + br), fill=color)
     return img.resize((size, size), Image.LANCZOS)
 
 
@@ -51,7 +65,10 @@ def main() -> int:
     frames = [draw_icon(size) for size in SIZES]
     frames[-1].save(ASSETS / "icon.png")
     frames[-1].save(ASSETS / "icon.ico", format="ICO", sizes=[(s, s) for s in SIZES])
-    print(f"OK: assets/icon.ico ({len(SIZES)} sizes) and assets/icon.png")
+    for name in BADGES:
+        state_frames = [draw_icon(size, name) for size in SIZES]
+        state_frames[-1].save(ASSETS / f"icon-{name}.ico", format="ICO", sizes=[(s, s) for s in SIZES])
+    print(f"OK: assets/icon.ico ({len(SIZES)} sizes), assets/icon.png and the running / paused tray icons")
     return 0
 
 

@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.100.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "command palette: Ctrl+K searches every action and view, arrow keys move, enter runs",
+            "tray icon shows the engine state: green dot running, amber dot paused; the window title says it too",
+            "fixed: the taskbar progress and wake find the real window, not the hidden tray window; 16 dailies",
+        ],
+    },
+    {
         "version": "1.99.0",
         "date": "2026-12-23",
         "bullets": [
@@ -80,15 +89,6 @@ BUNDLED: list[dict] = [
         "date": "2026-12-23",
         "bullets": [
             "fixed: the today goal bar shows at least 1% once today has taps, so small progress is visible",
-        ],
-    },
-    {
-        "version": "1.93.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "desktop app by default: native window, saved size, one window per PC, app icon and a startup error box",
-            "new App card with a start with Windows toggle; --background starts the window minimized",
-            "daily checklist adds daily bounties and the wish tree (13 items), plus a collect preset",
         ],
     },
     {

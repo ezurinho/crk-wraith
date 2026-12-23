@@ -3053,6 +3053,11 @@
 
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
+      if ($('#palette') && !$('#palette').hidden) {
+        ev.preventDefault();
+        closePalette();
+        return;
+      }
       const search = $('#logSearch');
       if (search && document.activeElement === search) {
         if (search.value) {
@@ -3078,6 +3083,12 @@
         else if (wasTap) toast('tap mode off');
         else if (wasSwipe) toast('swipe mode off');
       }
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && String(ev.key).toLowerCase() === 'k') {
+      ev.preventDefault();
+      if ($('#palette') && $('#palette').hidden) openPalette();
+      else closePalette();
       return;
     }
     if ((ev.ctrlKey || ev.metaKey) && String(ev.key).toLowerCase() === 's') {
@@ -4892,6 +4903,8 @@
     ['quests', 'daily quests'],
     ['shop', 'free shop pulls'],
     ['gifts', 'friend gifts'],
+    ['wafflephone', 'wafflephone daily gifts'],
+    ['workshop', 'gift workshop crafts'],
     ['guild', 'guild check-in'],
     ['arena', 'arena tickets'],
     ['battle', 'guild battle'],
@@ -5027,9 +5040,139 @@
     });
   }
 
+  /* ── command palette (Ctrl+K) ────────────────────────────────── */
+  const PALETTE_VIEWS = [
+    ['control', 'control view', '1'],
+    ['actions', 'actions view', '2'],
+    ['templates', 'templates view', '3'],
+    ['speed', 'speed view', '4'],
+  ];
+
+  function clickIf(id) {
+    const el = $(id);
+    if (el && !el.disabled) el.click();
+  }
+
+  function paletteCommands() {
+    const eng = state.snapshot && state.snapshot.engine;
+    const running = !!(eng && eng.running);
+    const list = [
+      { label: running ? 'stop the engine' : 'start the engine', hint: 'ctrl + enter', run: () => clickIf(running ? '#btnStop' : '#btnStart') },
+      { label: 'pause or resume the engine', hint: 'p', run: () => clickIf('#btnPause') },
+      { label: 'finish this run', hint: 'f', run: () => clickIf('#btnFinish') },
+      { label: 'run the routine once', hint: 'r', run: () => clickIf('#btnRunRoutine') },
+      { label: 'connect to MuMu', hint: '', run: () => clickIf('#btnConnect') },
+      { label: 'auto connect', hint: '', run: () => clickIf('#btnAutoConnect') },
+      { label: 'scan the MuMu ports', hint: '', run: () => clickIf('#btnScanPorts') },
+      { label: 'find MuMu instances', hint: '', run: () => clickIf('#btnMumuInstances') },
+      { label: 'open the game', hint: '', run: () => clickIf('#btnOpenGame') },
+      { label: 'probe the current frame', hint: '', run: () => clickIf('#btnProbe') },
+      { label: 'save the config', hint: 'ctrl + s', run: () => clickIf('#btnSaveConfig') },
+      { label: 'reset the draft', hint: '', run: () => clickIf('#btnResetDraft') },
+      { label: 'toggle advanced mode', hint: '', run: () => clickIf('#btnMode') },
+      { label: 'toggle the rgb theme', hint: '', run: () => clickIf('#btnTheme') },
+      { label: 'open the update panel', hint: 'u', run: () => setUpdateOpen($('#updatePanel').hidden) },
+      { label: 'open the shortcut list', hint: '?', run: () => setShortcutOpen($('#shortcutPanel').hidden) },
+      { label: 'copy the run report', hint: '', run: () => clickIf('#btnCopyReport') },
+      { label: 'download the run report', hint: '', run: () => clickIf('#btnReport') },
+      { label: 'download the report as html', hint: '', run: () => clickIf('#btnReportHtml') },
+      { label: 'backup zip', hint: '', run: () => clickIf('#btnBackup') },
+      { label: 'open the data folder', hint: '', run: () => clickIf('#btnOpenHome') },
+      { label: 'copy the log', hint: '', run: () => clickIf('#btnLogCopy') },
+      { label: 'download the log', hint: '', run: () => clickIf('#btnLogExport') },
+      { label: 'clear the log', hint: '', run: () => clickIf('#btnClearLog') },
+    ];
+    for (const [view, label, hint] of PALETTE_VIEWS) {
+      list.push({
+        label,
+        hint,
+        run: () => {
+          if (view === 'control' || state.mode === 'advanced') setView(view);
+          else toast('switch to advanced mode for this view');
+        },
+      });
+    }
+    return list;
+  }
+
+  let paletteRows = [];
+  let paletteIndex = 0;
+
+  function renderPalette(query) {
+    const q = String(query || '').trim().toLowerCase();
+    const all = paletteCommands();
+    paletteRows = q ? all.filter((c) => c.label.toLowerCase().includes(q)) : all;
+    if (paletteIndex >= paletteRows.length) paletteIndex = Math.max(0, paletteRows.length - 1);
+    const list = $('#paletteList');
+    if (!list) return;
+    if (!paletteRows.length) {
+      list.innerHTML = '<div class="palette-empty">no command matches</div>';
+      return;
+    }
+    list.innerHTML = paletteRows.map((c, i) => (
+      `<button class="palette-row${i === paletteIndex ? ' active' : ''}" type="button" role="option" data-index="${i}" aria-selected="${i === paletteIndex ? 'true' : 'false'}">` +
+      `<span>${esc(c.label)}</span>${c.hint ? `<span class="palette-hint">${esc(c.hint)}</span>` : ''}</button>`
+    )).join('');
+  }
+
+  function setPaletteIndex(next) {
+    if (!paletteRows.length) return;
+    paletteIndex = (next + paletteRows.length) % paletteRows.length;
+    renderPalette($('#paletteInput').value);
+    const active = $('#paletteList .palette-row.active');
+    if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+  }
+
+  function openPalette() {
+    const box = $('#palette');
+    if (!box) return;
+    box.hidden = false;
+    paletteIndex = 0;
+    const input = $('#paletteInput');
+    input.value = '';
+    renderPalette('');
+    input.focus();
+  }
+
+  function closePalette() {
+    const box = $('#palette');
+    if (!box || box.hidden) return;
+    box.hidden = true;
+    const input = $('#paletteInput');
+    if (input) input.blur();
+  }
+
+  function runPalette(index) {
+    const cmd = paletteRows[index];
+    if (!cmd) return;
+    closePalette();
+    try { cmd.run(); } catch (err) { toast(err.message, 'err'); }
+  }
+
+  if ($('#palette')) {
+    $('#paletteInput').addEventListener('input', (ev) => {
+      paletteIndex = 0;
+      renderPalette(ev.target.value);
+    });
+    $('#paletteInput').addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); setPaletteIndex(paletteIndex + 1); }
+      else if (ev.key === 'ArrowUp') { ev.preventDefault(); setPaletteIndex(paletteIndex - 1); }
+      else if (ev.key === 'Enter') { ev.preventDefault(); runPalette(paletteIndex); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePalette(); }
+    });
+    $('#paletteList').addEventListener('click', (ev) => {
+      const row = ev.target.closest('.palette-row');
+      if (row) runPalette(Number(row.dataset.index));
+    });
+    $('#palette').addEventListener('mousedown', (ev) => {
+      if (ev.target === $('#palette')) closePalette();
+    });
+  }
+
   const SHORTCUTS = [
     ['ctrl + enter', 'start or stop the engine'],
     ['ctrl + s', 'save the config'],
+    ['ctrl + k', 'open the command palette'],
     ['r', 'run the routine once'],
     ['p', 'pause or resume the engine'],
     ['f', 'finish this run (stop after it ends)'],

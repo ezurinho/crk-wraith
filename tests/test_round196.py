@@ -533,13 +533,13 @@ def test_ui_check_covers_round_196():
 
 
 def test_research_note_and_docs_for_1_96_0():
-    assert __version__ == "1.99.0"
-    assert 'version = "1.99.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.100.0"
+    assert 'version = "1.100.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.96.0" in changelog and "Start delay" in changelog and "Skip this version" in changelog
     assert "Sound when a run ends" in changelog and "Ctrl+Alt+R" in changelog
-    assert BUNDLED[0]["version"] == "1.99.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.99.0", "1.98.0", "1.97.0", "1.96.0"]
+    assert BUNDLED[0]["version"] == "1.100.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.100.0", "1.99.0", "1.98.0", "1.97.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.89.0" for e in BUNDLED)
     note = ROOT / "docs" / "research" / "round-1.96.0.md"
@@ -549,7 +549,7 @@ def test_research_note_and_docs_for_1_96_0():
                    "learn.microsoft.com", "sourceforge.net", "stackoverflow.com"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.99.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.100.0.exe" in readme
     assert "What 1.96.0 changes" in readme
     assert "docs/research/round-1.96.0.md" in readme
     assert "start_delay_s" in readme and "launch_on_start" in readme and "skipped_version" in readme

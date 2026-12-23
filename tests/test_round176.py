@@ -187,8 +187,12 @@ def test_web_has_the_full_auto_toggle():
     assert "#fullAutoState" in js
 
 
+def _ver(text: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in text.split("."))
+
+
 def test_version_and_bundled_changelog_start_with_1_76_0():
-    assert __version__ >= "1.76.0"
+    assert _ver(__version__) >= _ver("1.76.0")
     assert BUNDLED[0]["version"] == __version__
     entry_176 = next(e for e in BUNDLED if e["version"] == "1.76.0")
     assert any("full auto" in b.lower() for b in entry_176["bullets"])

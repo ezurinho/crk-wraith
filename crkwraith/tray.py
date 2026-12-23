@@ -126,7 +126,16 @@ def notify_text(event: str, reason: str, taps: int, runtime_s: float = 0.0) -> t
     return title, " · ".join(bits)
 
 
-def icon_path() -> Path | None:
+def state_icon_name(running: bool, paused: bool) -> str:
+    """Tray icon file stem for the engine state: icon-paused, icon-running or icon."""
+    if running and paused:
+        return "icon-paused"
+    if running:
+        return "icon-running"
+    return "icon"
+
+
+def icon_path(name: str = "icon") -> Path | None:
     """The app icon shipped beside the package or inside the frozen bundle."""
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
@@ -135,8 +144,11 @@ def icon_path() -> Path | None:
         root = Path(sys.executable).resolve().parent / "_internal"
     else:
         root = Path(__file__).resolve().parent.parent
-    path = root / "assets" / "icon.ico"
-    return path if path.is_file() else None
+    path = root / "assets" / f"{name}.ico"
+    if path.is_file():
+        return path
+    plain = root / "assets" / "icon.ico"
+    return plain if plain.is_file() else None
 
 
 if os.name == "nt":
@@ -279,6 +291,7 @@ class TrayIcon:
         self._hwnd = None
         self._hicon = None
         self._own_icon = False
+        self._icon_name = "icon"
         self._wndproc = None
         self._taskbar_msg = 0
         self._last_tip = ""
@@ -349,11 +362,12 @@ class TrayIcon:
             return False
 
     def refresh_tooltip(self) -> None:
-        """Update the tooltip text from the engine state when it changed."""
+        """Update the tooltip text and the state icon from the engine state when they changed."""
         hwnd = self._hwnd
         if not hwnd or not supported():
             return
         state = self._state()
+        self._sync_icon(state)
         today = state.get("today")
         goal = state.get("goal")
         tip = tooltip_text(bool(state.get("running")), bool(state.get("paused")), int(state.get("taps") or 0),
@@ -369,6 +383,46 @@ class TrayIcon:
                 shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
         except Exception:
             pass
+
+    def _sync_icon(self, state: dict | None = None) -> bool:
+        """Swap the tray icon for the engine state: green dot running, amber dot paused."""
+        if self.icon:
+            return False
+        state = state if state is not None else self._state()
+        name = state_icon_name(bool(state.get("running")), bool(state.get("paused")))
+        if name == self._icon_name:
+            return False
+        hwnd = self._hwnd
+        path = icon_path(name)
+        if not hwnd or not path or not supported():
+            return False
+        try:
+            handle = user32.LoadImageW(None, str(path), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE)
+            if not handle:
+                return False
+            with self._lock:
+                nid = self._nid(hwnd, NIF_ICON)
+                nid.hIcon = handle
+                ok = bool(shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid)))
+            if not ok:
+                try:
+                    user32.DestroyIcon(handle)
+                except Exception:
+                    pass
+                return False
+            old = self._hicon
+            was_own = self._own_icon
+            self._hicon = handle
+            self._icon_name = name
+            self._own_icon = True
+            if was_own and old and old != handle:
+                try:
+                    user32.DestroyIcon(old)
+                except Exception:
+                    pass
+            return True
+        except Exception:
+            return False
 
     # -- internals -----------------------------------------------------
     def _nid(self, hwnd, flags: int):
@@ -555,6 +609,7 @@ class TrayIcon:
             self._hwnd = hwnd
             self._taskbar_msg = user32.RegisterWindowMessageW("TaskbarCreated")
             self._hicon = self._load_icon()
+            self._icon_name = "icon"
             added = False
             for _ in range(4):
                 if self._add_icon():
@@ -583,4 +638,5 @@ class TrayIcon:
                     pass
             self._hicon = None
             self._own_icon = False
+            self._icon_name = "icon"
 
