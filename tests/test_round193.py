@@ -1,5 +1,5 @@
 """crk-wraith 1.93.0: desktop app by default, app icon, single instance, window memory,
-start with Windows, startup error box, App card, thirteen dailies and the collect preset."""
+start with Windows, startup error box, App card, fourteen dailies and the collect preset."""
 
 from __future__ import annotations
 
@@ -298,7 +298,7 @@ def test_state_app_info_and_autostart_route(tmp_path):
     client = TestClient(create_app(state))
     try:
         info = client.get("/api/app").json()
-        assert info["version"] == __version__ == "1.98.0"
+        assert info["version"] == __version__ == "1.99.0"
         assert info["mode"] == "demo" and info["home"] == str(tmp_path)
         assert info["autostart"]["enabled"] is False and info["autostart"]["supported"] is True
         assert "--background" in info["autostart"]["command"]
@@ -351,20 +351,20 @@ def test_app_card_ui_hooks():
         assert hook in layer, hook
 
 
-def test_daily_checklist_has_thirteen_items_with_bounties_and_wishes():
+def test_daily_checklist_has_fourteen_items_with_bounties_and_wishes():
     js = _js()
     start = js.index("const DAILY_ITEMS = [")
     end = js.index("];", start)
     block = js[start:end]
     items = [line.strip() for line in block.splitlines() if line.strip().startswith("['")]
-    assert len(items) == 13, items
+    assert len(items) == 14, items
     order = [item.split("'")[1] for item in items]
     assert order == ["login", "energy", "quests", "shop", "gifts", "guild", "arena", "battle", "event",
-                     "fountain", "balloon", "bounties", "wishes"]
+                     "fountain", "balloon", "bounties", "super", "wishes"]
     assert "['bounties', 'daily bounties']," in block and "['wishes', 'wish tree']," in block
-    assert 'id="dailyPill">0/13<' in _html()
+    assert 'id="dailyPill">0/14<' in _html()
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "thirteen Cookie Run: Kingdom dailies" in readme
+    assert "fourteen Cookie Run: Kingdom dailies" in readme
     assert "daily bounties" in readme and "wish tree" in readme
 
 
@@ -424,7 +424,7 @@ def test_ui_check_covers_round_193():
         "start with Windows starts off and can be toggled",
         "start with Windows toggle turns on",
         "start with Windows toggle turns off",
-        "all thirteen ticked says all done today with the local reset time",
+        "all fourteen ticked says all done today with the local reset time",
         "preset picker lists the bundled collect preset with its action count",
     ):
         assert hook in ui, hook
@@ -442,18 +442,18 @@ def test_research_note_exists():
 
 
 def test_version_and_docs_for_1_93_0():
-    assert __version__ == "1.98.0"
-    assert 'version = "1.98.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.99.0"
+    assert 'version = "1.99.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.93.0" in changelog and "Desktop app" in changelog and "Start with Windows" in changelog
     assert "Collect preset" in changelog
     assert "## 1.93.1" in changelog and "Today goal bar" in changelog
-    assert BUNDLED[0]["version"] == "1.98.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.98.0", "1.97.0", "1.96.0", "1.95.0"]
+    assert BUNDLED[0]["version"] == "1.99.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.99.0", "1.98.0", "1.97.0", "1.96.0"]
     assert len(BUNDLED) == 12
     assert any(e["version"] == "1.77.0" for e in BUNDLED) and any(e["version"] == "1.74.0" for e in BUNDLED)
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.98.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.99.0.exe" in readme
     assert "What 1.93.0 changes" in readme and "What 1.93.1 changes" in readme
     assert "docs/research/round-1.93.0.md" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")

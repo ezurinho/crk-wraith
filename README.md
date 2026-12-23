@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.98.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-866%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.99.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-884%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.98.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.99.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current desktop app (1.98.0: finish from the tray or Ctrl+Alt+F, schedule profile select, connect on start toggle, p pause and f finish keys, finish button in the transport bar, recapture button on template cards, hidden window sleeps the preview and the polls, start delay countdown, launch game on start, sound when a run ends, skip this version in the update panel, Ctrl+Alt+R run routine hotkey, today's taps in the tray tooltip, what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with seven toggles, arena and guild presets, thirteen dailies with daily bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause / Finish, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
+*Renders are from the current desktop app (1.99.0: find MuMu instances in the Device card, taskbar progress for the daily goal, next run in the tray tooltip, Ctrl+S saves the config, finish from the tray or Ctrl+Alt+F, schedule profile select, connect on start toggle, p pause and f finish keys, finish button in the transport bar, recapture button on template cards, hidden window sleeps the preview and the polls, start delay countdown, launch game on start, sound when a run ends, skip this version in the update panel, Ctrl+Alt+R run routine hotkey, today's taps in the tray tooltip, what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with seven toggles, arena and guild presets, fourteen dailies with daily bounties, super bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause / Finish, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -24,7 +24,7 @@
 
 ![CRK Wraith daily checklist](docs/renders/daily-1440x900.png)
 
-*Daily checklist: the thirteen Cookie Run: Kingdom dailies, saved on this PC and reset at 00:00 KST (15:00 UTC), with a live reset countdown.*
+*Daily checklist: the fourteen Cookie Run: Kingdom dailies, saved on this PC and reset at 00:00 KST (15:00 UTC), with a live reset countdown.*
 
 ---
 
@@ -77,7 +77,11 @@ cropped PNGs need refreshing, never the engine.
 - **Desktop app** — `python -m crkwraith` opens the native window (WebView2) when pywebview is installed; `--web` serves the browser dashboard, `--no-browser` stays server-only and `--background` starts minimized. One window per PC (a second launch wakes the open window), the window size and position are saved in `config/window.json`, the exe and installer carry the cookie icon, and a frozen build that cannot open writes `startup-error.log` and shows a native message box. The App card shows the version, mode, data folder, saved window size and a `start with Windows` toggle (`GET /api/app`, `POST /api/app/autostart` with `{enabled}`; one HKCU Run value, no admin rights).
 - **Tray icon and close to tray** — a native Windows tray icon (no pystray, no new package) with a menu: open CRK Wraith, run routine once, start or stop engine, pause or resume, finish run (cancel finish while armed), quit. Left click opens the window, the tooltip follows the engine state (`idle`, `running · N taps`, `paused`, `finishing · N taps`) plus today's taps and the daily goal (`today 120/400`) and the icon comes back after Explorer restarts. Clicking the X hides the window to the tray and the bot keeps running; the tray menu **quit** and the updater exit hook really close the app. `--no-tray` turns the icon off.
 - **Global hotkeys** — `Ctrl+Alt+S` start or stop, `Ctrl+Alt+P` pause or resume, `Ctrl+Alt+F` finish this run (or cancel finish), `Ctrl+Alt+R` run the routine once and `Ctrl+Alt+O` show the window, from any app. The App card has a `global hotkeys` toggle and shows `in use by another app: …` when Windows refuses a key.
-- **Connect on start** — App card toggle `connect on start` (`connect_on_start` in `config/app.json`, default on): when the app opens it tries the last MuMu port (or 16384) in a background thread, so the window opens already connected; a failure logs `auto connect failed: …` and never blocks the start. `--autoconnect` still connects before the window opens.
+- **Connect on start** — App card toggle `connect on start` (`connect_on_start` in `config/app.json`, default on): when the app opens it asks MuMuManager for a running instance port (the last used port when it is one of them, else the main instance), falls back to the last MuMu port (or 16384), and tries 6 times, 5 s apart, while the emulator boots, so the window opens already connected; a failure logs `auto connect failed: …` and never blocks the start. `--autoconnect` still connects before the window opens.
+- **MuMu instances** — **find MuMu** in the Device card runs `MuMuManager.exe info -v all` (found through `CRK_WRAITH_MUMU_MANAGER` or the usual `Program Files\Netease\MuMuPlayer-12.0\shell` and `Program Files\Netease\MuMu\nx_main` folders) and lists every instance with its name, index, ADB port and state. A running instance reads `name · port · connect` and connects to that port; a stopped one reads `name · start`, starts with the game package (`require_package`) and polls until its `adb_port` shows up (`name is up on port N — click connect`). Every call runs hidden (`CREATE_NO_WINDOW`); `GET /api/mumu/instances` and `POST /api/mumu/launch` (`{index}`; 400 on a bad index or a failed start). Demo mode returns three fake instances (two running, one stopped).
+- **Taskbar progress** — while the engine runs the taskbar button shows progress toward the daily tap goal (or the max runtime when no goal is set), paused runs show the paused state, and an idle engine or a closed window clears the bar. `crkwraith/taskbar.py` wraps Windows `ITaskbarList3` (`SetProgressValue` / `SetProgressState`); a 1 s `crk-taskbar` thread in `desktop.py` applies it only when the value changes and swallows every COM failure.
+- **Next run in the tray tooltip** — when the engine is idle and the schedule is armed the tooltip reads `CRK Wraith — idle · next run in 12m · today 120/400` (`tray.next_run_text`: `45s`, `12m`, `1h`, `1h 5m`); running and paused keep their own text.
+- **Ctrl+S saves the config** — Ctrl+S / Cmd+S clicks **save config** when the draft is dirty, even while the cursor is in a field; the `?` shortcut list names it.
 - **Run end notify and always on top** — a tray balloon when a run ends on its own (`stopped`, `failure_limit`, `daily_goal`) while the window is hidden or minimized, and an `always on top` toggle that keeps the window over the emulator. Both live in the App card with `close to tray`, `global hotkeys` and `start with Windows`; the settings are saved in `config/app.json` (`POST /api/app/settings`).
 - **Open data folder** — one button in the App card opens `%LOCALAPPDATA%\crk-wraith` (or the repo home from source) in File Explorer (`POST /api/app/open-folder`; refused in demo mode).
 - **What's new after an update** — after the app updates, the Control view shows a `What's new in v1.95.0` card with up to three bullets from the bundled changelog and a **got it** button. It only shows when a previous version was already seen (`localStorage` `crk-seen-version` differs from the running version) and the version was not dismissed (`crk-whatsnew`); a fresh install just remembers the version.
@@ -113,7 +117,7 @@ Actions / Schedule / Config / History tables — no remote assets.
 - **Automatic update check** — the dashboard checks GitHub by itself on open, every 10 minutes, and when the window regains focus or the tab becomes visible again (throttled to one automatic check per minute). When a newer release exists the pill shows `update vX.Y.Z`, the tab title becomes `update vX.Y.Z · CRK Wraith`, and a toast says `update vX.Y.Z is out · open update`; when the version is current or the check fails nothing shows. The server caches the last good answer for 60 s (`update_info(..., use_cache=True)`), so focus bursts never burn the GitHub rate limit.
 - **Auto-update** — the app updates itself: on boot and every 10 minutes it asks GitHub for the latest release, downloads the right file (Setup exe when installed, source zip from source), checks the SHA-256 against the release checksum file and the GitHub API digest and size, checks the file contents, then installs and restarts. The installed app runs the Setup exe hidden from a PowerShell helper; source runs swap the app files with a hidden Python helper and keep user data, `.venv` and `.git`. A failed install rolls back to the old version; a bad file fails closed and is deleted. While the bot is running the update waits. The update panel has `update now` and shows the live state.
 - **Update button** — `update` opens a short changelog (newest four versions, max three bullets each) and the download link points at the real release asset plus `SHA256SUMS-crk.txt`; **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
-- **Daily checklist** — the card under Routine lists the thirteen Cookie Run: Kingdom dailies (login reward + mail, spend energy below cap, daily quests, free shop pulls, friend gifts, guild check-in, arena tickets, guild battle, event dailies, fountain reward, balloon expedition, daily bounties, wish tree). Click to tick; the line reads `2 of 13 done · 11 left` or `all done today · next reset at 09:00` (local time); the card head shows a live countdown (`reset in 2h 10m`) to the 00:00 KST / 15:00 UTC reset; saved in `localStorage` (`crk-daily-v1`) with the game day so a new day starts at the real reset; **reset** clears today. Local only, visible in Simple and Advanced.
+- **Daily checklist** — the card under Routine lists the fourteen Cookie Run: Kingdom dailies (login reward + mail, spend energy below cap, daily quests, free shop pulls, friend gifts, guild check-in, arena tickets, guild battle, event dailies, fountain reward, balloon expedition, daily bounties, super bounties, wish tree). Click to tick; the line reads `2 of 14 done · 12 left` or `all done today · next reset at 09:00` (local time); the card head shows a live countdown (`reset in 2h 10m`) to the 00:00 KST / 15:00 UTC reset; saved in `localStorage` (`crk-daily-v1`) with the game day so a new day starts at the real reset; **reset** clears today. Local only, visible in Simple and Advanced.
 - **Headless report** — `python -m crkwraith --report --home <dir>` prints the run report markdown for that home (config, actions, schedule, today, persisted run history, templates, stop frames) and exits 0; `--report-json` prints the same report as JSON and `--report-html` prints it as the
 standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
@@ -133,7 +137,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.98.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.99.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts with the cookie icon, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The app opens in its own native window (WebView2). No browser tab and no fixed port. One window per PC: opening it again brings the open window back. The window size and position are remembered.
 4. Open the **App** card in Control: `start with Windows` starts the app in the tray with Windows (one HKCU Run value, no admin rights), `close to tray` keeps the bot running when you click the X, `notify when a run ends` shows a tray message, `global hotkeys` turns on `Ctrl+Alt+S` / `Ctrl+Alt+P` / `Ctrl+Alt+O`, `always on top` pins the window and `open data folder` opens `%LOCALAPPDATA%\crk-wraith`.
@@ -547,6 +551,7 @@ its brightness.
 | Key | Action |
 |---|---|
 | `Ctrl+Enter` | Start / stop the engine |
+| `Ctrl+S` | Save the config (works while typing in a field) |
 | `1` – `4` | Control / Actions / Templates / Speed view |
 | `Esc` | Cancel template crop or ROI draw mode |
 | `Enter` (in the template name field) | Start a template capture |
@@ -619,6 +624,8 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | POST | `/api/device/connect` | `{ adb_path?, port? }` |
 | POST | `/api/device/tap` | One manual tap from the dashboard: `{x, y, hold_ms?}` → `{ok, x, y, hold_ms}`; clamps to the screen, logs `manual tap (x, y)` at tap level; 400 when no device is connected or the engine is running (a manual pause lets it through), 502 on adb failure |
 | POST | `/api/device/launch` | Open Cookie Run: Kingdom on the emulator (`adb shell monkey -p <require_package> -c android.intent.category.LAUNCHER 1`) → `{ok, package, detail}`; 400 with no device, 502 on adb failure |
+| GET | `/api/mumu/instances` | MuMu instances from `MuMuManager.exe info -v all` → `{manager, instances[{index, name, port, running, android, main, state}], error, demo}`; demo returns three fake rows |
+| POST | `/api/mumu/launch` | Start one MuMu instance (`control -v N launch -pkg <require_package>`) with `{index}` → `{ok, index}`; 400 on a bad index or a failed start |
 | POST | `/api/device/swipe` | One manual swipe from the dashboard: `{x1, y1, x2, y2, ms?}` → `{ok, x1, y1, x2, y2, ms}`; clamps both points to the screen, `ms` 1–5000 (default 300), logs `manual swipe (x1, y1) -> (x2, y2) · N ms` at tap level; 400 when no device is connected or the engine is running, 502 on adb failure |
 | GET | `/api/frame` | Current frame, JPEG |
 | GET | `/api/stream` | MJPEG live feed |
@@ -710,19 +717,20 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 866 tests
+python -m pytest -q   # 884 tests
 ```
 
-866 tests across fifty-six files:
+884 tests across fifty-seven files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round199.py` | 18 | MuMu info parsing, manager lookup, list/launch args and errors, demo and real state rows with logs, routes, port preference, auto connect retries, CLI retries, tray next run text, taskbar progress state, the COM object on Windows, the taskbar spec and loop, desktop next run and taskbar wiring, UI hooks, ui_check coverage, research note and docs |
 | `tests/test_round198.py` | 14 | tray finish menu/tooltip/hotkey/handlers, desktop finish toggle, schedule profile config round trip, schedule tick loads the profile and keeps schedule settings, missing and blank profile, connect on start setting/route/auto_connect/cli hook, UI hooks, ui_check coverage, research note and docs |
 | `tests/test_round197.py` | 15 | finish toggle/cancel/wait/stop-after-run/start-clear, full auto finish after the pass and keeps going after a hand stop, finish with no engine or an idle engine, state flag round trip, finish route, transport button hooks, hidden preview sleep hooks, recapture card hooks, ui_check coverage, research note and docs |
 | `tests/test_round196.py` | 20 | config round trip and clamp for `start_delay_s` / `launch_on_start`, engine start countdown and stop cancel, launch on start on/off/failure, routine launch, app settings sound and skipped version, `set_app_settings` skip/unskip/sound, `/api/update` skipped flags, updater auto loop skipping and installing, routine hotkey and tooltip today, hotkey dispatch, desktop sound beep and demo silence, desktop engine state today/goal, UI hooks, ui_check coverage, research note and docs |
 | `tests/test_round195.py` | 14 | `Device.launch_game` shell args, demo launch, `/api/device/launch` 200/400/502 and log line, `require_package` used, tray menu routine item, tray handlers, desktop tray run routine once and failure log, start with Windows hides on shown, what's new and get started UI hooks, ui_check coverage, render script, research note, version and docs |
 | `tests/test_round194.py` | 20 | app settings defaults/normalise/round-trip, tray menu/tooltip/notify helpers, Win32 struct sizes and icon, tray start off Windows, window control show/hide/on top/quit, `/api/app` desktop block, `/api/app/settings` 200/400/422 and log lines, settings applied to window and tray, `/api/app/open-folder` demo 400 and Windows open, desktop tray wiring (open, start, pause, stop), close to tray cancels the close and quit destroys, closing without tray or setting, run end notify only when hidden and only for run end events, tray skipped in demo and with `--no-tray`, CLI `--no-tray`, arena and guild presets, App card UI hooks, ui_check coverage, research note, version and docs |
-| `tests/test_round193.py` | 20 | autostart command for exe and source, memory backend, fail-closed writes, window state defaults/clamp/round-trip/corrupt file, single-instance file lock and Windows mutex, desktop restores and saves window state through events, second launch wakes the window, startup error log and box, desktop main reports errors and honors `--web`, CLI desktop default and flags, `/api/app` and `/api/app/autostart` 200/400/422 and log lines, App card UI hooks, thirteen dailies, today goal bar shows 1% for small progress, collect preset, icon and build hooks, ui_check coverage, research note, version and docs |
-| `tests/test_round192.py` | 16 | `stop_at_daily_goal` config, `stop_kind` mapping, engine stops at the goal with the `stopped` event, toggle off / below goal / broken taps callable keep running, state wires `taps_today`, engine delete one run keeps the others and the journal, state delete route 200/404/422 and log line, delete UI hooks, reset countdown hooks, thirteen items with fountain, balloon, bounties and wishes, `/` shortcut and Esc clear, `_goal_tick` sends once without the dashboard, stop at goal UI hooks, ui_check coverage, research note, version and docs |
+| `tests/test_round193.py` | 20 | autostart command for exe and source, memory backend, fail-closed writes, window state defaults/clamp/round-trip/corrupt file, single-instance file lock and Windows mutex, desktop restores and saves window state through events, second launch wakes the window, startup error log and box, desktop main reports errors and honors `--web`, CLI desktop default and flags, `/api/app` and `/api/app/autostart` 200/400/422 and log lines, App card UI hooks, fourteen dailies, today goal bar shows 1% for small progress, collect preset, icon and build hooks, ui_check coverage, research note, version and docs |
+| `tests/test_round192.py` | 16 | `stop_at_daily_goal` config, `stop_kind` mapping, engine stops at the goal with the `stopped` event, toggle off / below goal / broken taps callable keep running, state wires `taps_today`, engine delete one run keeps the others and the journal, state delete route 200/404/422 and log line, delete UI hooks, reset countdown hooks, fourteen items with fountain, balloon, bounties, super bounties and wishes, `/` shortcut and Esc clear, `_goal_tick` sends once without the dashboard, stop at goal UI hooks, ui_check coverage, research note, version and docs |
 | `tests/test_round191.py` | 13 | game reset daily checklist (00:00 KST / 15:00 UTC, local reset time, thirteen items with friend gifts, fountain, balloon, bounties and wishes), log search hooks and CSS layer, `daily_goal` webhook config/payload/once-per-day/restart/subscription, today summary keys unchanged, daily goal UI hooks and toast, ui_check coverage, research note, version and docs |
 | `tests/test_round190.py` | 11 | 1.90.0 CSS layer hooks, no banned effects, every `var()` defined, old variable aliases, laptop and phone rules, state and motion rules, render script fixes, ui_check hooks, research note, version and docs |
 | `tests/test_round189.py` | 16 | swipe: manual swipe clamp/log/refusals/route errors, `Device.swipe` shell args, `FrameHub.swipe` fallback, action swipe config round-trip and clamp, engine fires a swipe instead of a tap, probe swipe target; macros: store round-trip and validation, `run_macro` taps/swipes/delays/loops/speed/stop/error, routes save/play/stop/delete, play refused while the engine runs; UI hooks, dead full auto check gone, version and docs |
@@ -897,6 +905,16 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.99.0 changes
+
+- **MuMu instances** — the Device card has a **find MuMu** button that asks `MuMuManager.exe info -v all` for every instance: a running one shows `name · port · connect` and connects to that port; a stopped one shows `name · start`, starts with the game package and polls until its ADB port shows up. `GET /api/mumu/instances` and `POST /api/mumu/launch`; demo mode returns three fake rows.
+- **Connect on start retries** — the background connect asks MuMuManager for a running instance port first (last used port, else the main instance), falls back to the last port / 16384, and tries 6 times, 5 s apart, while the emulator boots.
+- **Taskbar progress** — while the engine runs the taskbar button shows progress toward the daily tap goal (or the max runtime), paused runs show the paused state, and an idle engine clears the bar (`crkwraith/taskbar.py`, Windows `ITaskbarList3`).
+- **Next run in the tray tooltip** — an idle armed schedule reads `CRK Wraith — idle · next run in 12m · today 120/400`.
+- **Ctrl+S saves the config** — works while the cursor is in a field; the `?` shortcut list names it.
+- **Daily checklist** — adds `super bounties` from the December 16 update (fourteen items).
+- **Tests** — `tests/test_round199.py` (18 tests); 884 tests across fifty-seven files. Research note: [docs/research/round-1.99.0.md](docs/research/round-1.99.0.md).
 
 ## What 1.98.0 changes
 

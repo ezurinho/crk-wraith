@@ -372,13 +372,15 @@ def test_state_auto_connect_never_raises(tmp_path):
         demo.shutdown()
     state = AppState(tmp_path)
     try:
-        def boom():
+        state._mumu_port = lambda: None
+
+        def boom(port=None):
             raise StateError("adb not found — install MuMu or set CRK_WRAITH_ADB")
 
         state.connect = boom
         assert state.auto_connect() is False
         assert any("auto connect failed: adb not found" in ev["text"] for ev in state.log.since(0)[1])
-        state.connect = lambda: {"connected": True}
+        state.connect = lambda port=None: {"connected": True}
         assert state.auto_connect() is True
     finally:
         state.shutdown()
@@ -443,13 +445,13 @@ def test_ui_check_covers_round_198():
 
 
 def test_research_note_and_docs_for_1_98_0():
-    assert __version__ == "1.98.0"
-    assert 'version = "1.98.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.99.0"
+    assert 'version = "1.99.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.98.0" in changelog and "Tray and hotkey finish" in changelog
     assert "Schedule profile" in changelog and "Connect on start" in changelog
-    assert BUNDLED[0]["version"] == "1.98.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.98.0", "1.97.0", "1.96.0", "1.95.0"]
+    assert BUNDLED[0]["version"] == "1.99.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.99.0", "1.98.0", "1.97.0", "1.96.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.91.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -460,7 +462,7 @@ def test_research_note_and_docs_for_1_98_0():
                    "store.steampowered.com"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.98.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.99.0.exe" in readme
     assert "What 1.98.0 changes" in readme
     assert "docs/research/round-1.98.0.md" in readme
     assert "schedule_profile" in readme and "connect_on_start" in readme and "Ctrl+Alt+F" in readme

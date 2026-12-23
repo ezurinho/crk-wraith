@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.99.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "find MuMu instances with MuMuManager: connect to a running one or start a stopped one",
+            "connect on start asks MuMuManager for the running port and keeps trying while it boots",
+            "taskbar progress for the daily goal or max runtime, next run in the tray tooltip, Ctrl+S saves",
+        ],
+    },
+    {
         "version": "1.98.0",
         "date": "2026-12-23",
         "bullets": [
@@ -80,15 +89,6 @@ BUNDLED: list[dict] = [
             "desktop app by default: native window, saved size, one window per PC, app icon and a startup error box",
             "new App card with a start with Windows toggle; --background starts the window minimized",
             "daily checklist adds daily bounties and the wish tree (13 items), plus a collect preset",
-        ],
-    },
-    {
-        "version": "1.92.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "stop at daily goal: end the run when today's taps reach the daily tap goal",
-            "delete one finished run from the run detail; the other runs stay",
-            "daily card shows a live reset countdown, adds fountain and balloon, and / searches the log",
         ],
     },
     {

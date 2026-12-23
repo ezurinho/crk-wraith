@@ -137,7 +137,7 @@ def test_auto_card_has_left_today_cell_and_version():
     assert "f.budget_left" in app
     assert "set('#autoLeft', f.budget_left || 'unlimited');" in app
     assert "autoLeft" in check and "budget_left" in check
-    assert __version__ == "1.98.0"
+    assert __version__ == "1.99.0"
 
 
 if __name__ == "__main__":

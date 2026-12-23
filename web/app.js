@@ -2163,25 +2163,141 @@
     ).join('');
   }
 
+  async function connectPort(port) {
+    const adbInfo = await api('/api/adb');
+    const dev = await api('/api/device/connect', { method: 'POST', body: { port, adb_path: adbInfo.adb_path } });
+    $('#portInput').value = String(port);
+    toast(`connected ${dev.serial} · ${dev.width}×${dev.height}`, 'ok');
+    await pollState();
+    await pollEvents();
+    return dev;
+  }
+
   if ($('#scanList')) $('#scanList').addEventListener('click', async (ev) => {
     const btn = ev.target.closest('.scan-pick');
     if (!btn || btn.disabled) return;
     const port = Number(btn.dataset.port);
     btn.disabled = true;
     try {
-      const adbInfo = await api('/api/adb');
-      const dev = await api('/api/device/connect', { method: 'POST', body: { port, adb_path: adbInfo.adb_path } });
-      $('#portInput').value = String(port);
+      const dev = await connectPort(port);
       const hint = $('#scanHint');
       if (hint) {
         hint.hidden = false;
         hint.textContent = `connected to port ${port} · ${dev.width}×${dev.height}`;
       }
-      toast(`connected ${dev.serial} · ${dev.width}×${dev.height}`, 'ok');
-      await pollState();
-      await pollEvents();
     } catch (err) {
       toast(err.message, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  /* ── 1.99.0: MuMu instances through MuMuManager ─────────────── */
+  function renderMumuList(data) {
+    const box = $('#mumuList');
+    if (!box) return;
+    const rows = (data && data.instances) || [];
+    if (!rows.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const cur = state.snapshot && state.snapshot.device ? Number(state.snapshot.device.port || 0) : 0;
+    box.hidden = false;
+    box.innerHTML = rows.map((row) => {
+      const name = esc(row.name || `MuMu ${row.index}`);
+      const port = Number(row.port || 0);
+      const st = row.state || (row.android ? 'running' : 'stopped');
+      const live = st === 'running' && port > 0;
+      const label = live ? `${name} · ${port} · connect` : `${name} · ${st === 'starting' ? 'starting' : 'start'}`;
+      const title = live ? `connect to ${name} on port ${port}` : `start ${name} with MuMuManager`;
+      const cls = live && cur === port ? ' current' : '';
+      return `<button class="btn sm ghost scan-pick mumu-pick${cls}" type="button" data-index="${esc(row.index)}" data-port="${port}" data-state="${esc(st)}" data-name="${name}" title="${title}">${label}</button>`;
+    }).join('');
+  }
+
+  async function waitForMumu(index, name) {
+    const hint = $('#mumuHint');
+    for (let i = 0; i < 10; i += 1) {
+      let data = null;
+      try {
+        data = await api('/api/mumu/instances');
+      } catch (err) {
+        data = null;
+      }
+      if (data) {
+        renderMumuList(data);
+        const row = (data.instances || []).find((r) => String(r.index) === String(index));
+        if (row && row.state === 'running' && Number(row.port || 0) > 0) {
+          if (hint) hint.textContent = `${name} is up on port ${row.port} — click connect`;
+          toast(`${name} is up on port ${row.port}`, 'ok');
+          return true;
+        }
+      }
+      if (i < 9) await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+    if (hint) hint.textContent = `${name} is still starting — press find MuMu again in a few seconds`;
+    return false;
+  }
+
+  if ($('#btnMumuInstances')) $('#btnMumuInstances').addEventListener('click', async () => {
+    const btn = $('#btnMumuInstances');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    const hint = $('#mumuHint');
+    hint.hidden = false;
+    hint.textContent = 'looking for MuMu instances…';
+    try {
+      const data = await api('/api/mumu/instances');
+      renderMumuList(data);
+      const rows = data.instances || [];
+      if (!rows.length) {
+        hint.textContent = data.error ? `MuMu instances: ${data.error}` : 'no MuMu instances found';
+        toast('no MuMu instances found', 'err');
+        return;
+      }
+      const running = rows.filter((r) => r.state === 'running' && Number(r.port || 0) > 0).length;
+      hint.textContent = `found ${rows.length} MuMu instance(s) · ${running} running${data.demo ? ' · demo' : ''}`;
+      toast(`found ${rows.length} MuMu instance(s)`, 'ok');
+    } catch (err) {
+      hint.textContent = `MuMu instances failed: ${err.message}`;
+      toast(`MuMu instances failed: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+      btn.disabled = false;
+    }
+  });
+
+  if ($('#mumuList')) $('#mumuList').addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('.mumu-pick');
+    if (!btn || btn.disabled) return;
+    const index = btn.dataset.index;
+    const port = Number(btn.dataset.port || 0);
+    const name = btn.dataset.name || `instance ${index}`;
+    const hint = $('#mumuHint');
+    if (btn.dataset.state === 'running' && port > 0) {
+      btn.disabled = true;
+      try {
+        const dev = await connectPort(port);
+        hint.textContent = `${name} connected on port ${port} · ${dev.width}×${dev.height}`;
+      } catch (err) {
+        hint.textContent = `could not connect ${name}: ${err.message}`;
+        toast(err.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+      return;
+    }
+    btn.disabled = true;
+    hint.textContent = `starting ${name}…`;
+    try {
+      await api('/api/mumu/launch', { method: 'POST', body: { index: Number(index) } });
+      toast(`starting ${name}`, 'ok');
+      await waitForMumu(index, name);
+    } catch (err) {
+      hint.textContent = `could not start ${name}: ${err.message}`;
+      toast(`could not start ${name}: ${err.message}`, 'err');
     } finally {
       btn.disabled = false;
     }
@@ -2962,6 +3078,12 @@
         else if (wasTap) toast('tap mode off');
         else if (wasSwipe) toast('swipe mode off');
       }
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && String(ev.key).toLowerCase() === 's') {
+      ev.preventDefault();
+      const save = $('#btnSaveConfig');
+      if (save && state.dirty) save.click();
       return;
     }
     if (isTyping()) return;
@@ -4777,6 +4899,7 @@
     ['fountain', 'fountain reward'],
     ['balloon', 'balloon expedition'],
     ['bounties', 'daily bounties'],
+    ['super', 'super bounties'],
     ['wishes', 'wish tree'],
   ];
   let dailyShownDay = '';
@@ -4906,6 +5029,7 @@
 
   const SHORTCUTS = [
     ['ctrl + enter', 'start or stop the engine'],
+    ['ctrl + s', 'save the config'],
     ['r', 'run the routine once'],
     ['p', 'pause or resume the engine'],
     ['f', 'finish this run (stop after it ends)'],
