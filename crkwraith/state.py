@@ -74,6 +74,7 @@ class AppState:
         self._autostart_backend = autostart.MemoryBackend() if self.demo else None
         self._demo_mumu_started: set[str] = set()
         self._demo_mumu_closed: set[str] = set()
+        self._demo_mumu_names: dict[str, str] = {}
         self._demo_mumu_settings: dict[str, dict] = {}
         self._mumu_caps: dict[str, int] = {}
         self.log = EventLog()
@@ -422,6 +423,8 @@ class AppState:
     # -- device --------------------------------------------------------
     def connect(self, adb_path: str | None = None, port: int | None = None) -> dict:
         if self.demo:
+            package = (getattr(self.config, "require_package", "") or "com.devsisters.ck").strip()
+            self._read_game_version(self.device, package or "com.devsisters.ck")
             return self.snapshot()["device"]
         path = adb_path or detect_adb()
         if not path:
@@ -461,7 +464,31 @@ class AppState:
             device.game_version = version
         except Exception:
             pass
+        self._note_game_version(device, version)
         return version
+
+    def _note_game_version(self, device, version: str) -> None:
+        """Compare the game version with the last seen one and flag a game update."""
+        if not version:
+            return
+        path = self.reports_dir / "game_version.txt"
+        try:
+            previous = path.read_text(encoding="utf-8").strip()
+        except OSError:
+            previous = ""
+        if previous == version:
+            return
+        try:
+            self.reports_dir.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{version}\n", encoding="utf-8")
+        except OSError as exc:
+            self.log.warn(f"could not remember game version {version}: {exc}")
+        if previous:
+            try:
+                device.game_updated = True
+            except Exception:
+                pass
+            self.log.warn(f"game updated: {previous} \u2192 {version} \u2014 check your templates")
 
     def _read_screen(self, device) -> dict:
         """Read the screen power state and the stay-awake setting and keep them on the device object."""
@@ -525,7 +552,7 @@ class AppState:
     def mumu_instances(self) -> dict:
         """List MuMu instances through MuMuManager (demo returns fake rows)."""
         if self.demo:
-            rows = mumu.demo_instances(self._demo_mumu_started, self._demo_mumu_closed)
+            rows = mumu.demo_instances(self._demo_mumu_started, self._demo_mumu_closed, self._demo_mumu_names)
             return {"manager": "demo", "instances": rows, "error": "", "demo": True}
         result = mumu.list_instances()
         result["demo"] = False
@@ -606,11 +633,13 @@ class AppState:
             report = mumu.low_cpu_report(settings)
             return {"index": key, "settings": settings, "checks": report["checks"],
                     "score": report["score"], "total": report["total"], "info": report["info"],
+                    "keptlive": report["keptlive"], "prevent_sleep": report["prevent_sleep"],
                     "error": "", "demo": True, "cap": self._mumu_caps.get(key, 100)}
         result = mumu.read_settings(key)
         report = mumu.low_cpu_report(result.get("settings") or {})
         out = {"index": key, "settings": result.get("settings") or {}, "checks": report["checks"],
                "score": report["score"], "total": report["total"], "info": report["info"],
+               "keptlive": report["keptlive"], "prevent_sleep": report["prevent_sleep"],
                "error": result.get("error", ""), "demo": False, "cap": self._mumu_caps.get(key, 100)}
         if out["error"]:
             self.log.warn(f"mumu: settings for instance {key} — {out['error']}")
@@ -631,6 +660,7 @@ class AppState:
             report = mumu.low_cpu_report(settings)
             return {"index": key, "settings": settings, "checks": report["checks"],
                     "score": report["score"], "total": report["total"], "info": report["info"],
+                    "keptlive": report["keptlive"], "prevent_sleep": report["prevent_sleep"],
                     "error": "", "demo": True, "applied": wanted, "failed": [],
                     "cap": self._mumu_caps.get(key, 100)}
         applied: list[str] = []
@@ -649,6 +679,7 @@ class AppState:
         report = mumu.low_cpu_report(result.get("settings") or {})
         out = {"index": key, "settings": result.get("settings") or {}, "checks": report["checks"],
                "score": report["score"], "total": report["total"], "info": report["info"],
+               "keptlive": report["keptlive"], "prevent_sleep": report["prevent_sleep"],
                "error": result.get("error", ""), "demo": False, "applied": applied, "failed": failed,
                "cap": self._mumu_caps.get(key, 100)}
         if out["error"]:
@@ -707,6 +738,62 @@ class AppState:
             raise StateError(f"could not run {tool} on MuMu instance {key}: {detail}")
         self.log.info(f"mumu: tool {tool} on instance {key}")
         return {"ok": True, "index": key, "tool": tool}
+
+    def mumu_rename(self, index: int, name: str) -> dict:
+        """Rename one MuMu instance through MuMuManager."""
+        key = self._mumu_index(index)
+        try:
+            clean = mumu.clean_name(name)
+        except ValueError as exc:
+            raise StateError(str(exc)) from exc
+        if self.demo:
+            self._demo_mumu_names[key] = clean
+            self._demo_settings(key)["player_name"] = clean
+            self.log.info(f"mumu: renamed instance {key} to {clean}")
+            return {"ok": True, "index": key, "name": clean, "demo": True}
+        ok, detail = mumu.rename_instance(key, clean)
+        if not ok:
+            self.log.warn(f"mumu: could not rename instance {key} — {detail}")
+            raise StateError(f"could not rename MuMu instance {key}: {detail}")
+        self.log.info(f"mumu: renamed instance {key} to {clean}")
+        return {"ok": True, "index": key, "name": clean}
+
+    def mumu_setting(self, index: int, key: str, value: str) -> dict:
+        """Write one safe MuMu instance setting (app_keptlive, prevent_sleep) through MuMuManager."""
+        idx = self._mumu_index(index)
+        name = str(key or "").strip().lower()
+        if name not in mumu.SAFE_SETTINGS:
+            raise StateError("setting must be app_keptlive or prevent_sleep")
+        val = str(value or "").strip().lower()
+        if val not in ("true", "false"):
+            raise StateError("value must be true or false")
+        if self.demo:
+            settings = self._demo_settings(idx)
+            settings[name] = val
+            self.log.info(f"mumu: set {name} to {val} for instance {idx}")
+            return {"ok": True, "index": idx, "key": name, "value": val, "demo": True}
+        ok, detail = mumu.set_setting(idx, name, val)
+        if not ok:
+            self.log.warn(f"mumu: could not set {name} for instance {idx} — {detail}")
+            raise StateError(f"could not set {name} for MuMu instance {idx}: {detail}")
+        self.log.info(f"mumu: set {name} to {val} for instance {idx}")
+        return {"ok": True, "index": idx, "key": name, "value": val}
+
+    def mumu_app_state(self, index: int) -> dict:
+        """Check whether the game is running, stopped or not installed on one MuMu instance."""
+        key = self._mumu_index(index)
+        with self._lock:
+            package = (getattr(self.config, "require_package", "") or "com.devsisters.ck").strip()
+        package = package or "com.devsisters.ck"
+        if self.demo:
+            state = {"0": "running", "1": "stopped", "2": "not_installed"}.get(key, "stopped")
+            return {"ok": True, "index": key, "package": package, "state": state, "error": "", "demo": True}
+        result = mumu.app_state(key, package)
+        out = {"ok": not result.get("error"), "index": key, "package": package,
+               "state": result.get("state", ""), "error": result.get("error", "")}
+        if out["error"]:
+            self.log.warn(f"mumu: app state for instance {key} — {out['error']}")
+        return out
 
     def last_port(self) -> int | None:
         """The MuMu port that last connected on this home folder, or None."""
@@ -1990,6 +2077,7 @@ class AppState:
                 "width": device.size[0] if device and device.size else 0,
                 "height": device.size[1] if device and device.size else 0,
                 "game_version": getattr(device, "game_version", "") if device else "",
+                "game_updated": bool(getattr(device, "game_updated", False)) if device else False,
                 "screen_awake": getattr(device, "screen_awake", None) if device else None,
                 "stay_on": getattr(device, "stay_awake", None) if device else None,
                 "demo": self.demo,

@@ -849,6 +849,9 @@ def main() -> int:
                       "scan ports lists each emulator as a button that connects")
 
                 # ── auto connect: scans the ports and connects to the first emulator that answers ──
+                # ── 1.106.0: a game version change shows a hint and a toast on connect ──
+                (home / "reports").mkdir(parents=True, exist_ok=True)
+                (home / "reports" / "game_version.txt").write_text("7.11.0\n", encoding="utf-8")
                 page.fill("#portInput", "")
                 page.click("#btnAutoConnect")
                 wait_until(page, "() => document.querySelector('#scanHint').textContent.includes('connected to port 16384')"
@@ -857,6 +860,16 @@ def main() -> int:
                 check(page.is_enabled("#btnAutoConnect"), "auto connect button re-enables after the attempt")
                 check(any("connected" in s for s in page.locator(".toast.ok").all_inner_texts()),
                       "auto connect toasts the connected device")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.warn')]"
+                                 ".some(t => t.textContent.includes('game updated to 7.12.0 — check your templates'))"
+                                 " && !document.querySelector('#devGameHint').hidden")
+                check(page.inner_text("#devGameHint") == "game updated to 7.12.0 — check your templates",
+                      "connect shows a game update hint when the game version changed")
+                check(any("game updated: 7.11.0 → 7.12.0 — check your templates" in ev["text"]
+                          for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "game update is logged with both versions")
+                check(get_json(base, "/api/state")["device"].get("game_updated") is True,
+                      "snapshot marks the device as updated")
 
                 # ── 1.95.0: open game button launches the game on the emulator ──
                 page.click("#btnOpenGame")
@@ -986,6 +999,32 @@ def main() -> int:
                 check("✓ dynamic frame rate" in cpu_rows.nth(1).inner_text()
                       and "✓ system sound off" in cpu_rows.nth(1).inner_text(),
                       "an instance with every tip on shows three checks")
+                # ── 1.106.0: background keep-alive warning and keep PC awake toggle ──
+                check(page.locator("#mumuCpu .mumu-cpu-warn").count() == 1
+                      and "background keep-alive is on — screenshot scripts can fail" in cpu_rows.nth(0).inner_text()
+                      and page.get_attribute("#mumuCpu .mumu-keptlive-off", "title")
+                      == "turn off background keep-alive for MuMu 12 with MuMuManager",
+                      "low CPU row warns when background keep-alive is on")
+                page.click("#mumuCpu .mumu-keptlive-off")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('background keep-alive off for MuMu 12'))"
+                                 " && document.querySelectorAll('#mumuCpu .mumu-cpu-warn').length === 0")
+                check(any("mumu: set app_keptlive to false for instance 0" in ev["text"]
+                          for ev in get_json(base, "/api/events?since=0")["events"])
+                      and get_json(base, "/api/mumu/settings?index=0").get("keptlive") is False,
+                      "turn off background keep-alive writes the MuMu setting and logs it")
+                check(page.locator("#mumuCpu .mumu-prevent-sleep").count() == 2
+                      and page.evaluate("() => !document.querySelector('#mumuCpu .mumu-prevent-sleep[data-index=\"0\"]').checked")
+                      and page.evaluate("() => document.querySelector('#mumuCpu .mumu-prevent-sleep[data-index=\"1\"]').checked"),
+                      "low CPU rows show the keep PC awake toggle")
+                page.locator('#mumuCpu .mumu-sleep[data-index="0"]').click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('keep PC awake: on for MuMu 12'))"
+                                 " && document.querySelector('#mumuCpu .mumu-prevent-sleep[data-index=\"0\"]').checked")
+                check(any("mumu: set prevent_sleep to true for instance 0" in ev["text"]
+                          for ev in get_json(base, "/api/events?since=0")["events"])
+                      and get_json(base, "/api/mumu/settings?index=0").get("prevent_sleep") is True,
+                      "keep PC awake writes prevent_sleep and logs it")
                 # ── 1.103.0: turn on low CPU tips and cap CPU from the panel ──
                 check(page.locator("#mumuCpu .mumu-fix").count() == 2
                       and page.locator("#mumuCpu .mumu-fix-all").count() == 1,
@@ -1085,6 +1124,41 @@ def main() -> int:
                 check("batch settings" in tips and "read-only system disk" in tips
                       and "dynamic frame rate" in tips and "system sound" in tips,
                       "device card lists MuMu low CPU tips")
+                check("background keep-alive" in tips, "MuMu tips warn about background keep-alive")
+                # ── 1.106.0: rename a MuMu instance from its row ──
+                check(page.locator("#mumuList .mumu-rename").count() == 3
+                      and page.get_attribute('#mumuList .mumu-rename[data-index="2"]', "title")
+                      == "rename guild alt with MuMuManager",
+                      "every MuMu row offers rename")
+                dialog_text["value"] = "guild main"
+                page.click('#mumuList .mumu-rename[data-index="2"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('renamed to guild main'))"
+                                 " && [...document.querySelectorAll('#mumuList .mumu-pick')]"
+                                 ".some(b => b.dataset.index === '2' && b.textContent.includes('guild main'))")
+                dialog_text["value"] = None
+                check("guild main · 16448 · connect" in page.inner_text("#mumuList")
+                      and any("mumu: renamed instance 2 to guild main" in ev["text"]
+                              for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "rename calls MuMuManager and shows the new name")
+                # ── 1.106.0: check the game on each MuMu instance ──
+                check(page.locator("#btnMumuGame").count() == 1
+                      and page.get_attribute("#btnMumuGame", "title")
+                      == "check whether Cookie Run: Kingdom is running on each MuMu instance",
+                      "device card has a check game button")
+                page.click("#btnMumuGame")
+                wait_until(page, "() => document.querySelectorAll('#mumuList .mumu-game').length === 3"
+                                 " && document.querySelector('#mumuHint').textContent.includes('game running on 1 of 3 instance(s)')")
+                game_pills = [s.strip() for s in page.locator("#mumuList .mumu-game").all_inner_texts()]
+                check(game_pills == ["game running", "game stopped", "no game"],
+                      "check game shows running, stopped and not installed per instance")
+                check(page.get_attribute('#mumuList .mumu-game', "title") == "Cookie Run: Kingdom is running on MuMu 12"
+                      and page.get_attribute('#mumuList .mumu-item:has(.mumu-pick[data-index="2"]) .mumu-game', "title")
+                      == "Cookie Run: Kingdom is not installed on guild main",
+                      "game pills name the game state and the instance")
+                check(get_json(base, "/api/mumu/app?index=0").get("state") == "running"
+                      and get_json(base, "/api/mumu/app?index=2").get("state") == "not_installed",
+                      "check game reads the app state from MuMuManager")
 
                 # ── routine card: clear error when the setup is not a routine ──
                 check(page.locator("#btnRunRoutine").count() == 1 and page.locator("#routineTimeline").count() == 1

@@ -231,6 +231,12 @@
     $('#devSize').textContent = dev.connected ? `${dev.width}×${dev.height}` : '—';
     $('#devGame').textContent = dev.connected ? (dev.game_version || '—') : '—';
     $('#devPower').textContent = dev.connected ? (dev.screen_awake === true ? 'on' : dev.screen_awake === false ? 'off' : '—') : '—';
+    const gameHint = $('#devGameHint');
+    if (gameHint) {
+      const updated = !!(dev.connected && dev.game_updated);
+      gameHint.hidden = !updated;
+      gameHint.textContent = updated ? `game updated to ${dev.game_version || 'a new version'} — check your templates` : '';
+    }
     if ($('#devStayOn') && document.activeElement !== $('#devStayOn')) $('#devStayOn').checked = dev.stay_on === true;
     const lastError = String(dev.last_error || '').trim();
     $('#devErrorRow').hidden = !lastError;
@@ -2166,11 +2172,18 @@
     ).join('');
   }
 
+  function notifyGameUpdate(dev) {
+    if (dev && dev.game_updated) {
+      toast(`game updated to ${dev.game_version || 'a new version'} — check your templates`, 'warn');
+    }
+  }
+
   async function connectPort(port) {
     const adbInfo = await api('/api/adb');
     const dev = await api('/api/device/connect', { method: 'POST', body: { port, adb_path: adbInfo.adb_path } });
     $('#portInput').value = String(port);
     toast(`connected ${dev.serial} · ${dev.width}×${dev.height}`, 'ok');
+    notifyGameUpdate(dev);
     await pollState();
     await pollEvents();
     return dev;
@@ -2198,9 +2211,11 @@
   /* ── 1.99.0: MuMu instances through MuMuManager ─────────────── */
   /* ── 1.104.0: show or hide one MuMu window from its row ──────── */
   /* ── 1.105.0: MuMu window tools (on top, fullscreen, mute) ───── */
+  /* ── 1.106.0: rename an instance and check the game on each row ─ */
   let mumuListData = null;
   const mumuHidden = new Set();
   const mumuToolsOpen = new Set();
+  let mumuGameStates = {};
 
   function renderMumuList(data) {
     mumuListData = data || null;
@@ -2215,7 +2230,8 @@
     const cur = state.snapshot && state.snapshot.device ? Number(state.snapshot.device.port || 0) : 0;
     box.hidden = false;
     box.innerHTML = rows.map((row) => {
-      const name = esc(row.name || `MuMu ${row.index}`);
+      const rawName = row.name || `MuMu ${row.index}`;
+      const name = esc(rawName);
       const port = Number(row.port || 0);
       const st = row.state || (row.android ? 'running' : 'stopped');
       const live = st === 'running' && port > 0;
@@ -2224,6 +2240,18 @@
       const cls = live && cur === port ? ' current' : '';
       const hidden = mumuHidden.has(String(row.index));
       const toolsOpen = mumuToolsOpen.has(String(row.index));
+      const gs = mumuGameStates[String(row.index)];
+      const gameLabels = { running: 'game running', stopped: 'game stopped', not_installed: 'no game' };
+      const gameTitles = {
+        running: `Cookie Run: Kingdom is running on ${rawName}`,
+        stopped: `Cookie Run: Kingdom is installed but not running on ${rawName}`,
+        not_installed: `Cookie Run: Kingdom is not installed on ${rawName}`,
+      };
+      const gameCls = { running: 'ok', stopped: 'warn', not_installed: '' };
+      const game = gs
+        ? `<span class="pill mumu-game ${gameCls[gs.state] || ''}" title="${esc(gs.error || gameTitles[gs.state] || '')}">${gameLabels[gs.state] || 'game ?'}</span>`
+        : '';
+      const rename = `<button class="btn sm icon ghost mumu-rename" type="button" data-index="${esc(row.index)}" data-name="${name}" title="rename ${name} with MuMuManager">✎</button>`;
       const win = live
         ? `<button class="btn sm ghost mumu-window" type="button" data-index="${esc(row.index)}" data-name="${name}" data-action="${hidden ? 'show' : 'hide'}" title="${hidden ? 'show' : 'hide'} ${name} with MuMuManager">${hidden ? 'show' : 'hide'}</button>`
         : '';
@@ -2242,7 +2270,7 @@
           + `<button class="btn sm ghost mumu-tool" type="button" data-index="${esc(row.index)}" data-name="${name}" data-tool="volume_mute" title="mute ${name} with MuMuManager">mute</button>`
           + `</span>`
         : '';
-      return `<span class="mumu-item"><button class="btn sm ghost scan-pick mumu-pick${cls}" type="button" data-index="${esc(row.index)}" data-port="${port}" data-state="${esc(st)}" data-name="${name}" title="${title}">${label}</button>${tools}</span>${toolRow}`;
+      return `<span class="mumu-item"><button class="btn sm ghost scan-pick mumu-pick${cls}" type="button" data-index="${esc(row.index)}" data-port="${port}" data-state="${esc(st)}" data-name="${name}" title="${title}">${label}</button>${game}${rename}${tools}</span>${toolRow}`;
     }).join('');
   }
 
@@ -2281,10 +2309,14 @@
       const capValue = Number(row.cap || 100);
       const capOpts = [[100, 'no cap'], [75, '75%'], [50, '50%'], [25, '25%']]
         .map(([value, label]) => `<option value="${value}"${capValue === value ? ' selected' : ''}>${label}</option>`).join('');
-      const cap = `<div class="mumu-cpu-cap"><span class="muted">cpu cap</span><select class="mumu-cap" data-index="${esc(row.index)}" data-name="${name}" title="limit this instance's CPU with MuMuManager until it restarts">${capOpts}</select></div>`;
+      const sleep = `<label class="toggle mumu-sleep" data-index="${esc(row.index)}" title="stop the PC from sleeping while ${name} runs (MuMu setting prevent_sleep)"><input type="checkbox" class="mumu-prevent-sleep" data-index="${esc(row.index)}" data-name="${name}"${row.prevent_sleep ? ' checked' : ''}><span class="track"></span><span class="label">keep PC awake</span></label>`;
+      const cap = `<div class="mumu-cpu-cap"><span class="muted">cpu cap</span><select class="mumu-cap" data-index="${esc(row.index)}" data-name="${name}" title="limit this instance's CPU with MuMuManager until it restarts">${capOpts}</select>${sleep}</div>`;
+      const kept = row.keptlive
+        ? `<div class="mumu-cpu-warn"><span>background keep-alive is on — screenshot scripts can fail</span><button class="btn sm ghost mumu-keptlive-off" type="button" data-index="${esc(row.index)}" data-name="${name}" title="turn off background keep-alive for ${name} with MuMuManager">turn off</button></div>`
+        : '';
       return `<div class="mumu-cpu-row"><div class="mumu-cpu-head"><b>${name}</b><span class="mumu-cpu-actions">${pill}${fixAll}</span></div>`
         + (bits.length ? `<div class="mumu-cpu-info muted">${bits.join(' · ')}</div>` : '')
-        + (tips ? `<div class="mumu-cpu-tips">${tips}</div>` : '') + cap + err + '</div>';
+        + (tips ? `<div class="mumu-cpu-tips">${tips}</div>` : '') + kept + cap + err + '</div>';
     }).join('');
   }
 
@@ -2389,7 +2421,69 @@
     }
   });
 
+  if ($('#btnMumuGame')) $('#btnMumuGame').addEventListener('click', async () => {
+    const btn = $('#btnMumuGame');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    const hint = $('#mumuHint');
+    hint.hidden = false;
+    hint.textContent = 'checking the game on each MuMu instance…';
+    try {
+      const data = await api('/api/mumu/instances');
+      const rows = data.instances || [];
+      if (!rows.length) {
+        renderMumuList(data);
+        hint.textContent = data.error ? `MuMu instances: ${data.error}` : 'no MuMu instances to check';
+        toast('no MuMu instances to check', 'err');
+        return;
+      }
+      const results = await Promise.all(rows.map(async (r) => {
+        try {
+          const res = await api(`/api/mumu/app?index=${encodeURIComponent(r.index)}`);
+          return { index: String(r.index), state: res.state || '', error: res.error || '' };
+        } catch (err) {
+          return { index: String(r.index), state: '', error: err.message };
+        }
+      }));
+      mumuGameStates = {};
+      results.forEach((res) => { mumuGameStates[res.index] = { state: res.state, error: res.error }; });
+      renderMumuList(data);
+      const running = results.filter((r) => r.state === 'running').length;
+      const line = `game running on ${running} of ${results.length} instance(s)`;
+      hint.textContent = line;
+      toast(line, running ? 'ok' : 'err');
+    } catch (err) {
+      hint.textContent = `check game failed: ${err.message}`;
+      toast(`check game failed: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+      btn.disabled = false;
+    }
+  });
+
   if ($('#mumuCpu')) $('#mumuCpu').addEventListener('click', async (ev) => {
+    const kept = ev.target.closest('.mumu-keptlive-off');
+    if (kept && !kept.disabled) {
+      const index = kept.dataset.index;
+      const name = kept.dataset.name || `instance ${index}`;
+      const hint = $('#mumuHint');
+      kept.disabled = true;
+      try {
+        await api('/api/mumu/setting', { method: 'POST', body: { index: Number(index), key: 'app_keptlive', value: 'false' } });
+        mumuCpuRows = mumuCpuRows.map((r) => (String(r.index) === String(index) ? { ...r, keptlive: false } : r));
+        renderMumuCpu(mumuCpuRows);
+        const line = `background keep-alive off for ${name}`;
+        hint.textContent = line;
+        toast(line, 'ok');
+      } catch (err) {
+        hint.textContent = `could not turn off background keep-alive for ${name}: ${err.message}`;
+        toast(`could not turn off background keep-alive for ${name}: ${err.message}`, 'err');
+      } finally {
+        kept.disabled = false;
+      }
+      return;
+    }
     const btn = ev.target.closest('.mumu-fix, .mumu-fix-all');
     if (!btn || btn.disabled) return;
     const index = btn.dataset.index;
@@ -2423,6 +2517,28 @@
   });
 
   if ($('#mumuCpu')) $('#mumuCpu').addEventListener('change', async (ev) => {
+    const sleep = ev.target.closest('.mumu-prevent-sleep');
+    if (sleep) {
+      const index = sleep.dataset.index;
+      const name = sleep.dataset.name || `instance ${index}`;
+      const on = sleep.checked;
+      const hint = $('#mumuHint');
+      sleep.disabled = true;
+      try {
+        await api('/api/mumu/setting', { method: 'POST', body: { index: Number(index), key: 'prevent_sleep', value: on ? 'true' : 'false' } });
+        mumuCpuRows = mumuCpuRows.map((r) => (String(r.index) === String(index) ? { ...r, prevent_sleep: on } : r));
+        const line = on ? `keep PC awake: on for ${name}` : `keep PC awake: off for ${name}`;
+        hint.textContent = line;
+        toast(line, 'ok');
+      } catch (err) {
+        sleep.checked = !on;
+        hint.textContent = `could not change keep PC awake for ${name}: ${err.message}`;
+        toast(`could not change keep PC awake for ${name}: ${err.message}`, 'err');
+      } finally {
+        sleep.disabled = false;
+      }
+      return;
+    }
     const sel = ev.target.closest('.mumu-cap');
     if (!sel) return;
     const index = sel.dataset.index;
@@ -2445,6 +2561,36 @@
   });
 
   if ($('#mumuList')) $('#mumuList').addEventListener('click', async (ev) => {
+    const rename = ev.target.closest('.mumu-rename');
+    if (rename && !rename.disabled) {
+      const index = rename.dataset.index;
+      const name = rename.dataset.name || `instance ${index}`;
+      const next = window.prompt(`New name for ${name}`, name);
+      if (next === null) return;
+      const clean = next.trim();
+      if (!clean) {
+        toast('name is empty', 'err');
+        return;
+      }
+      const hint = $('#mumuHint');
+      rename.disabled = true;
+      try {
+        const res = await api('/api/mumu/rename', { method: 'POST', body: { index: Number(index), name: clean } });
+        const line = `renamed to ${res.name}`;
+        hint.textContent = line;
+        toast(line, 'ok');
+        mumuCpuRows = mumuCpuRows.map((r) => (String(r.index) === String(index) ? { ...r, name: res.name } : r));
+        if (mumuCpuRows.length) renderMumuCpu(mumuCpuRows);
+        const data = await api('/api/mumu/instances');
+        renderMumuList(data);
+      } catch (err) {
+        hint.textContent = `could not rename ${name}: ${err.message}`;
+        toast(`could not rename ${name}: ${err.message}`, 'err');
+      } finally {
+        rename.disabled = false;
+      }
+      return;
+    }
     const toolsToggle = ev.target.closest('.mumu-tools-toggle');
     if (toolsToggle && !toolsToggle.disabled) {
       const index = String(toolsToggle.dataset.index);
@@ -2508,6 +2654,7 @@
       try {
         await api('/api/mumu/restart', { method: 'POST', body: { index: Number(index) } });
         mumuHidden.delete(String(index));
+        delete mumuGameStates[String(index)];
         toast(`restarting ${name}`, 'ok');
         await waitForMumu(index, name);
       } catch (err) {
@@ -2528,6 +2675,7 @@
       try {
         await api('/api/mumu/shutdown', { method: 'POST', body: { index: Number(index) } });
         mumuHidden.delete(String(index));
+        delete mumuGameStates[String(index)];
         toast(`closed ${name}`, 'ok');
         const data = await api('/api/mumu/instances');
         renderMumuList(data);
@@ -2565,6 +2713,7 @@
     try {
       await api('/api/mumu/launch', { method: 'POST', body: { index: Number(index) } });
       mumuHidden.delete(String(index));
+      delete mumuGameStates[String(index)];
       toast(`starting ${name}`, 'ok');
       await waitForMumu(index, name);
     } catch (err) {
@@ -2632,6 +2781,7 @@
       $('#portInput').value = String(pick.port);
       hint.textContent = `connected to port ${pick.port} · ${dev.width}×${dev.height}`;
       toast(`connected ${dev.serial} · ${dev.width}×${dev.height}`, 'ok');
+      notifyGameUpdate(dev);
       await pollState();
       await pollEvents();
     } catch (err) {
@@ -2655,6 +2805,7 @@
       const adbInfo = await api('/api/adb');
       const dev = await api('/api/device/connect', { method: 'POST', body: { port, adb_path: adbInfo.adb_path } });
       toast(`connected ${dev.serial} · ${dev.width}×${dev.height}`, 'ok');
+      notifyGameUpdate(dev);
       await pollState();
       await pollEvents();
     } catch (err) {
@@ -5545,6 +5696,7 @@
       { label: 'scan the MuMu ports', hint: '', run: () => clickIf('#btnScanPorts') },
       { label: 'find MuMu instances', hint: '', run: () => clickIf('#btnMumuInstances') },
       { label: 'check MuMu low CPU settings', hint: '', run: () => clickIf('#btnMumuCpu') },
+      { label: 'check the game on MuMu', hint: '', run: () => clickIf('#btnMumuGame') },
       { label: 'open the game', hint: '', run: () => clickIf('#btnOpenGame') },
       { label: 'restart the game', hint: '', run: () => clickIf('#btnRestartGame') },
       { label: 'wake the screen', hint: '', run: () => clickIf('#btnWakeScreen') },

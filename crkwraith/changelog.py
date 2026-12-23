@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.106.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "game update notice: the Device card warns when Cookie Run: Kingdom updates",
+            "rename a MuMu instance and check the game on each row from the Device card",
+            "keep PC awake toggle and a background keep-alive warning in the low CPU panel",
+        ],
+    },
+    {
         "version": "1.105.0",
         "date": "2026-12-23",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "command palette: Ctrl+K searches every action and view, arrow keys move, enter runs",
             "tray icon shows the engine state: green dot running, amber dot paused; the window title says it too",
             "fixed: the taskbar progress and wake find the real window, not the hidden tray window; 16 dailies",
-        ],
-    },
-    {
-        "version": "1.99.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "find MuMu instances with MuMuManager: connect to a running one or start a stopped one",
-            "connect on start asks MuMuManager for the running port and keeps trying while it boots",
-            "taskbar progress for the daily goal or max runtime, next run in the tray tooltip, Ctrl+S saves",
         ],
     },
     {

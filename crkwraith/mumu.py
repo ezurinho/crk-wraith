@@ -6,9 +6,11 @@ instance: its index, name, state and ADB port. ``info -v all`` prints JSON,
 ``control -v N restart`` and ``control -v N shutdown`` restart or close it,
 ``control -v N show_window`` and ``hide_window`` show or hide its window,
 ``control -v N tool func -n NAME`` triggers a window tool (top_most, fullscreen,
-volume_mute), ``control -v N tool downcpu -c N`` limits its CPU, ``setting -v N -a`` prints
-the instance settings (performance, display, disk, sound), ``setting -v N -k
-KEY -val VALUE`` writes one setting and ``adb -v N`` prints the ADB port.
+volume_mute), ``control -v N tool downcpu -c N`` limits its CPU, ``control -v N app info
+-pkg PKG`` says whether an app is running, stopped or not installed, ``rename -v N -n
+NAME`` renames an instance, ``setting -v N -a`` prints the instance settings
+(performance, display, disk, sound), ``setting -v N -k KEY -val VALUE`` writes one
+setting and ``adb -v N`` prints the ADB port.
 Every call runs hidden (no console window) and never raises: a missing tool or
 a bad answer comes back as an error string the dashboard can show.
 """
@@ -35,9 +37,13 @@ LOW_CPU_TIPS = (
     ("system_volume_close", "system sound off", "sound → turn off system sound"),
 )
 LOW_CPU_KEYS = tuple(key for key, _, _ in LOW_CPU_TIPS)
+SAFE_SETTINGS = ("app_keptlive", "prevent_sleep")
+APP_STATES = ("running", "stopped", "not_installed")
+NAME_MAX = 32
 CPU_CAP_MIN = 1
 CPU_CAP_MAX = 100
 _SETTING_LINE_RE = re.compile(r'^"([^"]+)"\s*:\s*"(.*)",?$')
+_APP_STATE_RE = re.compile(r'"state"\s*:\s*"([a-z_]+)"')
 
 
 def _decode(data: bytes) -> str:
@@ -210,6 +216,76 @@ def tool_func(index: int | str, name: str, manager: str | None = None,
     return True, text
 
 
+def clean_name(name: str) -> str:
+    """Trim an instance name and reject empty, long or control-character names."""
+    raw = str(name or "").strip()
+    if any(ord(ch) < 32 for ch in raw):
+        raise ValueError("name has control characters")
+    clean = " ".join(raw.split())
+    if not clean:
+        raise ValueError("name is empty")
+    if len(clean) > NAME_MAX:
+        raise ValueError(f"name is too long (max {NAME_MAX} chars)")
+    return clean
+
+
+def rename_instance(index: int | str, name: str, manager: str | None = None,
+                    timeout: float = 8.0) -> tuple[bool, str]:
+    """Rename one MuMu instance through MuMuManager."""
+    try:
+        clean = clean_name(name)
+    except ValueError as exc:
+        return False, str(exc)
+    path = manager if manager is not None else find_manager()
+    if not path:
+        return False, "MuMuManager not found"
+    code, text = _run([path, "rename", "-v", str(index), "-n", clean], timeout=timeout)
+    if code != 0:
+        detail = text.splitlines()[-1] if text else f"exit code {code}"
+        return False, detail
+    return True, text
+
+
+def parse_app_state(text: str) -> str:
+    """Read the JSON from ``MuMuManager control -v N app info -pkg PKG`` into a state name."""
+    raw = (text or "").strip()
+    if not raw:
+        return ""
+    data = None
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start >= 0 and end > start:
+        try:
+            data = json.loads(raw[start:end + 1])
+        except ValueError:
+            data = None
+    if isinstance(data, dict):
+        state = str(data.get("state", "")).strip().lower()
+        if state in APP_STATES:
+            return state
+    match = _APP_STATE_RE.search(raw)
+    if match and match.group(1) in APP_STATES:
+        return match.group(1)
+    return ""
+
+
+def app_state(index: int | str, package: str, manager: str | None = None,
+              timeout: float = 8.0) -> dict:
+    """Ask MuMuManager whether one app is running, stopped or not installed on an instance."""
+    pkg = str(package or "").strip()
+    if not pkg:
+        return {"state": "", "error": "package is empty"}
+    path = manager if manager is not None else find_manager()
+    if not path:
+        return {"state": "", "error": "MuMuManager not found"}
+    code, text = _run([path, "control", "-v", str(index), "app", "info", "-pkg", pkg], timeout=timeout)
+    state = parse_app_state(text)
+    if not state:
+        detail = text.splitlines()[-1] if text else f"exit code {code}"
+        return {"state": "", "error": detail}
+    return {"state": state, "error": ""}
+
+
 def set_setting(index: int | str, key: str, value: str, manager: str | None = None,
                 timeout: float = 8.0) -> tuple[bool, str]:
     """Write one MuMu instance setting through MuMuManager."""
@@ -241,7 +317,8 @@ def cap_cpu(index: int | str, percent: int, manager: str | None = None,
     return True, text
 
 
-def demo_instances(started: set[str] | None = None, closed: set[str] | None = None) -> list[dict]:
+def demo_instances(started: set[str] | None = None, closed: set[str] | None = None,
+                   names: dict[str, str] | None = None) -> list[dict]:
     """Fake instances for --demo so the dashboard and the checks work with no MuMu."""
     live = {str(item) for item in (started or set())}
     shut = {str(item) for item in (closed or set())}
@@ -260,6 +337,9 @@ def demo_instances(started: set[str] | None = None, closed: set[str] | None = No
         elif row["index"] in live and row["state"] != "running":
             row.update({"port": 16384 + 32 * int(row["index"]), "running": True, "android": True,
                         "state": "running", "player_state": "start_finished"})
+    for row in rows:
+        if names and row["index"] in names:
+            row["name"] = names[row["index"]]
     return rows
 
 
@@ -320,6 +400,18 @@ def _num_text(value) -> str:
     return f"{number:g}"
 
 
+def keptlive_on(settings: dict | None) -> bool:
+    """True when MuMu background keep-alive is on (it can break screenshot scripts)."""
+    data = settings if isinstance(settings, dict) else {}
+    return str(data.get("app_keptlive", "")).strip().lower() == "true"
+
+
+def prevent_sleep_on(settings: dict | None) -> bool:
+    """True when MuMu keeps the PC awake while the instance runs."""
+    data = settings if isinstance(settings, dict) else {}
+    return str(data.get("prevent_sleep", "")).strip().lower() == "true"
+
+
 def low_cpu_report(settings: dict | None) -> dict:
     """Check the low CPU tips against one instance's settings and summarize the rest."""
     data = settings if isinstance(settings, dict) else {}
@@ -338,11 +430,13 @@ def low_cpu_report(settings: dict | None) -> dict:
         "fps": _num_text(data.get("max_frame_rate", "")),
         "resolution": resolution,
     }
-    return {"checks": checks, "score": score, "total": len(checks), "info": info}
+    return {"checks": checks, "score": score, "total": len(checks), "info": info,
+            "keptlive": keptlive_on(data), "prevent_sleep": prevent_sleep_on(data)}
 
 
 def demo_settings(index: int | str) -> dict:
-    """Fake settings for --demo: the main instance misses two tips, the alt has all three on."""
+    """Fake settings for --demo: the main instance misses two tips and keeps apps alive in the
+    background; the alt has all three tips on and keeps the PC awake."""
     key = str(index)
     base = {
         "performance_mode": "middle",
@@ -352,6 +446,8 @@ def demo_settings(index: int | str) -> dict:
         "dynamic_adjust_frame_rate": "false",
         "system_disk_readonly": "true",
         "system_volume_close": "false",
+        "app_keptlive": "false",
+        "prevent_sleep": "false",
         "resolution_mode": "tablet.1",
         "resolution_width.custom": "1600.000000",
         "resolution_height.custom": "900.000000",
@@ -365,9 +461,10 @@ def demo_settings(index: int | str) -> dict:
             "max_frame_rate": "30",
             "dynamic_adjust_frame_rate": "true",
             "system_volume_close": "true",
+            "prevent_sleep": "true",
         })
     elif key == "2":
         base.update({"player_name": "guild alt"})
     else:
-        base.update({"player_name": "MuMu 12"})
+        base.update({"player_name": "MuMu 12", "app_keptlive": "true"})
     return base
