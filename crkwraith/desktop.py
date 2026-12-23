@@ -329,6 +329,14 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
                 if log is not None:
                     log.warn(f"tray pause failed: {exc}")
 
+        def run_routine_once():
+            try:
+                state.engine_run_routine()
+            except Exception as exc:
+                log = getattr(state, "log", None)
+                if log is not None:
+                    log.warn(f"tray run routine failed: {exc}")
+
         factory = tray_factory
         if factory is None and tray.supported() and not getattr(state, "demo", False) \
                 and not getattr(state, "no_tray", False):
@@ -337,7 +345,8 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
             try:
                 candidate = factory(title=title, tooltip=tray.tooltip_text(False, False, 0))
                 candidate.set_handlers(on_open=ctl.show, on_toggle=toggle_engine,
-                                       on_pause=pause_engine, on_quit=ctl.quit)
+                                       on_pause=pause_engine, on_quit=ctl.quit,
+                                       on_routine=run_routine_once)
                 candidate.set_state_fn(engine_state)
                 candidate.hotkeys_enabled = bool(settings.get("hotkeys", True))
                 if candidate.start():
@@ -379,11 +388,18 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
                 return False
             return None
 
+        def hide_on_shown(*_args):
+            # start with Windows opens in the tray, not as a minimized taskbar button
+            ctl.hide()
+
+        handlers = [("resized", snapshot_window), ("moved", snapshot_window),
+                    ("closed", snapshot_window), ("maximized", on_maximized),
+                    ("restored", on_restored), ("closing", on_closing)]
+        if background and tray_ctl is not None:
+            handlers.append(("shown", hide_on_shown))
         events = getattr(window, "events", None)
         if events is not None:
-            for name, handler in (("resized", snapshot_window), ("moved", snapshot_window),
-                                  ("closed", snapshot_window), ("maximized", on_maximized),
-                                  ("restored", on_restored), ("closing", on_closing)):
+            for name, handler in handlers:
                 event = getattr(events, name, None)
                 if event is not None:
                     try:

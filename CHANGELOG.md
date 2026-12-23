@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.95.0 — 2026-12-23
+
+### Added
+
+- **What's new after an update** — the Control view shows a `What's new in v1.95.0` card with up to three bullets from the bundled changelog after an update. It only shows when a previous version was already seen (`localStorage` `crk-seen-version` differs from the running version) and the version was not dismissed (`crk-whatsnew`); a fresh install just remembers the version. **got it** hides the card until the next update.
+- **Get started card** — a three-step checklist at the top of Control with live state: connect MuMu (`auto connect`), capture a template (focuses the template name and scrolls to the live screen) and start the engine. Done connect and run steps get a check mark and a disabled button (capture stays ready for another template); the card hides itself when all three are done or after **dismiss** (`localStorage` `crk-start-dismissed`).
+- **Open game** — `POST /api/device/launch` runs `adb shell monkey -p <require_package> -c android.intent.category.LAUNCHER 1` through the new `Device.launch_game` (the demo device records the launch and focuses the game). The Device card has an `open game` button that toasts `game launched (com.devsisters.ck)` and logs it; 400 with no device, 502 on adb failure.
+- **Tray: run routine once** — the tray menu gains `run routine once` (gray while the engine is running) wired to `state.engine_run_routine()`; a failed start logs `tray run routine failed`.
+
+### Changed
+
+- **Start with Windows opens in the tray** — when `--background` starts with the tray icon up, the window hides itself on `shown` instead of leaving a minimized taskbar button; without the tray it still starts minimized.
+- **Docs** — `docs/research/round-1.95.0.md` (Cookie Run: Kingdom update hub and wiki, Lisa onboarding and What's New rules, PowerToys SCOOBE, Fluent 2 onboarding, ADB launch command, CRK bot thread), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round195.py` adds 14 tests (817 tests across fifty-three files): `Device.launch_game` shell args, demo launch, `/api/device/launch` 200/400/502 and log line, `require_package` used, tray menu routine item, tray handlers, desktop tray run routine once and failure log, start with Windows hides on shown, what's new and get started UI hooks, ui_check coverage, render script, research note, version and docs.
+- Version pins move to 1.95.0; the bundled changelog adds 1.95.0 and drops 1.88.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.94.0 — 2026-12-23
 
 ### Added

@@ -99,6 +99,7 @@ class DemoDevice:
         self.resume_scene = "home"
         self.taps: list[tuple[int, int]] = []
         self.swipes: list[tuple[int, int, int, int, int]] = []
+        self.launched = 0
         self._lock = threading.RLock()
         self._t0 = time.monotonic()
 
@@ -111,6 +112,12 @@ class DemoDevice:
 
     def foreground_package(self) -> str | None:
         return self.package if self.focused else "com.android.launcher3"
+
+    def launch_game(self, package: str = "com.devsisters.ck") -> str:
+        self.package = package
+        self.focused = True
+        self.launched += 1
+        return "demo launch"
 
     def capture(self, fast: bool = False) -> np.ndarray:
         with self._lock:

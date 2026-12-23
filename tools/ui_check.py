@@ -191,6 +191,54 @@ def main() -> int:
                   return rules.some(t => t.includes(':focus-visible') && t.includes('outline'));
                 }"""), "stylesheet carries visible focus rings")
 
+                # ── 1.95.0: what's new banner shows once after an update ──
+                check(page.evaluate("() => document.querySelector('#whatsNew').hidden"),
+                      "what's new stays hidden on a fresh install")
+                check(page.evaluate("() => localStorage.getItem('crk-seen-version')") == __version__,
+                      "fresh install remembers the version it saw")
+                page.evaluate("() => localStorage.setItem('crk-seen-version', '1.94.0')")
+                page.reload(wait_until="domcontentloaded")
+                wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
+                wait_until(page, "() => !document.querySelector('#whatsNew').hidden")
+                check(page.inner_text("#whatsNewVersion") == f"v{__version__}",
+                      "what's new names the new version after an update")
+                check(page.locator("#whatsNewList li").count() >= 1,
+                      "what's new lists the changes of the new version")
+                page.click("#btnWhatsNew")
+                wait_until(page, "() => document.querySelector('#whatsNew').hidden")
+                check(page.evaluate("() => localStorage.getItem('crk-whatsnew')") == __version__,
+                      "got it remembers the version")
+                page.reload(wait_until="domcontentloaded")
+                wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
+                wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
+                check(page.evaluate("() => document.querySelector('#whatsNew').hidden"),
+                      "what's new stays hidden after got it")
+                page.evaluate("() => localStorage.removeItem('crk-whatsnew')")
+
+                # ── 1.95.0: get started card shows the three steps ──
+                wait_until(page, "() => !document.querySelector('#startCard').hidden")
+                check(page.evaluate("() => document.querySelector('#startStepConnect').classList.contains('done')"
+                                    " && document.querySelector('#startStepCapture').classList.contains('done')"
+                                    " && !document.querySelector('#startStepRun').classList.contains('done')"),
+                      "get started marks connect and capture done, run still pending")
+                check(page.is_disabled("#btnStartConnect") and page.is_enabled("#btnStartCapture")
+                      and not page.is_disabled("#btnStartRun"),
+                      "get started buttons follow the step state")
+                page.click("#btnStartCapture")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('type a template name'))")
+                check(page.evaluate("() => document.activeElement && document.activeElement.id === 'tplName'"),
+                      "get started capture focuses the template name")
+                page.click("#btnStartDismiss")
+                wait_until(page, "() => document.querySelector('#startCard').hidden")
+                check(page.evaluate("() => localStorage.getItem('crk-start-dismissed')") == "1",
+                      "dismiss hides get started for good")
+                page.evaluate("() => localStorage.removeItem('crk-start-dismissed')")
+                wait_until(page, "() => !document.querySelector('#startCard').hidden")
+                check(page.evaluate("() => !document.querySelector('#startCard').hidden"),
+                      "get started comes back when the dismiss flag is cleared")
+                page.wait_for_timeout(1200)
+
                 # ── simple / advanced mode: simple by default, toggle, remembered ──
                 check(page.evaluate("() => document.documentElement.dataset.mode") == "simple",
                       "simple mode is the default")
@@ -659,6 +707,14 @@ def main() -> int:
                 check(page.is_enabled("#btnAutoConnect"), "auto connect button re-enables after the attempt")
                 check(any("connected" in s for s in page.locator(".toast.ok").all_inner_texts()),
                       "auto connect toasts the connected device")
+
+                # ── 1.95.0: open game button launches the game on the emulator ──
+                page.click("#btnOpenGame")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('game launched (com.devsisters.ck)'))")
+                check(any("game launched (com.devsisters.ck)" in ev["text"]
+                          for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "open game launches the game and logs it")
 
                 # ── routine card: clear error when the setup is not a routine ──
                 check(page.locator("#btnRunRoutine").count() == 1 and page.locator("#routineTimeline").count() == 1
@@ -1969,6 +2025,8 @@ def main() -> int:
                 check(True, "run routine once runs to the stop template and shows the stop reason")
                 check(len(get_json(base, "/api/state")["engine"]["history"]) == 1,
                       "first routine run is archived in the run history")
+                check(page.evaluate("() => document.querySelector('#startCard').hidden"),
+                      "get started hides after the first finished run")
                 # stop-frame snapshot: saved by the engine, listed over HTTP and shown in the Routine card
                 wait_until(page, "() => !document.querySelector('#routineFrame').hidden")
                 wait_until(page, "() => document.querySelector('#stopFrameThumb').naturalWidth > 0", timeout=8000)

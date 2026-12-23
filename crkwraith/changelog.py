@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.95.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "what's new card after an update, shown once per version with a got it button",
+            "get started card: connect, capture a template, start the engine; open game button in the device card",
+            "tray menu runs the routine once; start with Windows opens in the tray",
+        ],
+    },
+    {
         "version": "1.94.0",
         "date": "2026-12-23",
         "bullets": [
@@ -80,15 +89,6 @@ BUNDLED: list[dict] = [
             "swipe screen: drag on the live frame to swipe the emulator; actions can swipe instead of tapping",
             "macros: record taps and swipes, save them under a name, play them back with stop",
             "scan ports lists each emulator as a button that connects; dead full auto check removed",
-        ],
-    },
-    {
-        "version": "1.88.0",
-        "date": "2026-12-22",
-        "bullets": [
-            "port scan runs in parallel (8 at a time): the Device card finds MuMu in a few seconds",
-            "scan hint shows how long the scan took; rows stay in port order and a hung port is skipped",
-            "removed dead update code: swap_program and POST /api/update/download (auto-update replaced them)",
         ],
     },
     {

@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.94.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-803%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.95.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-817%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.94.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.95.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current desktop app (1.94.0: tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with five toggles, arena and guild presets, thirteen dailies with daily bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
+*Renders are from the current desktop app (1.95.0: what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with five toggles, arena and guild presets, thirteen dailies with daily bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -78,6 +78,10 @@ cropped PNGs need refreshing, never the engine.
 - **Global hotkeys** — `Ctrl+Alt+S` start or stop, `Ctrl+Alt+P` pause or resume and `Ctrl+Alt+O` show the window, from any app. The App card has a `global hotkeys` toggle and shows `in use by another app: …` when Windows refuses a key.
 - **Run end notify and always on top** — a tray balloon when a run ends on its own (`stopped`, `failure_limit`, `daily_goal`) while the window is hidden or minimized, and an `always on top` toggle that keeps the window over the emulator. Both live in the App card with `close to tray`, `global hotkeys` and `start with Windows`; the settings are saved in `config/app.json` (`POST /api/app/settings`).
 - **Open data folder** — one button in the App card opens `%LOCALAPPDATA%\crk-wraith` (or the repo home from source) in File Explorer (`POST /api/app/open-folder`; refused in demo mode).
+- **What's new after an update** — after the app updates, the Control view shows a `What's new in v1.95.0` card with up to three bullets from the bundled changelog and a **got it** button. It only shows when a previous version was already seen (`localStorage` `crk-seen-version` differs from the running version) and the version was not dismissed (`crk-whatsnew`); a fresh install just remembers the version.
+- **Get started card** — a fresh install gets a three-step checklist at the top of Control with live state: connect MuMu (**auto connect**), capture a template (**capture** focuses the template name and scrolls to the live screen) and start the engine. Done connect and run steps get a check mark and a disabled button (capture stays ready for another template); the card hides itself when all three are done or after **dismiss**.
+- **Open game** — **open game** in the Device card runs `adb shell monkey -p <require_package> -c android.intent.category.LAUNCHER 1` to bring Cookie Run: Kingdom to the front (`POST /api/device/launch`; 400 with no device, 502 on adb failure).
+- **Tray: run routine once** — the tray menu has **run routine once** (gray while the engine is running) next to start or stop, pause or resume and quit. With the tray icon up, `start with Windows` opens in the tray instead of a minimized taskbar button.
 - **One-click launcher** — `start.ps1` / `start.bat` create `.venv`, install `requirements.txt` and start the desktop app, passing arguments through. `start-hidden.vbs` does the same double-click with no console window or popup: it runs the venv's `pythonw -m crkwraith` hidden (or `start.ps1` in a hidden PowerShell once to build the venv) and forwards arguments.
 - **Log export** — **report html** beside **run report** downloads the same report as `crk-report-<stamp>.html`
 (`GET /api/report?format=html`): a standalone dark page with a theme switch, an accent
@@ -121,10 +125,10 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.94.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.95.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts with the cookie icon, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The app opens in its own native window (WebView2). No browser tab and no fixed port. One window per PC: opening it again brings the open window back. The window size and position are remembered.
-4. Open the **App** card in Control: `start with Windows` starts the app minimized with Windows (one HKCU Run value, no admin rights), `close to tray` keeps the bot running when you click the X, `notify when a run ends` shows a tray message, `global hotkeys` turns on `Ctrl+Alt+S` / `Ctrl+Alt+P` / `Ctrl+Alt+O`, `always on top` pins the window and `open data folder` opens `%LOCALAPPDATA%\crk-wraith`.
+4. Open the **App** card in Control: `start with Windows` starts the app in the tray with Windows (one HKCU Run value, no admin rights), `close to tray` keeps the bot running when you click the X, `notify when a run ends` shows a tray message, `global hotkeys` turns on `Ctrl+Alt+S` / `Ctrl+Alt+P` / `Ctrl+Alt+O`, `always on top` pins the window and `open data folder` opens `%LOCALAPPDATA%\crk-wraith`.
 
 Settings, templates, reports and history live in `%LOCALAPPDATA%\crk-wraith`, outside the program folder. An update, reinstall or uninstall keeps them.
 
@@ -601,6 +605,7 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | POST | `/api/update/apply` | Start the auto-update in the background (`updater.apply()`): `{ok, state, latest, message, error}`; progress shows in `GET /api/update` and `/api/state` `updater` |
 | POST | `/api/device/connect` | `{ adb_path?, port? }` |
 | POST | `/api/device/tap` | One manual tap from the dashboard: `{x, y, hold_ms?}` → `{ok, x, y, hold_ms}`; clamps to the screen, logs `manual tap (x, y)` at tap level; 400 when no device is connected or the engine is running (a manual pause lets it through), 502 on adb failure |
+| POST | `/api/device/launch` | Open Cookie Run: Kingdom on the emulator (`adb shell monkey -p <require_package> -c android.intent.category.LAUNCHER 1`) → `{ok, package, detail}`; 400 with no device, 502 on adb failure |
 | POST | `/api/device/swipe` | One manual swipe from the dashboard: `{x1, y1, x2, y2, ms?}` → `{ok, x1, y1, x2, y2, ms}`; clamps both points to the screen, `ms` 1–5000 (default 300), logs `manual swipe (x1, y1) -> (x2, y2) · N ms` at tap level; 400 when no device is connected or the engine is running, 502 on adb failure |
 | GET | `/api/frame` | Current frame, JPEG |
 | GET | `/api/stream` | MJPEG live feed |
@@ -691,12 +696,13 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 803 tests
+python -m pytest -q   # 817 tests
 ```
 
-803 tests across fifty-two files:
+817 tests across fifty-three files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round195.py` | 14 | `Device.launch_game` shell args, demo launch, `/api/device/launch` 200/400/502 and log line, `require_package` used, tray menu routine item, tray handlers, desktop tray run routine once and failure log, start with Windows hides on shown, what's new and get started UI hooks, ui_check coverage, render script, research note, version and docs |
 | `tests/test_round194.py` | 20 | app settings defaults/normalise/round-trip, tray menu/tooltip/notify helpers, Win32 struct sizes and icon, tray start off Windows, window control show/hide/on top/quit, `/api/app` desktop block, `/api/app/settings` 200/400/422 and log lines, settings applied to window and tray, `/api/app/open-folder` demo 400 and Windows open, desktop tray wiring (open, start, pause, stop), close to tray cancels the close and quit destroys, closing without tray or setting, run end notify only when hidden and only for run end events, tray skipped in demo and with `--no-tray`, CLI `--no-tray`, arena and guild presets, App card UI hooks, ui_check coverage, research note, version and docs |
 | `tests/test_round193.py` | 20 | autostart command for exe and source, memory backend, fail-closed writes, window state defaults/clamp/round-trip/corrupt file, single-instance file lock and Windows mutex, desktop restores and saves window state through events, second launch wakes the window, startup error log and box, desktop main reports errors and honors `--web`, CLI desktop default and flags, `/api/app` and `/api/app/autostart` 200/400/422 and log lines, App card UI hooks, thirteen dailies, today goal bar shows 1% for small progress, collect preset, icon and build hooks, ui_check coverage, research note, version and docs |
 | `tests/test_round192.py` | 16 | `stop_at_daily_goal` config, `stop_kind` mapping, engine stops at the goal with the `stopped` event, toggle off / below goal / broken taps callable keep running, state wires `taps_today`, engine delete one run keeps the others and the journal, state delete route 200/404/422 and log line, delete UI hooks, reset countdown hooks, thirteen items with fountain, balloon, bounties and wishes, `/` shortcut and Esc clear, `_goal_tick` sends once without the dashboard, stop at goal UI hooks, ui_check coverage, research note, version and docs |
@@ -874,6 +880,15 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.95.0 changes
+
+- **What's new after an update** — the Control view shows a `What's new in v1.95.0` card with up to three bullets from the bundled changelog after an update. It only shows when a previous version was already seen (`localStorage` `crk-seen-version` differs from the running version) and the version was not dismissed (`crk-whatsnew`); a fresh install just remembers the version. **got it** hides the card until the next update.
+- **Get started card** — a three-step checklist at the top of Control with live state: connect MuMu (**auto connect**), capture a template (**capture** focuses the template name and scrolls to the live screen) and start the engine. Done connect and run steps get a check mark and a disabled button (capture stays ready for another template); the card hides itself when all three are done or after **dismiss** (`localStorage` `crk-start-dismissed`).
+- **Open game** — `POST /api/device/launch` runs `adb shell monkey -p <require_package> -c android.intent.category.LAUNCHER 1` through the new `Device.launch_game` (the demo device records the launch and focuses the game). The Device card has an `open game` button that toasts `game launched (com.devsisters.ck)` and logs it; 400 with no device, 502 on adb failure.
+- **Tray: run routine once** — the tray menu gains `run routine once` (gray while the engine is running) wired to `state.engine_run_routine()`; a failed start logs `tray run routine failed`.
+- **Start with Windows opens in the tray** — when `--background` starts with the tray icon up, the window hides itself on `shown` instead of leaving a minimized taskbar button; without the tray it still starts minimized.
+- **Tests** — `tests/test_round195.py` (14 tests); 817 tests across fifty-three files. Research note: [docs/research/round-1.95.0.md](docs/research/round-1.95.0.md).
 
 ## What 1.94.0 changes
 

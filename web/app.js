@@ -376,6 +376,7 @@
       pollFails = 0;
       setServerDown(false);
       renderSnapshot();
+      paintStartCard(state.snapshot);
       syncUpdater();
     } catch (err) {
       // dashboard stays up; after two misses say so instead of freezing silently
@@ -4307,9 +4308,10 @@
     const my = ++updateSeq;
     try {
       const info = await api(`/api/update${check ? '?check=1' : ''}`);
-      if (my !== updateSeq) return;
+      if (my !== updateSeq) return paintWhatsNew(info);
       state.update = info;
       renderUpdate();
+      paintWhatsNew(info);
     } catch (err) {
       toast(`update info failed: ${err.message}`, 'err');
     }
@@ -4349,6 +4351,7 @@
       if (my !== updateSeq) return null;
       state.update = info;
       renderUpdate();
+      paintWhatsNew(info);
     } catch (err) {
       return null;
     }
@@ -4470,6 +4473,154 @@
         toast('data folder opened', 'ok');
       } catch (err) {
         toast(err.message, 'err');
+      }
+    });
+  }
+
+  /* ── what's new after an update (1.95.0) ─────────────────────── */
+  // Shown once per version, only when a previous version was already seen
+  // (a fresh install just remembers the version). "got it" stores the
+  // version in localStorage crk-whatsnew so it never shows again.
+  const WHATS_KEY = 'crk-whatsnew';
+  const SEEN_KEY = 'crk-seen-version';
+
+  function shortBullet(text) {
+    const raw = String(text || '').trim();
+    if (raw.length <= 110) return raw;
+    const cut = raw.slice(0, 110);
+    const space = cut.lastIndexOf(' ');
+    return (space > 60 ? cut.slice(0, space) : cut).replace(/[.,;:—-]+$/, '') + '…';
+  }
+
+  function paintWhatsNew(info) {
+    const card = $('#whatsNew');
+    if (!card || !info) return;
+    const version = String(info.version || '');
+    if (!version) return;
+    let seen = '';
+    let dismissed = '';
+    try {
+      seen = localStorage.getItem(SEEN_KEY) || '';
+      dismissed = localStorage.getItem(WHATS_KEY) || '';
+    } catch (err) { /* private mode: keep the card hidden */ }
+    if (!seen) {
+      try { localStorage.setItem(SEEN_KEY, version); } catch (err) { /* ignore */ }
+      card.hidden = true;
+      return;
+    }
+    const entries = info.changelog || [];
+    const entry = entries.find((row) => row.version === version) || entries[0];
+    if (seen === version || dismissed === version || !entry) {
+      card.hidden = true;
+      return;
+    }
+    const ver = $('#whatsNewVersion');
+    if (ver) ver.textContent = 'v' + version;
+    const list = $('#whatsNewList');
+    if (list) {
+      list.innerHTML = '';
+      for (const bullet of (entry.bullets || []).slice(0, 3)) {
+        const li = document.createElement('li');
+        li.textContent = shortBullet(bullet);
+        li.title = bullet;
+        list.appendChild(li);
+      }
+    }
+    card.hidden = false;
+  }
+
+  if ($('#btnWhatsNew')) {
+    $('#btnWhatsNew').addEventListener('click', () => {
+      const version = String((state.update && state.update.version) || '');
+      try {
+        if (version) localStorage.setItem(WHATS_KEY, version);
+        localStorage.setItem(SEEN_KEY, version);
+      } catch (err) { /* ignore */ }
+      const card = $('#whatsNew');
+      if (card) card.hidden = true;
+      toast("what's new closed", 'ok');
+    });
+  }
+
+  /* ── get started card (1.95.0) ───────────────────────────────── */
+  // Three steps to the first run: connect, capture a template, start the
+  // engine. Hidden when all three are done or after dismiss; the dismiss
+  // flag lives in localStorage crk-start-dismissed.
+  const START_KEY = 'crk-start-dismissed';
+
+  function startDismissed() {
+    try { return localStorage.getItem(START_KEY) === '1'; } catch (err) { return false; }
+  }
+
+  function paintStartCard(snap) {
+    const card = $('#startCard');
+    if (!card) return;
+    const device = (snap && snap.device) || {};
+    const templates = (snap && snap.templates) || [];
+    const engine = (snap && snap.engine) || {};
+    const history = engine.history || [];
+    const steps = {
+      connect: !!device.connected,
+      capture: templates.length > 0,
+      run: !!engine.running || history.length > 0,
+    };
+    const done = steps.connect && steps.capture && steps.run;
+    card.hidden = done || startDismissed();
+    const rows = { connect: '#startStepConnect', capture: '#startStepCapture', run: '#startStepRun' };
+    for (const [name, sel] of Object.entries(rows)) {
+      const row = $(sel);
+      if (row) row.classList.toggle('done', steps[name]);
+    }
+    const buttons = { '#btnStartConnect': steps.connect, '#btnStartRun': steps.run };
+    for (const [sel, ok] of Object.entries(buttons)) {
+      const btn = $(sel);
+      if (btn) btn.disabled = ok;
+    }
+  }
+
+  if ($('#btnStartConnect')) {
+    $('#btnStartConnect').addEventListener('click', () => {
+      const btn = $('#btnAutoConnect');
+      if (btn) btn.click();
+    });
+  }
+  if ($('#btnStartCapture')) {
+    $('#btnStartCapture').addEventListener('click', () => {
+      const input = $('#tplName');
+      if (input) {
+        input.scrollIntoView({ block: 'center' });
+        input.focus();
+      }
+      toast('type a template name, then drag a box on the live screen', 'ok');
+    });
+  }
+  if ($('#btnStartRun')) {
+    $('#btnStartRun').addEventListener('click', () => {
+      const btn = $('#btnStart');
+      if (btn) btn.click();
+    });
+  }
+  if ($('#btnStartDismiss')) {
+    $('#btnStartDismiss').addEventListener('click', () => {
+      try { localStorage.setItem(START_KEY, '1'); } catch (err) { /* ignore */ }
+      const card = $('#startCard');
+      if (card) card.hidden = true;
+      toast('get started hidden', 'ok');
+    });
+  }
+
+  /* ── open game button (1.95.0) ───────────────────────────────── */
+  if ($('#btnOpenGame')) {
+    $('#btnOpenGame').addEventListener('click', async () => {
+      const btn = $('#btnOpenGame');
+      btn.disabled = true;
+      try {
+        const res = await api('/api/device/launch', { method: 'POST' });
+        toast(`game launched (${(res && res.package) || 'com.devsisters.ck'})`, 'ok');
+      } catch (err) {
+        toast('open game failed: ' + err.message, 'err');
+      } finally {
+        btn.disabled = false;
       }
     });
   }

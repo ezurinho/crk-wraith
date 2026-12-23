@@ -148,6 +148,42 @@
 
       <!-- CONTROL -->
       <section class="view active" id="view-control">
+        <div class="card whatsnew-card" id="whatsNew" hidden>
+          <div class="card-head">
+            <div class="card-title">What's new in <span id="whatsNewVersion">v—</span></div>
+            <div class="card-tools">
+              <button class="btn sm" id="btnWhatsNew" type="button" title="hide this note until the next update">got it</button>
+            </div>
+          </div>
+          <ul class="whatsnew-list" id="whatsNewList"></ul>
+        </div>
+
+        <div class="card start-card" id="startCard" hidden>
+          <div class="card-head">
+            <div class="card-title">Get started <span class="muted">— three steps to your first run</span></div>
+            <div class="card-tools">
+              <button class="btn sm ghost" id="btnStartDismiss" type="button" title="hide this card">dismiss</button>
+            </div>
+          </div>
+          <ol class="start-steps">
+            <li class="start-step" id="startStepConnect">
+              <span class="start-dot" aria-hidden="true"></span>
+              <div class="start-text"><b>connect MuMu</b><span class="muted">start the emulator, then scan the ports</span></div>
+              <button class="btn sm ghost" id="btnStartConnect" type="button">auto connect</button>
+            </li>
+            <li class="start-step" id="startStepCapture">
+              <span class="start-dot" aria-hidden="true"></span>
+              <div class="start-text"><b>capture a template</b><span class="muted">type a name and drag a box over a button</span></div>
+              <button class="btn sm ghost" id="btnStartCapture" type="button">capture</button>
+            </li>
+            <li class="start-step" id="startStepRun">
+              <span class="start-dot" aria-hidden="true"></span>
+              <div class="start-text"><b>start the engine</b><span class="muted">the engine taps the buttons you cropped</span></div>
+              <button class="btn sm ghost" id="btnStartRun" type="button">start engine</button>
+            </li>
+          </ol>
+        </div>
+
         <div class="layout">
           <div class="card preview-card">
             <div class="card-head">
@@ -228,6 +264,7 @@
                 <button class="btn sm" id="btnConnect">Connect</button>
                 <button class="btn sm ghost" id="btnScanPorts" title="probe the usual MuMu ADB ports and fill in the first one that answers">scan ports</button>
                 <button class="btn sm ghost" id="btnAutoConnect" title="scan the ports and connect to the first emulator that answers">auto</button>
+                <button class="btn sm ghost" id="btnOpenGame" title="open Cookie Run: Kingdom on the emulator">open game</button>
               </div>
               <div class="muted scan-hint" id="scanHint" hidden></div>
               <div class="scan-list" id="scanList" hidden></div>
@@ -395,7 +432,7 @@
                 <div class="app-row"><span class="app-label">window</span><span class="app-val" id="appWindow">default</span></div>
               </div>
               <div class="app-toggles">
-                <label class="toggle field-toggle" title="start CRK Wraith when Windows starts (opens minimized)">
+                <label class="toggle field-toggle" title="start CRK Wraith when Windows starts (opens in the tray)">
                   <input type="checkbox" id="appAutostart">
                   <span class="track" aria-hidden="true"></span>
                   <span class="label">start with Windows</span>

@@ -45,7 +45,7 @@ TRAY_UID = 1
 TIMER_ID = 1
 TIMER_MS = 2000
 
-MENU_OPEN, MENU_TOGGLE, MENU_PAUSE, MENU_QUIT = 1, 2, 3, 4
+MENU_OPEN, MENU_TOGGLE, MENU_PAUSE, MENU_QUIT, MENU_ROUTINE = 1, 2, 3, 4, 5
 
 HOTKEYS = (
     {"id": 1, "name": "start_stop", "label": "Ctrl+Alt+S", "vk": 0x53},
@@ -70,6 +70,7 @@ def menu_items(running: bool, paused: bool) -> list[dict]:
     return [
         {"id": MENU_OPEN, "label": "open CRK Wraith", "enabled": True},
         {"id": 0, "label": "", "enabled": False},
+        {"id": MENU_ROUTINE, "label": "run routine once", "enabled": not running},
         {"id": MENU_TOGGLE, "label": "stop engine" if running else "start engine", "enabled": True},
         {"id": MENU_PAUSE, "label": "resume" if paused else "pause", "enabled": bool(running)},
         {"id": 0, "label": "", "enabled": False},
@@ -244,6 +245,7 @@ class TrayIcon:
         self.on_toggle = None
         self.on_pause = None
         self.on_quit = None
+        self.on_routine = None
         self.state_fn = None
         self.hotkeys_enabled = True
         self.hotkeys_failed: list[str] = []
@@ -259,11 +261,12 @@ class TrayIcon:
         self._hotkeys_done = threading.Event()
 
     # -- public API ----------------------------------------------------
-    def set_handlers(self, on_open=None, on_toggle=None, on_pause=None, on_quit=None) -> None:
+    def set_handlers(self, on_open=None, on_toggle=None, on_pause=None, on_quit=None, on_routine=None) -> None:
         self.on_open = on_open
         self.on_toggle = on_toggle
         self.on_pause = on_pause
         self.on_quit = on_quit
+        self.on_routine = on_routine
 
     def set_state_fn(self, fn) -> None:
         """fn() -> {"running": bool, "paused": bool, "taps": int} for the menu and tooltip."""
@@ -441,6 +444,8 @@ class TrayIcon:
             user32.DestroyMenu(menu)
         if cmd == MENU_OPEN:
             self._call(self.on_open)
+        elif cmd == MENU_ROUTINE:
+            self._call(self.on_routine)
         elif cmd == MENU_TOGGLE:
             self._call(self.on_toggle)
         elif cmd == MENU_PAUSE:

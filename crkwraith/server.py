@@ -271,6 +271,16 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         except AdbError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    @app.post("/api/device/launch")
+    def api_launch() -> dict:
+        """Open Cookie Run: Kingdom on the emulator (launcher intent over adb)."""
+        try:
+            return state.device_launch_game()
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AdbError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
     @app.get("/api/frame")
     def api_frame() -> Response:
         try:
