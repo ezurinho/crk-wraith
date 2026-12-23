@@ -453,46 +453,63 @@ def main() -> int:
                       "update pill hides again when the check fails")
                 check(page.title() == "CRK Wraith", "the tab title goes back to normal when the check fails")
                 page.unroute("**/api/update?check=1")
-                # ── daily checklist: eight dailies, saved on this PC, reset daily ──
-                wait_until(page, "() => document.querySelectorAll('#dailyList .daily-item').length === 8")
-                check(page.inner_text("#dailyPill") == "0/8" and page.inner_text("#dailyLine") == "0 of 8 done · 8 left",
+                # ── daily checklist: nine dailies, saved on this PC, reset at the CRK reset ──
+                wait_until(page, "() => document.querySelectorAll('#dailyList .daily-item').length === 9")
+                check(page.inner_text("#dailyPill") == "0/9" and page.inner_text("#dailyLine") == "0 of 9 done · 9 left",
                       "daily checklist starts empty with the progress line")
                 labels = page.evaluate("() => [...document.querySelectorAll('#dailyList .daily-item')].map(b => b.textContent.trim())")
-                check("login reward + mail" in labels and "guild check-in" in labels and "event dailies" in labels,
+                check("login reward + mail" in labels and "friend gifts" in labels and "guild check-in" in labels
+                      and "event dailies" in labels,
                       "daily checklist lists the Cookie Run: Kingdom dailies")
                 page.click('#dailyList .daily-item[data-item="login"]')
                 page.click('#dailyList .daily-item[data-item="energy"]')
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '2/8'")
-                check(page.inner_text("#dailyLine") == "2 of 8 done · 6 left", "ticking two items updates the progress line")
-                check(page.evaluate("() => document.querySelector('#dailyBar').style.width") == "25%",
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '2/9'")
+                check(page.inner_text("#dailyLine") == "2 of 9 done · 7 left", "ticking two items updates the progress line")
+                check(page.evaluate("() => document.querySelector('#dailyBar').style.width") == "22%",
                       "daily progress bar follows the ticked items")
                 check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true"
                       and "done" in page.get_attribute('#dailyList .daily-item[data-item="login"]', "class"),
                       "a ticked daily is pressed and marked done")
                 saved = page.evaluate("() => JSON.parse(localStorage.getItem('crk-daily-v1'))")
-                check(saved["done"] == ["login", "energy"] and len(saved["date"]) == 10,
-                      "the checklist is saved in localStorage with today's date")
+                kst_day = page.evaluate("""() => {
+                  const d = new Date(Date.now() + 9 * 3600000);
+                  const p = (n) => String(n).padStart(2, '0');
+                  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+                }""")
+                check(saved["done"] == ["login", "energy"] and saved["date"] == kst_day,
+                      "the checklist is saved in localStorage with the game day (00:00 KST)")
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
                 wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
-                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '2/8'")
+                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '2/9'")
                 check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true",
                       "the checklist survives a reload")
                 page.evaluate("() => localStorage.setItem('crk-daily-v1', JSON.stringify({date: '2000-01-01', done: ['login', 'energy']}))")
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
-                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '0/8'")
-                check(page.inner_text("#dailyLine") == "0 of 8 done · 8 left",
+                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '0/9'")
+                check(page.inner_text("#dailyLine") == "0 of 9 done · 9 left",
                       "a checklist saved on an older date starts fresh today")
-                for item in ("login", "energy", "quests", "shop", "guild", "arena", "battle", "event"):
+                for item in ("login", "energy", "quests", "shop", "gifts", "guild", "arena", "battle", "event"):
                     page.click(f'#dailyList .daily-item[data-item="{item}"]')
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '8/8'")
-                check(page.inner_text("#dailyLine") == "all done today · next reset at midnight",
-                      "all eight ticked says all done today")
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '9/9'")
+                reset_text = page.evaluate("""() => {
+                  const now = Date.now();
+                  const d = new Date(now);
+                  let reset = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 15, 0, 0, 0);
+                  if (reset <= now) reset += 86400000;
+                  const r = new Date(reset);
+                  const p = (n) => String(n).padStart(2, '0');
+                  return `${p(r.getHours())}:${p(r.getMinutes())}`;
+                }""")
+                check(page.inner_text("#dailyLine") == f"all done today · next reset at {reset_text}",
+                      f"all nine ticked says all done today with the local reset time ({reset_text})")
+                check(page.get_attribute("#dailyLine", "title") == "Cookie Run: Kingdom resets at 00:00 KST (15:00 UTC)",
+                      "the daily line explains the game reset time")
                 check(any("daily checklist complete" in text for text in page.locator(".toast").all_inner_texts()),
                       "completing the checklist shows a toast")
                 page.click("#btnDailyReset")
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '0/8'")
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '0/9'")
                 check(page.evaluate("() => JSON.parse(localStorage.getItem('crk-daily-v1')).done.length === 0"),
                       "reset clears today's checks")
                 page.keyboard.press("Escape")
@@ -1628,8 +1645,9 @@ def main() -> int:
                       "schedule settings start off with 60 min")
                 check(all(page.is_checked(sel) for sel in
                           ("#cfgWebhookStopped", "#cfgWebhookFailureLimit", "#cfgWebhookAutoRestart"))
-                      and not page.is_checked("#cfgWebhookStarted"),
-                      "the three end-of-run webhook events start checked, started stays opt-in")
+                      and not page.is_checked("#cfgWebhookStarted")
+                      and not page.is_checked("#cfgWebhookDailyGoal"),
+                      "the three end-of-run webhook events start checked, started and daily goal stay opt-in")
                 page.locator("label:has(#cfgWebhookStarted)").click()
                 page.fill("#cfgScheduleEvery", "15")
                 page.fill("#cfgScheduleMax", "3")
@@ -1639,6 +1657,7 @@ def main() -> int:
                 page.fill("#cfgScheduleEnd", "23:00")
                 page.fill("#cfgWebhookUrl", "http://127.0.0.1:9/hook")
                 page.locator("label:has(#cfgWebhookAutoRestart)").click()
+                page.locator("label:has(#cfgWebhookDailyGoal)").click()
                 check(page.locator("#scheduleDays .day-chip.on").count() == 7,
                       "all seven schedule day chips start on")
                 page.locator('#scheduleDays .day-chip[data-day="7"]').click()
@@ -1659,7 +1678,7 @@ def main() -> int:
                           and c.get("schedule_window_start") == "08:00" and c.get("schedule_window_end") == "23:00"
                           and c.get("schedule_days") == "123456"
                           and c.get("webhook_url") == "http://127.0.0.1:9/hook"
-                          and c.get("webhook_events") == ["started", "stopped", "failure_limit"])
+                          and c.get("webhook_events") == ["started", "stopped", "failure_limit", "daily_goal"])
                 check(True, "schedule, window, webhook url and events save to the config")
                 check(get_json(base, "/api/config").get("tap_hold_ms") == 250,
                       "tap hold ms saves to the config")
@@ -1753,6 +1772,7 @@ def main() -> int:
                 page.fill("#cfgScheduleEnd", "")
                 page.fill("#cfgWebhookUrl", "")
                 page.locator("label:has(#cfgWebhookAutoRestart)").click()
+                page.locator("label:has(#cfgWebhookDailyGoal)").click()
                 page.wait_for_timeout(700)
                 toast_seq = page.evaluate(
                     "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
@@ -2017,6 +2037,34 @@ def main() -> int:
                   return {tap: shown('.log-line.tap'), info: shown('.log-line.info')};
                 }""")
                 check(vis["tap"] is True and vis["info"] is True, "all filter shows every log line again")
+                # ── log search: type to keep only matching lines, empty state when nothing matches ──
+                page.fill("#logSearch", "mail")
+                wait_until(page, "() => document.querySelectorAll('#log .log-line:not(.no-match)').length >= 1")
+                search_vis = page.evaluate("""() => {
+                  const lines = [...document.querySelectorAll('#log .log-line')];
+                  const shown = lines.filter(l => getComputedStyle(l).display !== 'none');
+                  return {shown: shown.length, total: lines.length,
+                          allMail: shown.every(l => l.textContent.toLowerCase().includes('mail')),
+                          empty: document.querySelector('#log').classList.contains('no-match')};
+                }""")
+                check(search_vis["shown"] >= 1 and search_vis["shown"] < search_vis["total"] and search_vis["allMail"]
+                      and not search_vis["empty"],
+                      f"log search keeps only lines with the word ({search_vis})")
+                page.fill("#logSearch", "zzzz-no-such-line")
+                wait_until(page, "() => document.querySelector('#log').classList.contains('no-match')")
+                check(page.evaluate("() => [...document.querySelectorAll('#log .log-line')]"
+                                    ".every(l => getComputedStyle(l).display === 'none')"),
+                      "log search hides every line when nothing matches")
+                page.fill("#logSearch", "")
+                wait_until(page, "() => !document.querySelector('#log').classList.contains('no-match')")
+                vis = page.evaluate("""() => {
+                  const shown = (sel) => {
+                    const el = document.querySelector('#log ' + sel);
+                    return el ? getComputedStyle(el).display !== 'none' : false;
+                  };
+                  return {tap: shown('.log-line.tap'), info: shown('.log-line.info')};
+                }""")
+                check(vis["tap"] is True and vis["info"] is True, "clearing the log search shows every line again")
                 # ── preset picker: bundled farm preset loads through the UI ──
                 page.click('.nav-btn[data-view="actions"]')
                 wait_until(page, "() => { const s = document.querySelector('#presetSelect');"

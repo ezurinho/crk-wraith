@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.91.0 — 2026-12-22
+
+### Added
+
+- **Log search** — the Log card has a search box (`#logSearch`, placeholder `search log`, `aria-label="Search log"`) at the end of the filter row. Typing a word keeps only the lines that contain it (case-insensitive) and works together with the level filter (for example `tap` + `mail`). When nothing matches, the log shows `no log lines match`. New lines are filtered as they arrive, clearing the box shows every line again, and at 560 px and below the search box takes its own full row.
+- **Webhook `daily_goal` event** — `WEBHOOK_EVENTS` in `crkwraith/config.py` now includes `daily_goal` (opt-in, off by default; `DEFAULT_WEBHOOK_EVENTS` stays `stopped`, `failure_limit`, `auto_restart`). The Actions view webhook events row has a `daily goal` toggle (`#cfgWebhookDailyGoal`). When today's taps reach `daily_tap_goal`, `AppState.snapshot()` calls `_maybe_goal_webhook(today)`, which sends one `daily_goal` webhook with reason `daily tap goal reached (N/M taps)` and saves the day in `reports/goal_day.json`, so it fires once per day and does not repeat after a restart. If no webhook URL is set or `daily_goal` is not ticked, nothing is sent and the day is not marked.
+- **Daily goal toast** — `renderToday()` remembers the last goal percent for the day and shows `daily tap goal reached` when it crosses 100% while the dashboard is open. Opening the page after the goal is already done does not toast, and a new day starts clean.
+
+### Fixed
+
+- **Daily checklist reset time** — Cookie Run: Kingdom resets at 00:00 KST (15:00 UTC), not at the PC's midnight. `dailyDay()` now adds 9 hours and reads the UTC date, so the checklist saves the game day and starts fresh at the real reset even when the PC is in another timezone. `dailyResetAt()` returns the next 15:00 UTC and `dailyResetText()` prints it in local `HH:MM`; the all-done line reads `all done today · next reset at HH:MM` and the line title explains `Cookie Run: Kingdom resets at 00:00 KST (15:00 UTC)`.
+- **Friend gifts on the daily checklist** — the checklist has nine items now: login reward + mail, spend energy below cap, daily quests, free shop pulls, friend gifts, guild check-in, arena tickets, guild battle and event dailies. The pill starts at `0/9`.
+
+### Tests
+
+- `tests/test_round191.py` (13 tests): game reset helpers and no PC local date, nine items with friend gifts, log search hooks and CSS layer, `daily_goal` config order and defaults, payload and opt-in notify, once-per-day state send with restart and new day, goal/subscription guards, today summary keys unchanged, daily goal UI hooks, ui_check coverage, research note, version and docs.
+- `tools/ui_check.py` adds checks for the game day saved in localStorage, the local reset time in the all-done line, the reset title, log search matching lines, the empty state and clearing the search, and the opt-in `daily goal` webhook toggle.
+- Version pins move to 1.91.0; the bundled changelog drops 1.83.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.90.0 — 2026-12-22
 
 ### Changed

@@ -75,6 +75,7 @@ class AppState:
         self._next_run_at: float | None = None
         self._seen_running = False
         self._schedule_warned = ""
+        self._goal_notified_day = self._load_goal_day()
         self._schedule_state_path = self.reports_dir / "schedule.json"
         self._scheduled_runs = self._load_scheduled_runs()   # survives a restart, so a cap always holds
         self._schedule_stop = threading.Event()
@@ -158,11 +159,48 @@ class AppState:
                       on_event=self._on_engine_event, on_stop_frame=self._on_stop_frame,
                       history_path=self.reports_dir / "runs.jsonl")
 
-    def _on_engine_event(self, event: str, reason: str, taps: int, runtime_s: float, dry: bool) -> None:
+    def _on_engine_event(self, event: str, reason: str, taps: int, runtime_s: float, dry: bool) -> bool:
         with self._lock:
             url = self.config.webhook_url
             events = list(self.config.webhook_events)
-        self.webhook.notify(url, events, event, reason, taps, runtime_s, dry)
+        return self.webhook.notify(url, events, event, reason, taps, runtime_s, dry)
+
+    def _load_goal_day(self) -> str:
+        """Read reports/goal_day.json: the day the daily tap goal webhook was already sent."""
+        path = self.reports_dir / "goal_day.json"
+        if not path.is_file():
+            return ""
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return ""
+        return str(raw.get("day") or "") if isinstance(raw, dict) else ""
+
+    def _save_goal_day(self, day: str) -> None:
+        path = self.reports_dir / "goal_day.json"
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({"day": day}), encoding="utf-8")
+        except OSError as exc:
+            self.log.warn(f"daily goal day not saved ({exc})")
+
+    def _maybe_goal_webhook(self, today: dict) -> None:
+        """Send one daily_goal webhook the first time today's tap goal is reached."""
+        goal = int(today.get("tap_goal") or 0)
+        taps = int(today.get("taps") or 0)
+        day = str(today.get("date") or "")
+        if goal <= 0 or taps < goal or not day:
+            return
+        with self._lock:
+            if self._goal_notified_day == day:
+                return
+            self._goal_notified_day = day
+        if not self._on_engine_event("daily_goal", f"daily tap goal reached ({taps}/{goal} taps)", taps, 0.0, False):
+            with self._lock:
+                if self._goal_notified_day == day:
+                    self._goal_notified_day = ""
+            return
+        self._save_goal_day(day)
 
     def _on_stop_frame(self, frame, reason: str) -> None:
         with self._lock:
@@ -1326,7 +1364,7 @@ class AppState:
                 "demo": self.demo,
                 "last_error": getattr(device, "last_error", "") if device else "",
             }
-            return {
+            out = {
                 "version": __version__,
                 "device": device_json,
                 "engine": engine_json,
@@ -1341,3 +1379,5 @@ class AppState:
                 "macro": self.macro_status(),
                 "updater": self.updater.status_dict(),
             }
+        self._maybe_goal_webhook(out["today"])
+        return out
