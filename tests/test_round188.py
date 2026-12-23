@@ -136,14 +136,14 @@ def test_scan_hint_shows_elapsed_time():
 
 
 def test_version_and_docs_for_1_88_0():
-    assert __version__ == "1.93.0"
-    assert 'version = "1.93.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.93.1"
+    assert 'version = "1.93.1"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.88.0" in changelog and "Parallel port scan" in changelog
-    assert BUNDLED[0]["version"] == "1.93.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.93.0", "1.92.0", "1.91.0", "1.90.0"]
+    assert BUNDLED[0]["version"] == "1.93.1"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.93.1", "1.93.0", "1.92.0", "1.91.0"]
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.93.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.93.1.exe" in readme
     assert "What 1.88.0 changes" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "SCAN_WORKERS" in agents

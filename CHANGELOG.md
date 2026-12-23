@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.93.1 — 2026-12-23
+
+### Fixed
+
+- **Today goal bar for small progress** — `_today_summary` rounded `taps * 100 / goal` with Python's banker's rounding, so 2 taps of a 400 tap goal showed `0%` and a zero-width bar. Any taps above zero now show at least `1%` (`min(100, max(1, round(...)))`), and zero taps still show `0%`. The ui_check goal bar check is now deterministic.
+
+### Tests
+
+- `tests/test_round193.py` adds `test_today_goal_pct_keeps_small_progress_visible` (20 tests in the file; 783 tests across fifty-one files).
+- Version pins move to 1.93.1; the bundled changelog drops 1.86.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.93.0 — 2026-12-23
 
 ### Added

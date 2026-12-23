@@ -22,6 +22,13 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.93.1",
+        "date": "2026-12-23",
+        "bullets": [
+            "fixed: the today goal bar shows at least 1% once today has taps, so small progress is visible",
+        ],
+    },
+    {
         "version": "1.93.0",
         "date": "2026-12-23",
         "bullets": [
@@ -82,15 +89,6 @@ BUNDLED: list[dict] = [
             "tap screen mode: click the live frame to tap the emulator, with a marker and live coordinates",
             "pick buttons fill an action tap override and the recovery taps from a click on the frame",
             "crop a template from the last stop frame; probe rows offer use 0.XX to set the threshold",
-        ],
-    },
-    {
-        "version": "1.86.0",
-        "date": "2026-12-22",
-        "bullets": [
-            "auto-update now installs new versions by itself: download, SHA-256 check, install, restart",
-            "installed app runs the Setup file silently; source runs swap files and keep config, templates and reports",
-            "bad files, wrong versions and broken installs fail closed and roll back to the old version",
         ],
     },
     {
