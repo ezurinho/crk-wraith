@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.98.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "finish this run from the tray menu or Ctrl+Alt+F; the tooltip shows finishing",
+            "schedule profile: load a saved profile before each automatic run; the schedule stays",
+            "connect on start, plus p pause and f finish keys in the dashboard",
+        ],
+    },
+    {
         "version": "1.97.0",
         "date": "2026-12-23",
         "bullets": [
@@ -80,15 +89,6 @@ BUNDLED: list[dict] = [
             "stop at daily goal: end the run when today's taps reach the daily tap goal",
             "delete one finished run from the run detail; the other runs stay",
             "daily card shows a live reset countdown, adds fountain and balloon, and / searches the log",
-        ],
-    },
-    {
-        "version": "1.91.0",
-        "date": "2026-12-22",
-        "bullets": [
-            "daily checklist follows the game reset (00:00 KST / 15:00 UTC), adds friend gifts and reset time",
-            "log search: type a word to keep only matching lines, with a clear empty state",
-            "webhook daily goal event: one ping when today's tap goal is reached, plus a toast",
         ],
     },
     {

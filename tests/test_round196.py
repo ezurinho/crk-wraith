@@ -109,9 +109,10 @@ class _FakeTray:
         self.applied = []
         _FakeTray.instances.append(self)
 
-    def set_handlers(self, on_open=None, on_toggle=None, on_pause=None, on_quit=None, on_routine=None):
+    def set_handlers(self, on_open=None, on_toggle=None, on_pause=None, on_quit=None, on_routine=None,
+                     on_finish=None):
         self.handlers = {"open": on_open, "toggle": on_toggle, "pause": on_pause, "quit": on_quit,
-                         "routine": on_routine}
+                         "routine": on_routine, "finish": on_finish}
 
     def set_state_fn(self, fn):
         self.state_fn = fn
@@ -412,7 +413,8 @@ def test_updater_auto_loop_installs_when_not_skipped(tmp_path, monkeypatch):
 def test_tray_routine_hotkey_and_tooltip_today():
     names = [item["name"] for item in tray.HOTKEYS]
     labels = {item["name"]: item["label"] for item in tray.HOTKEYS}
-    assert names == ["start_stop", "pause", "show", "routine"] and labels["routine"] == "Ctrl+Alt+R"
+    assert names == ["start_stop", "pause", "show", "routine", "finish"] and labels["routine"] == "Ctrl+Alt+R"
+    assert labels["finish"] == "Ctrl+Alt+F"
     text = tray.hotkey_text()
     assert "Ctrl+Alt+R run routine" in text and "Ctrl+Alt+S" in text and "Ctrl+Alt+O" in text
     assert tray.tooltip_text(False, False, 0, 120, 400) == "CRK Wraith — idle · today 120/400"
@@ -531,13 +533,13 @@ def test_ui_check_covers_round_196():
 
 
 def test_research_note_and_docs_for_1_96_0():
-    assert __version__ == "1.97.0"
-    assert 'version = "1.97.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.98.0"
+    assert 'version = "1.98.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.96.0" in changelog and "Start delay" in changelog and "Skip this version" in changelog
     assert "Sound when a run ends" in changelog and "Ctrl+Alt+R" in changelog
-    assert BUNDLED[0]["version"] == "1.97.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.97.0", "1.96.0", "1.95.0", "1.94.0"]
+    assert BUNDLED[0]["version"] == "1.98.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.98.0", "1.97.0", "1.96.0", "1.95.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.89.0" for e in BUNDLED)
     note = ROOT / "docs" / "research" / "round-1.96.0.md"
@@ -547,7 +549,7 @@ def test_research_note_and_docs_for_1_96_0():
                    "learn.microsoft.com", "sourceforge.net", "stackoverflow.com"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.97.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.98.0.exe" in readme
     assert "What 1.96.0 changes" in readme
     assert "docs/research/round-1.96.0.md" in readme
     assert "start_delay_s" in readme and "launch_on_start" in readme and "skipped_version" in readme

@@ -207,6 +207,8 @@ def main() -> int:
                       "what's new names the new version after an update")
                 check(page.locator("#whatsNewList li").count() >= 1,
                       "what's new lists the changes of the new version")
+                check(page.evaluate("() => window.scrollY === 0"),
+                      "what's new keeps the page at the top")
                 page.click("#btnWhatsNew")
                 wait_until(page, "() => document.querySelector('#whatsNew').hidden")
                 check(page.evaluate("() => localStorage.getItem('crk-whatsnew')") == __version__,
@@ -621,6 +623,18 @@ def main() -> int:
                 check(page.is_checked("#appCloseTray") and page.is_checked("#appNotify")
                       and page.is_checked("#appHotkeys") and not page.is_checked("#appOnTop"),
                       "desktop toggles start with the defaults")
+                # ── 1.98.0: connect on start toggle ──
+                check(page.is_checked("#appConnect"), "connect on start starts on")
+                page.locator("label:has(#appConnect)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('connect on start off'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["connect_on_start"] is False)
+                check(not page.is_checked("#appConnect"), "connect on start toggle turns off")
+                page.locator("label:has(#appConnect)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('connect on start on'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["connect_on_start"] is True)
+                check(page.is_checked("#appConnect"), "connect on start toggle turns on")
                 page.locator("label:has(#appCloseTray)").click()
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('close to tray off'))")
@@ -638,6 +652,7 @@ def main() -> int:
                 check(page.is_checked("#appOnTop"), "always on top toggle turns on")
                 # ── 1.96.0: run end sound toggle and the routine hotkey in the hint ──
                 check("Ctrl+Alt+R" in page.inner_text("#appHotkeysHint"), "app card lists the routine hotkey")
+                check("Ctrl+Alt+F" in page.inner_text("#appHotkeysHint"), "app card lists the finish hotkey")
                 check(not page.is_checked("#appSound"), "run end sound starts off")
                 page.locator("label:has(#appSound)").click()
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
@@ -675,9 +690,11 @@ def main() -> int:
                 wait_until(page, "() => !document.querySelector('#shortcutPanel').hidden")
                 rows = page.evaluate("() => [...document.querySelectorAll('#shortcutList .shortcut-row')]"
                                      ".map(r => r.querySelector('kbd').textContent)")
-                check(rows == ["ctrl + enter", "r", "s", "u", "/", "?", "esc"],
+                check(rows == ["ctrl + enter", "r", "p", "f", "s", "u", "/", "?", "esc"],
                       f"shortcut panel lists every hotkey in order ({rows})")
-                check("run the routine once" in page.inner_text("#shortcutList"),
+                check("run the routine once" in page.inner_text("#shortcutList")
+                      and "pause or resume the engine" in page.inner_text("#shortcutList")
+                      and "finish this run" in page.inner_text("#shortcutList"),
                       "shortcut rows say what each key does")
                 check(page.get_attribute("#btnShortcuts", "aria-expanded") == "true",
                       "shortcut button flags the open panel with aria-expanded")
@@ -1005,6 +1022,14 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
                 check(get_json(base, "/api/state")["engine"]["finishing"] is False,
                       "cancel finish clears the request")
+                # 1.98.0: the f key toggles finish
+                page.keyboard.press("f")
+                wait_until(page, "() => document.querySelector('#btnFinish').textContent.trim() === 'Cancel finish'")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'finishing'")
+                check(get_json(base, "/api/state")["engine"]["finishing"] is True, "the f key toggles finish")
+                page.keyboard.press("f")
+                wait_until(page, "() => document.querySelector('#btnFinish').textContent.trim() === 'Finish'")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
                 page.click("#btnPause")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'paused (manual)'")
                 wait_until(page, "() => document.querySelector('#transport').dataset.state === 'paused'")
@@ -1027,6 +1052,12 @@ def main() -> int:
                 check(resumed_state["engine"]["paused"] is False and resumed_state["engine"]["running"] is True,
                       "resume clears the pause and keeps the engine running")
                 wait_until(page, "() => document.querySelector('#btnPause').textContent.trim() === 'Pause'")
+                # 1.98.0: the p key pauses and resumes
+                page.keyboard.press("p")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'paused (manual)'")
+                check(get_json(base, "/api/state")["engine"]["paused"] is True, "the p key pauses and resumes")
+                page.keyboard.press("p")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'running'")
                 page.click("#btnStop")
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'")
                 check(get_json(base, "/api/state")["engine"]["running"] is False,
@@ -1727,6 +1758,23 @@ def main() -> int:
                 page.click("#btnProfileSave")
                 wait_json(base, "/api/profiles", lambda d: d["profiles"] == ["farm-test"])
                 check(True, "save profile stores the slugged profile")
+                # ── 1.98.0: schedule profile select lists saved profiles and saves the pick ──
+                wait_until(page, "() => [...document.querySelectorAll('#cfgScheduleProfile option')]"
+                                 ".some(o => o.value === 'farm-test')")
+                check(page.locator("#cfgScheduleProfile option").count() == 2,
+                      "schedule profile select lists the saved profile")
+                page.select_option("#cfgScheduleProfile", "farm-test")
+                wait_until(page, "() => document.body.classList.contains('dirty')")
+                page.click("#btnSaveConfig")
+                wait_json(base, "/api/config", lambda c: c.get("schedule_profile") == "farm-test")
+                wait_until(page, "() => !document.body.classList.contains('dirty')")
+                check(True, "schedule profile saves in the config")
+                page.select_option("#cfgScheduleProfile", "")
+                wait_until(page, "() => document.body.classList.contains('dirty')")
+                page.click("#btnSaveConfig")
+                wait_json(base, "/api/config", lambda c: c.get("schedule_profile") == "")
+                wait_until(page, "() => !document.body.classList.contains('dirty')")
+                check(True, "schedule profile clears back to the current config")
                 page.fill("#cfgTick", "444")
                 page.click("#btnSaveConfig")
                 wait_json(base, "/api/config", lambda c: c["tick_ms"] == 444)
@@ -1738,6 +1786,8 @@ def main() -> int:
                 page.click("#btnProfileDelete")
                 wait_json(base, "/api/profiles", lambda d: d["profiles"] == [])
                 check(True, "delete profile removes it")
+                wait_until(page, "() => document.querySelectorAll('#cfgScheduleProfile option').length === 1")
+                check(True, "deleting a profile removes it from the schedule select")
 
                 # ── auto restart: toggle + wait save through the config and back ──
                 check(page.evaluate(

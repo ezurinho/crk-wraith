@@ -2999,6 +2999,16 @@
       $('#btnStop').click();
       return;
     }
+    if (ev.key === 'p') {
+      const btn = $('#btnPause');
+      if (btn && !btn.disabled && btn.offsetParent) btn.click();
+      return;
+    }
+    if (ev.key === 'f') {
+      const btn = $('#btnFinish');
+      if (btn && !btn.disabled && btn.offsetParent) btn.click();
+      return;
+    }
     if (!ev.ctrlKey && !ev.metaKey && !ev.altKey) {
       const idx = ['1', '2', '3', '4'].indexOf(ev.key);
       if (idx >= 0) {
@@ -3281,6 +3291,8 @@
     $('#cfgScheduleMax').value = cfg.schedule_max_runs ?? 0;
     $('#cfgScheduleStart').value = cfg.schedule_window_start ?? '';
     $('#cfgScheduleEnd').value = cfg.schedule_window_end ?? '';
+    $('#cfgScheduleProfile').value = cfg.schedule_profile || '';
+    renderScheduleProfiles(state.snapshot ? state.snapshot.profiles : []);
     const days = cfg.schedule_days || '1234567';
     $$('#scheduleDays .day-chip').forEach((btn) => {
       const on = days.includes(btn.dataset.day);
@@ -3439,6 +3451,11 @@
 
   $('#cfgScheduleStart').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.schedule_window_start = ev.target.value.trim(); markDirty(); });
   $('#cfgScheduleEnd').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.schedule_window_end = ev.target.value.trim(); markDirty(); });
+  $('#cfgScheduleProfile').addEventListener('change', (ev) => {
+    if (!state.draft) return;
+    state.draft.schedule_profile = ev.target.value;
+    markDirty();
+  });
   $('#cfgSaveStopFrame').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.save_stop_frame = ev.target.checked; markDirty(); });
   $('#cfgStopFrameKeep').addEventListener('input', (ev) => {
     if (!state.draft) return;
@@ -3574,6 +3591,23 @@
     $('#btnProfileSave').disabled = !$('#profileName').value.trim();
   }
 
+  let scheduleProfilesKey = '';
+
+  function renderScheduleProfiles(profiles) {
+    const sel = $('#cfgScheduleProfile');
+    if (!sel) return;
+    const list = Array.isArray(profiles) ? profiles : [];
+    const want = state.draft ? String(state.draft.schedule_profile || '') : sel.value;
+    const key = `${list.join('\u0000')}|${want}`;
+    if (key === scheduleProfilesKey) return;
+    scheduleProfilesKey = key;
+    sel.innerHTML = '';
+    sel.add(new Option('— current config —', ''));
+    for (const name of list) sel.add(new Option(name, name));
+    if (want && !list.includes(want)) sel.add(new Option(`${want} (missing)`, want));
+    sel.value = want;
+  }
+
   // preferred === undefined → snapshot sync (keep the current selection when it still exists)
   function renderProfiles(profiles, preferred) {
     const list = Array.isArray(profiles) ? profiles : [];
@@ -3581,6 +3615,7 @@
     const sel = $('#profileSelect');
     if (preferred === undefined && key === profilesKey) {
       syncProfileButtons();
+      renderScheduleProfiles(list);
       return;
     }
     profilesKey = key;
@@ -3594,6 +3629,7 @@
       sel.value = keep || list[0];
     }
     syncProfileButtons();
+    renderScheduleProfiles(list);
   }
 
   let presetsLoaded = false;
@@ -4490,8 +4526,9 @@
         ? 'the tray icon is on — right click it for the menu'
         : (desk.tray_available ? 'the tray icon shows when the desktop window runs' : 'tray icon needs Windows');
     }
-    for (const [id, key] of [['#appCloseTray', 'close_to_tray'], ['#appNotify', 'notify_run_end'],
-                              ['#appSound', 'notify_sound'], ['#appHotkeys', 'hotkeys'], ['#appOnTop', 'on_top']]) {
+    for (const [id, key] of [['#appConnect', 'connect_on_start'], ['#appCloseTray', 'close_to_tray'],
+                              ['#appNotify', 'notify_run_end'], ['#appSound', 'notify_sound'],
+                              ['#appHotkeys', 'hotkeys'], ['#appOnTop', 'on_top']]) {
       const el = $(id);
       if (el) el.checked = !!desk[key];
     }
@@ -4500,7 +4537,7 @@
       const failed = desk.hotkeys_failed || [];
       hint.textContent = failed.length
         ? `in use by another app: ${failed.join(', ')}`
-        : (desk.hotkeys_text || 'Ctrl+Alt+S start / stop · Ctrl+Alt+P pause · Ctrl+Alt+R run routine · Ctrl+Alt+O show window');
+        : (desk.hotkeys_text || 'Ctrl+Alt+S start / stop · Ctrl+Alt+P pause · Ctrl+Alt+F finish · Ctrl+Alt+R run routine · Ctrl+Alt+O show window');
       hint.classList.toggle('warn', failed.length > 0);
     }
   }
@@ -4531,6 +4568,7 @@
   }
 
   const APP_TOGGLES = [
+    ['#appConnect', 'connect_on_start', 'connect on start'],
     ['#appCloseTray', 'close_to_tray', 'close to tray'],
     ['#appNotify', 'notify_run_end', 'run end notify'],
     ['#appSound', 'notify_sound', 'run end sound'],
@@ -4869,6 +4907,8 @@
   const SHORTCUTS = [
     ['ctrl + enter', 'start or stop the engine'],
     ['r', 'run the routine once'],
+    ['p', 'pause or resume the engine'],
+    ['f', 'finish this run (stop after it ends)'],
     ['s', 'stop all actions'],
     ['u', 'toggle the update panel'],
     ['/', 'search the log'],
