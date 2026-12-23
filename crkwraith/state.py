@@ -1185,7 +1185,7 @@ class AppState:
                 taps += live_taps
                 failures += live_failures
         goal = int(self.config.daily_tap_goal or 0)
-        pct = min(100, round(taps * 100 / goal)) if goal > 0 else 0
+        pct = min(100, max(1, round(taps * 100 / goal))) if goal > 0 and taps > 0 else 0
         return {"date": today.isoformat(), "runs": runs, "taps": taps, "failures": failures,
                 "tap_goal": goal, "goal_pct": pct}
 

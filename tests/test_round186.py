@@ -785,15 +785,15 @@ def test_cli_and_desktop_hooks_connect_the_updater():
 
 
 def test_version_and_docs_for_1_86_0():
-    assert __version__ == "1.93.0"
-    assert 'version = "1.93.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.93.1"
+    assert 'version = "1.93.1"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.86.0" in changelog and "Auto-update installs by itself" in changelog
-    assert BUNDLED[0]["version"] == "1.93.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.93.0", "1.92.0", "1.91.0", "1.90.0"]
+    assert BUNDLED[0]["version"] == "1.93.1"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.93.1", "1.93.0", "1.92.0", "1.91.0"]
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "Auto-update" in readme
-    assert "CRK-Wraith-Setup-1.93.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.93.1.exe" in readme
     assert "POST | `/api/update/apply`" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "crkwraith/updater.py" in agents

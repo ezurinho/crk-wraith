@@ -125,7 +125,7 @@ def test_auto_card_has_copy_settings_and_version():
     assert "fullAutoInfo.settings_report" in app
     assert "settings summary copied" in app
     assert "autoCopySettings" in check and "settings_report" in check
-    assert __version__ == "1.93.0"
+    assert __version__ == "1.93.1"
 
 
 if __name__ == "__main__":
