@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.93.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "desktop app by default: native window, saved size, one window per PC, app icon and a startup error box",
+            "new App card with a start with Windows toggle; --background starts the window minimized",
+            "daily checklist adds daily bounties and the wish tree (13 items), plus a collect preset",
+        ],
+    },
+    {
         "version": "1.92.0",
         "date": "2026-12-23",
         "bullets": [
@@ -82,15 +91,6 @@ BUNDLED: list[dict] = [
             "auto-update now installs new versions by itself: download, SHA-256 check, install, restart",
             "installed app runs the Setup file silently; source runs swap files and keep config, templates and reports",
             "bad files, wrong versions and broken installs fail closed and roll back to the old version",
-        ],
-    },
-    {
-        "version": "1.85.0",
-        "date": "2026-12-22",
-        "bullets": [
-            "rounds this session field in the Auto card: top bot stops after N rounds in one session",
-            "fixed: Auto card settings apply to the running top bot at once; toggle honours the saved limit",
-            "copy settings adds the session limit; changelog cap keeps 1.79.0, 1.78.0 and 1.72.0",
         ],
     },
     {

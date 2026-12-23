@@ -372,13 +372,32 @@
                 <div class="card-title">Daily checklist <span class="muted">— resets every day, saved on this PC</span></div>
                 <div class="card-tools">
                   <span class="daily-reset" id="dailyReset"></span>
-                  <span class="pill" id="dailyPill">0/11</span>
+                  <span class="pill" id="dailyPill">0/13</span>
                   <button class="btn sm ghost" id="btnDailyReset" type="button" title="clear every check for today">reset</button>
                 </div>
               </div>
               <div class="daily-line" id="dailyLine"></div>
               <div class="daily-bar" aria-hidden="true"><i id="dailyBar"></i></div>
               <div class="daily-list" id="dailyList" role="group" aria-label="daily checklist"></div>
+            </div>
+
+            <div class="card app-card" id="appCard">
+              <div class="card-head">
+                <div class="card-title">App <span class="muted">— desktop app and this PC</span></div>
+                <div class="card-tools">
+                  <span class="pill" id="appModePill">app</span>
+                </div>
+              </div>
+              <div class="app-rows">
+                <div class="app-row"><span class="app-label">version</span><span class="app-val" id="appVersion">v—</span></div>
+                <div class="app-row"><span class="app-label">data folder</span><span class="app-val" id="appHome">—</span></div>
+                <div class="app-row"><span class="app-label">window</span><span class="app-val" id="appWindow">default</span></div>
+              </div>
+              <label class="toggle field-toggle" title="start CRK Wraith when Windows starts (opens minimized)">
+                <input type="checkbox" id="appAutostart">
+                <span class="track" aria-hidden="true"></span>
+                <span class="label">start with Windows</span>
+              </label>
             </div>
 
             <div class="card macro-card" id="macroCard" data-adv>

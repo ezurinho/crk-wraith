@@ -1,22 +1,22 @@
 <h1 align="center">CRK Wraith</h1>
 
-<p align="center"><b>Cookie Run Kingdom autoplay for MuMu Player — ADB capture, template match, tap, one dark dashboard.</b></p>
+<p align="center"><b>Cookie Run Kingdom autoplay for MuMu Player — ADB capture, template match, tap, one dark desktop app.</b></p>
 
 <p align="center">
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.92.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-763%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.93.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-782%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.92.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.93.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.92.0: stop at daily goal, delete one run, live reset countdown, fountain and balloon on the checklist, `/` to search the log; sticky transport bar with the engine state and Start / Stop / Pause, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
+*Renders are from the current desktop app (1.93.0: desktop app by default, App card with start with Windows, window memory, single instance, thirteen dailies with daily bounties and wish tree, collect preset; sticky transport bar with the engine state and Start / Stop / Pause, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -24,7 +24,7 @@
 
 ![CRK Wraith daily checklist](docs/renders/daily-1440x900.png)
 
-*Daily checklist: the eleven Cookie Run: Kingdom dailies, saved on this PC and reset at 00:00 KST (15:00 UTC), with a live reset countdown.*
+*Daily checklist: the thirteen Cookie Run: Kingdom dailies, saved on this PC and reset at 00:00 KST (15:00 UTC), with a live reset countdown.*
 
 ---
 
@@ -72,8 +72,9 @@ cropped PNGs need refreshing, never the engine.
 - **Startup profile** — `--profile NAME` on `python -m crkwraith` loads `<home>/profiles/<name>.json` before `--autoconnect` runs, so the bot can boot straight into a saved config. A name that does not load logs `could not load profile <name>: …` at error level and the server starts anyway — fix it from the dashboard.
 - **Reset counters** — `reset counters` in the Engine card head (`#btnResetStats`, next to the engine pill, disabled while a reset is in flight or no device is connected) hits `POST /api/engine/reset` and zeroes the run's counters in place: ticks, taps, fires, per-action fire counts, failures, reconnects, `last_error`, `stop_reason`, uptime. `running` and `dry` are kept, so a live run keeps tapping — but cooldowns, `require_gone` holds, `confirm_ticks` streaks and the idle streak are forgotten (`_fired` cleared, epoch bumped, a running failure backoff cut short). A stop already in flight keeps its `stop_reason`. The toast reads `counters reset`; the log gets `engine counters reset`, followed by `session reset (counters zeroed)` from `AppState.engine_reset()`, so the Log card keeps a visible boundary between sessions.
 - **Row reorder** — `↑` / `↓` in each action row (`td.c-order`, `.a-up` / `.a-down`) swap the action with its neighbour in the draft, so priority order is edited without retyping; the first row's `↑` and the last row's `↓` are disabled, and the new order is written on **save** like any other draft edit.
-- **Starter preset** — `presets/crk-farm.json`: eleven CRK actions (`claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` as `tap_all`, `tickets-empty` as the `stop_template` with its action disabled) with the focus gate on `com.devsisters.ck`, jitter, `post_tap_ms` 350, `confirm_ticks` 2 on the stage buttons and `require_gone` on the lingering ones. Import it from the Actions view and capture templates with the same names.
-- **One-click launcher** — `start.ps1` / `start.bat` create `.venv`, install `requirements.txt` and start the dashboard, passing arguments through. `start-hidden.vbs` does the same double-click with no console window or popup: it runs the venv's `pythonw -m crkwraith` hidden (or `start.ps1` in a hidden PowerShell once to build the venv) and forwards arguments.
+- **Starter preset** — `presets/crk-farm.json`: thirteen CRK actions (`claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` as `tap_all`, `update`, `login`, `tickets-empty` as the `stop_template` with its action disabled) with the focus gate on `com.devsisters.ck`, jitter, `post_tap_ms` 350, `confirm_ticks` 2 on the stage buttons and `require_gone` on the lingering ones. Import it from the Actions view and capture templates with the same names.
+- **Desktop app** — `python -m crkwraith` opens the native window (WebView2) when pywebview is installed; `--web` serves the browser dashboard, `--no-browser` stays server-only and `--background` starts minimized. One window per PC (a second launch wakes the open window), the window size and position are saved in `config/window.json`, the exe and installer carry the cookie icon, and a frozen build that cannot open writes `startup-error.log` and shows a native message box. The App card shows the version, mode, data folder, saved window size and a `start with Windows` toggle (`GET /api/app`, `POST /api/app/autostart` with `{enabled}`; one HKCU Run value, no admin rights).
+- **One-click launcher** — `start.ps1` / `start.bat` create `.venv`, install `requirements.txt` and start the desktop app, passing arguments through. `start-hidden.vbs` does the same double-click with no console window or popup: it runs the venv's `pythonw -m crkwraith` hidden (or `start.ps1` in a hidden PowerShell once to build the venv) and forwards arguments.
 - **Log export** — **report html** beside **run report** downloads the same report as `crk-report-<stamp>.html`
 (`GET /api/report?format=html`): a standalone dark page with a theme switch, an accent
 switch that can cycle rgb, a what's-new panel with the bundled changelog and Engine /
@@ -96,7 +97,7 @@ Actions / Schedule / Config / History tables — no remote assets.
 - **Automatic update check** — the dashboard checks GitHub by itself on open, every 10 minutes, and when the window regains focus or the tab becomes visible again (throttled to one automatic check per minute). When a newer release exists the pill shows `update vX.Y.Z`, the tab title becomes `update vX.Y.Z · CRK Wraith`, and a toast says `update vX.Y.Z is out · open update`; when the version is current or the check fails nothing shows. The server caches the last good answer for 60 s (`update_info(..., use_cache=True)`), so focus bursts never burn the GitHub rate limit.
 - **Auto-update** — the app updates itself: on boot and every 10 minutes it asks GitHub for the latest release, downloads the right file (Setup exe when installed, source zip from source), checks the SHA-256 against the release checksum file and the GitHub API digest and size, checks the file contents, then installs and restarts. The installed app runs the Setup exe hidden from a PowerShell helper; source runs swap the app files with a hidden Python helper and keep user data, `.venv` and `.git`. A failed install rolls back to the old version; a bad file fails closed and is deleted. While the bot is running the update waits. The update panel has `update now` and shows the live state.
 - **Update button** — `update` opens a short changelog (newest four versions, max three bullets each) and the download link points at the real release asset plus `SHA256SUMS-crk.txt`; **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
-- **Daily checklist** — the card under Routine lists the eleven Cookie Run: Kingdom dailies (login reward + mail, spend energy below cap, daily quests, free shop pulls, friend gifts, guild check-in, arena tickets, guild battle, event dailies, fountain reward, balloon expedition). Click to tick; the line reads `2 of 11 done · 9 left` or `all done today · next reset at 09:00` (local time); the card head shows a live countdown (`reset in 2h 10m`) to the 00:00 KST / 15:00 UTC reset; saved in `localStorage` (`crk-daily-v1`) with the game day so a new day starts at the real reset; **reset** clears today. Local only, visible in Simple and Advanced.
+- **Daily checklist** — the card under Routine lists the thirteen Cookie Run: Kingdom dailies (login reward + mail, spend energy below cap, daily quests, free shop pulls, friend gifts, guild check-in, arena tickets, guild battle, event dailies, fountain reward, balloon expedition, daily bounties, wish tree). Click to tick; the line reads `2 of 13 done · 11 left` or `all done today · next reset at 09:00` (local time); the card head shows a live countdown (`reset in 2h 10m`) to the 00:00 KST / 15:00 UTC reset; saved in `localStorage` (`crk-daily-v1`) with the game day so a new day starts at the real reset; **reset** clears today. Local only, visible in Simple and Advanced.
 - **Headless report** — `python -m crkwraith --report --home <dir>` prints the run report markdown for that home (config, actions, schedule, today, persisted run history, templates, stop frames) and exits 0; `--report-json` prints the same report as JSON and `--report-html` prints it as the
 standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
@@ -116,9 +117,10 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.92.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
-2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts, shows up in Settings > Apps (Uninstall) and has Open file location.
-3. Open **CRK Wraith** from the Start menu. The dashboard opens in its own native window (WebView2). No browser tab and no fixed port.
+1. Download `CRK-Wraith-Setup-1.93.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts with the cookie icon, shows up in Settings > Apps (Uninstall) and has Open file location.
+3. Open **CRK Wraith** from the Start menu. The app opens in its own native window (WebView2). No browser tab and no fixed port. One window per PC: opening it again brings the open window back. The window size and position are remembered.
+4. Open the **App** card in Control and turn on `start with Windows` to start the app minimized with Windows (one HKCU Run value, no admin rights).
 
 Settings, templates, reports and history live in `%LOCALAPPDATA%\crk-wraith`, outside the program folder. An update, reinstall or uninstall keeps them.
 
@@ -127,10 +129,10 @@ Settings, templates, reports and history live in `%LOCALAPPDATA%\crk-wraith`, ou
 ```pwsh
 cd crk-wraith
 pip install -r requirements.txt
-python -m crkwraith --desktop --autoconnect
+python -m crkwraith --autoconnect
 ```
 
-`--desktop` opens the same dashboard in a native window (needs `pywebview`). Without it the server serves `http://127.0.0.1:8791/` for a browser.
+`python -m crkwraith` opens the native desktop window when `pywebview` is installed (it is on Windows from `requirements.txt`). Use `--web` for the browser dashboard, `--no-browser` for a server with no window, `--background` to start minimized, or `--desktop` to force the window.
 
 1. MuMu 12 → **Settings → Other → ADB debugging** on. Keep the resolution fixed from now on.
 2. Run the command above. If the emulator is listening, the status pill turns **online** and the preview comes alive.
@@ -146,15 +148,19 @@ python -m crkwraith --desktop --autoconnect
 .\start.ps1 --demo   # synthetic screen
 ```
 
-The launcher creates `.venv` on first run, installs `requirements.txt` and starts the dashboard with any arguments passed through.
+The launcher creates `.venv` on first run, installs `requirements.txt` and starts the desktop app with any arguments passed through (`--web` for the browser dashboard).
 
 ### Starter preset
 
-`presets/crk-farm.json` is a ready outline of eleven CRK actions — `claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` (`tap_all`), `tickets-empty` — with the focus gate set to `com.devsisters.ck`, tap/tick jitter, `post_tap_ms` 350, `confirm_ticks` 2 on the stage buttons and `require_gone` on the buttons that linger. `tickets-empty` is wired as `stop_template` (its action is shipped disabled), so the out-of-tickets dialog ends the run instead of being tapped. Import it from the Actions view (**import json**), then capture templates with the same names; the actions light up as you capture.
+`presets/crk-farm.json` is a ready outline of thirteen CRK actions — `claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` (`tap_all`), `update`, `login`, `tickets-empty` — with the focus gate set to `com.devsisters.ck`, tap/tick jitter, `post_tap_ms` 350, `confirm_ticks` 2 on the stage buttons and `require_gone` on the buttons that linger. `tickets-empty` is wired as `stop_template` (its action is shipped disabled), so the out-of-tickets dialog ends the run instead of being tapped. Import it from the Actions view (**import json**), then capture templates with the same names; the actions light up as you capture.
 
 ### Daily preset
 
 `presets/crk-daily.json` wraps the same template names in an unattended daily loop: schedule on (`schedule_every_min` 60, window `08:00`–`23:00`), `max_runtime_s` 600, `max_failures` 5, `recover_taps` `1120,640; 1090,620`, `quiet_template` battle, stop frame on and a webhook placeholder URL (replace it with your Discord webhook or another http(s) endpoint; events `stopped`, `failure_limit`, `auto_restart`). Import it from the Actions view, capture templates with those names, then press **auto** in the Routine card.
+
+### Collect preset
+
+`presets/crk-collect.json` is a one-click collect loop for the daily pickups: 8 actions (`claim`, `confirm`, `ok`, `mail`, `fountain`, `balloon`, `wishes`, `trains`), a 180 s runtime cap and an 8-tick idle stop. Capture templates with those names (the mail icon, fountain, balloon, wish tree and trains), then load it from the preset picker in the Actions view.
 
 ### Config profiles
 
@@ -658,14 +664,15 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 763 tests
+python -m pytest -q   # 782 tests
 ```
 
-763 tests across fifty files:
+782 tests across fifty-one files:
 | File | Tests | Covers |
 |---|---|---|
-| `tests/test_round192.py` | 16 | `stop_at_daily_goal` config, `stop_kind` mapping, engine stops at the goal with the `stopped` event, toggle off / below goal / broken taps callable keep running, state wires `taps_today`, engine delete one run keeps the others and the journal, state delete route 200/404/422 and log line, delete UI hooks, reset countdown hooks, eleven items with fountain and balloon, `/` shortcut and Esc clear, `_goal_tick` sends once without the dashboard, stop at goal UI hooks, ui_check coverage, research note, version and docs |
-| `tests/test_round191.py` | 13 | game reset daily checklist (00:00 KST / 15:00 UTC, local reset time, eleven items with friend gifts, fountain and balloon), log search hooks and CSS layer, `daily_goal` webhook config/payload/once-per-day/restart/subscription, today summary keys unchanged, daily goal UI hooks and toast, ui_check coverage, research note, version and docs |
+| `tests/test_round193.py` | 19 | autostart command for exe and source, memory backend, fail-closed writes, window state defaults/clamp/round-trip/corrupt file, single-instance file lock and Windows mutex, desktop restores and saves window state through events, second launch wakes the window, startup error log and box, desktop main reports errors and honors `--web`, CLI desktop default and flags, `/api/app` and `/api/app/autostart` 200/400/422 and log lines, App card UI hooks, thirteen dailies, collect preset, icon and build hooks, ui_check coverage, research note, version and docs |
+| `tests/test_round192.py` | 16 | `stop_at_daily_goal` config, `stop_kind` mapping, engine stops at the goal with the `stopped` event, toggle off / below goal / broken taps callable keep running, state wires `taps_today`, engine delete one run keeps the others and the journal, state delete route 200/404/422 and log line, delete UI hooks, reset countdown hooks, thirteen items with fountain, balloon, bounties and wishes, `/` shortcut and Esc clear, `_goal_tick` sends once without the dashboard, stop at goal UI hooks, ui_check coverage, research note, version and docs |
+| `tests/test_round191.py` | 13 | game reset daily checklist (00:00 KST / 15:00 UTC, local reset time, thirteen items with friend gifts, fountain, balloon, bounties and wishes), log search hooks and CSS layer, `daily_goal` webhook config/payload/once-per-day/restart/subscription, today summary keys unchanged, daily goal UI hooks and toast, ui_check coverage, research note, version and docs |
 | `tests/test_round190.py` | 11 | 1.90.0 CSS layer hooks, no banned effects, every `var()` defined, old variable aliases, laptop and phone rules, state and motion rules, render script fixes, ui_check hooks, research note, version and docs |
 | `tests/test_round189.py` | 16 | swipe: manual swipe clamp/log/refusals/route errors, `Device.swipe` shell args, `FrameHub.swipe` fallback, action swipe config round-trip and clamp, engine fires a swipe instead of a tap, probe swipe target; macros: store round-trip and validation, `run_macro` taps/swipes/delays/loops/speed/stop/error, routes save/play/stop/delete, play refused while the engine runs; UI hooks, dead full auto check gone, version and docs |
 | `tests/test_round188.py` | 9 | parallel port scan: speed with a slow fake adb, port order when a later port answers first, a timed-out port skipped, empty port list, worker cap, dead `swap_program` and `/api/update/download` gone, scan hint time hooks, version and docs |
@@ -678,7 +685,7 @@ python -m pytest -q   # 763 tests
 | `tests/test_round176.py` | 9 | full auto plan order and repeat, bounded rounds, driver start / wait / next, device wait and error retry, stop, state persistence and boot resume, API routes, web toggle |
 | `tests/test_round176b.py` | 13 | desktop defaults and ephemeral port, no browser in the desktop path, data home and seed rules, installer contract (English, per-user, keeps data), build scripts and release workflow |
 | `tests/test_round175.py` | 6 | run clock helpers (24 hour buckets, empty state, peak pick, labels), strip markup and mount order, motion contract, ui_check coverage, version and bundled changelog |
-| `tests/test_round174.py` | 9 | automatic update check hooks (open, 10 min, focus, visibility), focus throttle, cache reuse / TTL / failure paths, local-only daily checklist helpers, eleven items, date reset, accessibility and motion contract, bundled changelog starts with 1.74.0 |
+| `tests/test_round174.py` | 9 | automatic update check hooks (open, 10 min, focus, visibility), focus throttle, cache reuse / TTL / failure paths, local-only daily checklist helpers, thirteen items, date reset, accessibility and motion contract, bundled changelog starts with 1.74.0 |
 | `tests/test_adb.py` | 29 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text; parallel port scan rows, order and timeouts |
 | `tests/test_changelog.py` | 13 | version comparison, changelog parsing and limits, bundled fallback, `update_info` without network, newer / same-version / error replies, GitHub payload and network-error paths |
 | `tests/test_config.py` | 90 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip, retry defaults, retry disk round-trip, retry clamps, `retry_max_ms` raised to the base, `reconnect_after` `0` surviving the pipeline, missing/null falling back to 3, numeric strings, pre-1.7 configs on defaults, `max_fires` defaults / null / bool / numeric string / clamp / round-trip / legacy-zero, `gate_template` defaults / null / empty-string → `None`, slug normalisation, JSON and disk round-trip, legacy action loading with `None`, `auto_restart` defaults and `to_json`, missing/null keys falling back to `false` / `0`, string booleans and numeric strings, `0..3600` clamp, JSON and disk round-trip, pre-1.15 configs loading with auto-restart off |
@@ -687,7 +694,7 @@ python -m pytest -q   # 763 tests
 | `tests/test_frames.py` | 15 | stop frame PNG write, newest-10 prune, same-millisecond suffix, `save_stop_frame` toggle and None guard, `/api/report/frames` list / latest / by-name endpoints, name checks and traversal rejection, report JSON and markdown (`last stop frame`, `## Stop frames`), routine stop saving one 1280×720 frame while manual Stop saves none, today summary (history + live run, yesterday excluded, midnight crossing), snapshot defaults |
 | `tests/test_matcher.py` | 22 | patch + centre, threshold, ROI geometry and clipping, oversized templates, flat-template fallback, resize, `all_matches` ordering, NMS suppression, limit cap, threshold cut, ROI window, degenerate inputs |
 | `tests/test_recovery_scenes.py` | 9 | demo scenes render and return home, `resume_scene`, backoff config defaults/round-trip/clamps, doubling/cap/exhaustion, popup + disconnect trap recovery with backoff reset, quiet battle, Stop cutting a 5 s wait, mail template isolation |
-| `tests/test_presets.py` | 6 | `presets/crk-farm.json` validates, 11 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), every action loading with `max_fires == 0`, `start.ps1` and `start.bat` present |
+| `tests/test_presets.py` | 6 | `presets/crk-farm.json` validates, 13 unique actions, expected fields (focus gate, jitter, `post_tap_ms`, `confirm_ticks`, `require_gone`, `tap_all`), every action loading with `max_fires == 0`, `start.ps1` and `start.bat` present |
 | `tests/test_probe.py` | 12 | probe rows (including `suggested`), ROI, threshold boundary, API probe on the demo frame, 400 without a device, `hits` for `tap_all` (count, `tap` override ignored, offset on every hit), normal hit (1 hit, override honoured), miss/missing (0 hits, null point), grayscale probe on luminance only, `check_templates` sorting/point/threshold/grayscale/empty store |
 | `tests/test_profiles.py` | 35 | profile state round-trip, name sanitization, punctuation-only names rejected, `snapshot()` profile list, unknown/corrupt profile errors leave the live config untouched, delete, full HTTP lifecycle over `GET/POST/DELETE /api/profiles`, `rename_template` repointing actions and `stop_template` and saving to disk, an unreferenced rename leaving the config file untouched with `repinned` false, a missing template raising `StateError`, saved profiles rewritten on rename, a same-slug rename leaving the config byte-identical with `repinned` false, `paused_manual` in the snapshot round-trip, `engine_reset()` returning the engine JSON, `engine_reset()` raising `StateError("no device connected")` with no engine, `POST /api/engine/reset` 200 with zeroed counters, `engine_pause()` round-trip on the demo engine, `engine_pause()` raising `StateError("no device connected")` without one, `engine_reset()` logging the `session reset (counters zeroed)` marker, `template_references()` and `delete_template()` reporting and warning on dangling action/gate/stop references |
 | `tests/test_health.py` | 6 | frame-free template health: stored vs referenced, missing and unused names, duplicate PNG content by SHA-256, `GET /api/templates/health`, template quality flags (flat/blurry/tiny/large/empty) |
@@ -712,8 +719,8 @@ python -m pytest -q   # 763 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 435 end-to-end checks in headless Chromium, no window
-python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
+python tools/ui_check.py          # 441 end-to-end checks in headless Chromium, no window
+python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080, 1440x900, 1366x768, 1280x800 and 390x844
 ```
 
 Both start a throwaway `--demo` server on a free port in a temp folder, seed the
@@ -839,6 +846,19 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.93.0 changes
+
+- **Desktop app by default** — `python -m crkwraith` opens the native desktop window when pywebview is installed; `--web` serves the browser dashboard, `--no-browser` stays server-only and `--background` starts the window minimized. The packaged `CRK Wraith.exe` honors `--web` and `--no-browser` too. `requirements.txt` and the new `desktop` extra install `pywebview>=5` on Windows only.
+- **App icon** — `scripts/make_icon.py` draws a warm cookie on a dark rounded square and writes `assets/icon.ico` (16 to 256 px) and `assets/icon.png`. PyInstaller embeds the icon in the exe and the installer uses `SetupIconFile`.
+- **Single instance** — a Windows mutex per data folder (pid lock file elsewhere); a second launch wakes the open window and exits, and `--background` exits quietly. A crashed process never locks the app out.
+- **Window memory** — `config/window.json` keeps width, height, x, y and maximized (clamped, atomic write) on resize, move, maximize, restore and close, and restores them next time.
+- **Start with Windows** — `crkwraith/autostart.py` writes one HKCU Run value (`"<exe>" --background`, or `pythonw run.py --background` from source), reads it back and fails closed. `GET /api/app` returns version, mode, data folder, saved window size and autostart state; `POST /api/app/autostart` with `{enabled}` turns it on or off. Demo mode keeps the value in memory so tests never touch the registry.
+- **App card** — the Control view has a new App card with the version, mode pill, data folder, saved window size and a `start with Windows` toggle, visible in Simple and Advanced mode.
+- **Startup error box** — a frozen windowed build writes `startup-error.log` in the data folder and shows a native message box with the last error line and the log path when the window cannot open.
+- **Daily bounties and wish tree** — the checklist has thirteen items now: login reward + mail, spend energy below cap, daily quests, free shop pulls, friend gifts, guild check-in, arena tickets, guild battle, event dailies, fountain reward, balloon expedition, daily bounties and wish tree. The pill starts at `0/13`.
+- **Collect preset** — `presets/crk-collect.json` is a one-click collect loop with 8 actions (`claim`, `confirm`, `ok`, `mail`, `fountain`, `balloon`, `wishes`, `trains`), a 180 s runtime cap and an 8-tick idle stop.
+- **Tests** — `tests/test_round193.py` (19 tests; the Windows mutex test skips on Linux); 782 tests across fifty-one files. Research note: [docs/research/round-1.93.0.md](docs/research/round-1.93.0.md).
 
 ## What 1.92.0 changes
 

@@ -4360,11 +4360,67 @@
     return info;
   }
 
+  /* ── desktop app card (1.93.0) ───────────────────────────────── */
+  // Version, mode, data folder, saved window size and the start with Windows
+  // toggle. The toggle writes one HKCU Run value (no admin rights); in demo
+  // mode the server keeps it in memory so nothing touches this PC.
+  function paintAppInfo(info) {
+    if (!info) return;
+    const ver = $('#appVersion');
+    if (ver) ver.textContent = 'v' + (info.version || '—');
+    const pill = $('#appModePill');
+    if (pill) pill.textContent = info.mode || 'app';
+    const home = $('#appHome');
+    if (home) {
+      home.textContent = info.home || '—';
+      home.title = info.home || '';
+    }
+    const win = info.window || {};
+    const winEl = $('#appWindow');
+    if (winEl) {
+      winEl.textContent = win.width ? `${win.width} × ${win.height}${win.maximized ? ' · maximized' : ''}` : 'default';
+      winEl.title = 'saved in config/window.json and restored next time';
+    }
+    const auto = info.autostart || {};
+    const box = $('#appAutostart');
+    if (box) {
+      box.checked = !!auto.enabled;
+      box.disabled = !auto.supported;
+      box.title = auto.supported ? (auto.command || 'start with Windows') : 'Windows only';
+    }
+  }
+
+  async function loadAppInfo() {
+    try {
+      paintAppInfo(await api('/api/app'));
+    } catch (err) {
+      /* the card keeps its placeholders when the app info cannot load */
+    }
+  }
+
+  if ($('#appAutostart')) {
+    $('#appAutostart').addEventListener('change', async (ev) => {
+      const want = ev.target.checked;
+      ev.target.disabled = true;
+      try {
+        const info = await api('/api/app/autostart', { method: 'POST', body: { enabled: want } });
+        paintAppInfo(info);
+        toast(want ? 'start with Windows on' : 'start with Windows off', 'ok');
+      } catch (err) {
+        ev.target.checked = !want;
+        toast('start with Windows failed: ' + err.message, 'err');
+      } finally {
+        ev.target.disabled = false;
+      }
+    });
+  }
+
   /* ── daily checklist (1.74.0) ─────────────────────────────────── */
   // The five-minute Cookie Run: Kingdom morning routine: login and mail,
   // spend energy below the cap, daily quests, free shop pulls, friend
   // gifts, guild check-in, arena tickets, guild battle, event dailies,
-  // fountain reward and balloon expedition. Cookie Run: Kingdom resets at
+  // fountain reward, balloon expedition, daily bounties and the wish tree.
+  // Cookie Run: Kingdom resets at
   // 00:00 KST (15:00 UTC), so the checklist day and the reset time follow
   // the game, not the PC clock. Local only: saved in localStorage with the
   // game day, so a new day starts fresh.
@@ -4382,6 +4438,8 @@
     ['event', 'event dailies'],
     ['fountain', 'fountain reward'],
     ['balloon', 'balloon expedition'],
+    ['bounties', 'daily bounties'],
+    ['wishes', 'wish tree'],
   ];
   let dailyShownDay = '';
 
@@ -4597,6 +4655,7 @@
   initMode();
   setView('control');
   paintDaily();
+  loadAppInfo();
   updateLogCounts();
   loadUpdate(false);
   autoCheckUpdate(true);

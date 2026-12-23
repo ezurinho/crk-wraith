@@ -1900,3 +1900,10 @@ select.input option { background: var(--panel); color: var(--text); }
 /* ── 1.92.0: reset countdown, delete run, stop at daily goal ───── */
 .daily-reset { font-family: var(--mono); font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .run-detail-tools { display: flex; gap: 6px; align-items: center; }
+
+/* ── 1.93.0: app card, desktop app ─────────────────────────────── */
+.app-rows { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.app-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12px; min-width: 0; }
+.app-label { color: var(--dim); text-transform: lowercase; flex: none; }
+.app-val { color: var(--text); font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 72%; }
+.app-card .field-toggle { margin-top: 2px; }
