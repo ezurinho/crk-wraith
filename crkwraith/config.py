@@ -310,6 +310,7 @@ class Config:
     auto_restart_wait_s: int = 0          # pause before that fresh run
     auto_restart_max: int = 0             # 0 = unlimited; stop after N automatic restarts
     daily_tap_goal: int = 0               # 0 = off; target for taps counted today
+    stop_at_daily_goal: bool = False      # stop the engine when today's taps reach daily_tap_goal
     save_stop_frame: bool = True          # keep the last frame as reports/stop-<stamp>.png on a natural stop
     stop_frame_keep: int = 10             # 1..50 stop frames kept under reports/
     full_auto: bool = False               # self-driving loop: kingdom, missions, gifts, arena, stages, repeat
@@ -418,6 +419,7 @@ class Config:
             auto_restart_wait_s=int(clamp(_as_int_default(self.auto_restart_wait_s, 0), 0, 3600)),
             auto_restart_max=int(clamp(_as_int_default(self.auto_restart_max, 0), 0, 1000)),
             daily_tap_goal=int(clamp(_as_int_default(self.daily_tap_goal, 0), 0, 1_000_000)),
+            stop_at_daily_goal=_as_bool(self.stop_at_daily_goal),
             save_stop_frame=_as_bool(self.save_stop_frame),
             stop_frame_keep=int(clamp(_as_int_default(self.stop_frame_keep, 10), 1, 50)),
             full_auto=_as_bool(self.full_auto),
@@ -469,6 +471,7 @@ class Config:
             "auto_restart_wait_s": self.auto_restart_wait_s,
             "auto_restart_max": self.auto_restart_max,
             "daily_tap_goal": self.daily_tap_goal,
+            "stop_at_daily_goal": self.stop_at_daily_goal,
             "save_stop_frame": self.save_stop_frame,
             "stop_frame_keep": self.stop_frame_keep,
             "full_auto": self.full_auto,
@@ -528,6 +531,7 @@ class Config:
             auto_restart_wait_s=_as_int_default(raw.get("auto_restart_wait_s"), 0),
             auto_restart_max=_as_int_default(raw.get("auto_restart_max"), 0),
             daily_tap_goal=_as_int_default(raw.get("daily_tap_goal"), 0),
+            stop_at_daily_goal=_as_bool_default(raw.get("stop_at_daily_goal"), False),
             save_stop_frame=_as_bool_default(raw.get("save_stop_frame"), True),
             stop_frame_keep=_as_int_default(raw.get("stop_frame_keep"), 10),
             full_auto=_as_bool_default(raw.get("full_auto"), False),

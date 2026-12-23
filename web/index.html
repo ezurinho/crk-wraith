@@ -371,7 +371,8 @@
               <div class="card-head">
                 <div class="card-title">Daily checklist <span class="muted">— resets every day, saved on this PC</span></div>
                 <div class="card-tools">
-                  <span class="pill" id="dailyPill">0/9</span>
+                  <span class="daily-reset" id="dailyReset"></span>
+                  <span class="pill" id="dailyPill">0/11</span>
                   <button class="btn sm ghost" id="btnDailyReset" type="button" title="clear every check for today">reset</button>
                 </div>
               </div>
@@ -677,6 +678,15 @@
                 <input class="input sm" id="cfgDailyGoal" type="number" min="0" max="1000000" step="1">
                 <span class="muted">today strip shows progress towards this many taps</span>
               </label>
+              <div class="field">
+                <span>Stop at daily goal</span>
+                <label class="toggle field-toggle" title="stop the engine when today's taps reach the daily tap goal">
+                  <input type="checkbox" id="cfgStopAtDailyGoal">
+                  <span class="track"></span>
+                  <span class="label">stop at goal</span>
+                </label>
+                <span class="muted">ends the run with reason daily tap goal reached</span>
+              </div>
             </div>
           </div>
 

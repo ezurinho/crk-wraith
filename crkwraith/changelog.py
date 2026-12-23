@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.92.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "stop at daily goal: end the run when today's taps reach the daily tap goal",
+            "delete one finished run from the run detail; the other runs stay",
+            "daily card shows a live reset countdown, adds fountain and balloon, and / searches the log",
+        ],
+    },
+    {
         "version": "1.91.0",
         "date": "2026-12-22",
         "bullets": [
@@ -82,15 +91,6 @@ BUNDLED: list[dict] = [
             "rounds this session field in the Auto card: top bot stops after N rounds in one session",
             "fixed: Auto card settings apply to the running top bot at once; toggle honours the saved limit",
             "copy settings adds the session limit; changelog cap keeps 1.79.0, 1.78.0 and 1.72.0",
-        ],
-    },
-    {
-        "version": "1.84.2",
-        "date": "2026-12-21",
-        "bullets": [
-            "this week cell in the Auto card: rounds, passes and auto time since Monday (resets every ISO week)",
-            "fixed: the automatic update check settles on up to date (updateSeq keeps the newest reply)",
-            "bundled changelog keeps 1.75.0, 1.74.0 and 1.72.0 inside the 12-entry cap",
         ],
     },
     {
