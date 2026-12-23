@@ -113,6 +113,18 @@ def main() -> int:
                     page.evaluate("() => window.scrollTo(0, 0)")
                     page.wait_for_timeout(120)
                     page.screenshot(path=str(OUT / f"control-{tag}.png"))
+                    if tag in ("1920x1080", "1440x900", "390x844"):
+                        for item in ("login", "energy", "quests"):
+                            page.click(f'#dailyList .daily-item[data-item="{item}"]')
+                        page.wait_for_timeout(150)
+                        daily_card = page.locator("#dailyCard")
+                        daily_card.scroll_into_view_if_needed()
+                        page.wait_for_timeout(120)
+                        _hide_chrome(page, True)
+                        daily_card.screenshot(path=str(OUT / f"daily-{tag}.png"))
+                        _hide_chrome(page, False)
+                        page.evaluate("() => window.scrollTo(0, 0)")
+                        page.wait_for_timeout(120)
                     page.click("#runsBody .run-row")
                     page.wait_for_function("() => !document.querySelector('#runDetail').hidden && !!document.querySelector('#runNote')")
                     page.select_option("#runTag", "farm")
@@ -154,7 +166,7 @@ def main() -> int:
                         page.evaluate("() => window.scrollTo(0, 0)")
                         page.wait_for_timeout(120)
                         page.screenshot(path=str(OUT / f"rgb-{tag}.png"))
-                    print(f"rendered {tag}: control, routine, auto, journal, actions" + (", rgb" if tag == "1920x1080" else ""))
+                    print(f"rendered {tag}: control, routine, auto, journal, actions" + (", daily" if tag in ("1920x1080", "1440x900", "390x844") else "") + (", rgb" if tag == "1920x1080" else ""))
                     context.close()
                 browser.close()
     return 0

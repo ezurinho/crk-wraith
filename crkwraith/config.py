@@ -16,7 +16,7 @@ SWIPE_DEFAULT_MS = 300
 SWIPE_MAX_MS = 5000
 HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 DEFAULT_PORT = 16384
-WEBHOOK_EVENTS: tuple[str, ...] = ("started", "stopped", "failure_limit", "auto_restart")
+WEBHOOK_EVENTS: tuple[str, ...] = ("started", "stopped", "failure_limit", "auto_restart", "daily_goal")
 # `started` is opt-in: a fresh default config keeps the three end-of-run events only.
 DEFAULT_WEBHOOK_EVENTS: tuple[str, ...] = ("stopped", "failure_limit", "auto_restart")
 MAX_WEBHOOK_URL = 2048

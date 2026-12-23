@@ -47,6 +47,8 @@
     tplCheckBusy: false,
     update: null,
     updateBusy: false,
+    goalDay: '',
+    goalPct: undefined,
   };
 
   const stream = $('#stream');
@@ -1210,6 +1212,16 @@
       $('#todayGoalCell').classList.toggle('ok', tapsNow >= goal);
       const bar = $('#todayGoalBar');
       if (bar) bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      const day = String(t.date || '');
+      if (state.goalDay !== day) {
+        state.goalDay = day;
+        state.goalPct = undefined;
+      }
+      if (state.goalPct !== undefined && state.goalPct < 100 && pct >= 100) toast('daily tap goal reached', 'ok');
+      state.goalPct = pct;
+    } else {
+      state.goalDay = '';
+      state.goalPct = undefined;
     }
   }
 
@@ -2011,10 +2023,28 @@
     }
     while (box.children.length > 400) box.firstElementChild.remove();
     updateLogCounts();
+    applyLogSearch();
     if (stick) box.scrollTop = box.scrollHeight;
   }
 
   const LOG_FILTERS = ['all', 'info', 'tap', 'warn', 'error'];
+  let logQuery = '';
+
+  function applyLogSearch() {
+    const box = $('#log');
+    if (!box) return;
+    const q = logQuery.trim().toLowerCase();
+    const filter = box.dataset.filter || 'all';
+    let shown = 0;
+    for (const line of box.querySelectorAll('.log-line')) {
+      const kindOk = filter === 'all' || line.classList.contains(filter);
+      const textOk = !q || line.textContent.toLowerCase().includes(q);
+      const hide = !kindOk || !textOk;
+      line.classList.toggle('no-match', hide);
+      if (!hide) shown += 1;
+    }
+    box.classList.toggle('no-match', !!q && shown === 0);
+  }
 
   function applyLogFilter(filter) {
     const value = LOG_FILTERS.includes(filter) ? filter : 'all';
@@ -2024,12 +2054,21 @@
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    applyLogSearch();
   }
 
   $('#logFilters').addEventListener('click', (event) => {
     const btn = event.target.closest('.filter-btn');
     if (btn) applyLogFilter(btn.dataset.filter);
   });
+
+  const logSearch = $('#logSearch');
+  if (logSearch) {
+    logSearch.addEventListener('input', () => {
+      logQuery = logSearch.value || '';
+      applyLogSearch();
+    });
+  }
 
   async function pollEvents() {
     try {
@@ -3151,6 +3190,7 @@
     $('#cfgWebhookStopped').checked = hookEvents.includes('stopped');
     $('#cfgWebhookFailureLimit').checked = hookEvents.includes('failure_limit');
     $('#cfgWebhookAutoRestart').checked = hookEvents.includes('auto_restart');
+    $('#cfgWebhookDailyGoal').checked = hookEvents.includes('daily_goal');
 
     const body = $('#actionsBody');
     body.innerHTML = '';
@@ -3298,10 +3338,11 @@
     if ($('#cfgWebhookStopped').checked) list.push('stopped');
     if ($('#cfgWebhookFailureLimit').checked) list.push('failure_limit');
     if ($('#cfgWebhookAutoRestart').checked) list.push('auto_restart');
+    if ($('#cfgWebhookDailyGoal').checked) list.push('daily_goal');
     state.draft.webhook_events = list;
     markDirty();
   }
-  ['#cfgWebhookStarted', '#cfgWebhookStopped', '#cfgWebhookFailureLimit', '#cfgWebhookAutoRestart'].forEach((sel) => {
+  ['#cfgWebhookStarted', '#cfgWebhookStopped', '#cfgWebhookFailureLimit', '#cfgWebhookAutoRestart', '#cfgWebhookDailyGoal'].forEach((sel) => {
     $(sel).addEventListener('change', syncWebhookEvents);
   });
 
@@ -4273,15 +4314,19 @@
 
   /* ── daily checklist (1.74.0) ─────────────────────────────────── */
   // The five-minute Cookie Run: Kingdom morning routine: login and mail,
-  // spend energy below the cap, daily quests, free shop pulls, guild
-  // check-in, arena tickets, guild battle and event dailies. Local only:
-  // saved in localStorage with the local date, so a new day starts fresh.
+  // spend energy below the cap, daily quests, free shop pulls, friend
+  // gifts, guild check-in, arena tickets, guild battle and event dailies.
+  // Cookie Run: Kingdom resets at 00:00 KST (15:00 UTC), so the checklist
+  // day and the reset time follow the game, not the PC clock. Local only:
+  // saved in localStorage with the game day, so a new day starts fresh.
   const DAILY_KEY = 'crk-daily-v1';
+  const CRK_RESET_UTC_HOUR = 15;
   const DAILY_ITEMS = [
     ['login', 'login reward + mail'],
     ['energy', 'spend energy below cap'],
     ['quests', 'daily quests'],
     ['shop', 'free shop pulls'],
+    ['gifts', 'friend gifts'],
     ['guild', 'guild check-in'],
     ['arena', 'arena tickets'],
     ['battle', 'guild battle'],
@@ -4289,11 +4334,26 @@
   ];
   let dailyShownDay = '';
 
+  function dailyResetAt(nowMs) {
+    const raw = Number(nowMs);
+    const now = Number.isFinite(raw) && raw > 0 ? raw : Date.now();
+    const d = new Date(now);
+    const reset = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), CRK_RESET_UTC_HOUR, 0, 0, 0);
+    return reset > now ? reset : reset + 86400000;
+  }
+
+  function dailyResetText(nowMs) {
+    const d = new Date(dailyResetAt(nowMs));
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
   function dailyDay(nowMs) {
     const raw = Number(nowMs);
-    const d = new Date(Number.isFinite(raw) && raw > 0 ? raw : Date.now());
+    const now = Number.isFinite(raw) && raw > 0 ? raw : Date.now();
+    const d = new Date(now + 9 * 3600000);
     const p = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
   }
 
   function dailyNormalize(raw, nowMs) {
@@ -4314,7 +4374,7 @@
 
   function dailyLine(done) {
     const left = DAILY_ITEMS.length - done;
-    if (left <= 0) return 'all done today · next reset at midnight';
+    if (left <= 0) return `all done today · next reset at ${dailyResetText()}`;
     return `${done} of ${DAILY_ITEMS.length} done · ${left} left`;
   }
 
@@ -4341,7 +4401,10 @@
     const pill = $('#dailyPill');
     if (pill) pill.textContent = `${day.done.length}/${DAILY_ITEMS.length}`;
     const line = $('#dailyLine');
-    if (line) line.textContent = dailyLine(day.done.length);
+    if (line) {
+      line.textContent = dailyLine(day.done.length);
+      line.title = 'Cookie Run: Kingdom resets at 00:00 KST (15:00 UTC)';
+    }
     const bar = $('#dailyBar');
     if (bar) bar.style.width = `${Math.round((day.done.length / DAILY_ITEMS.length) * 100)}%`;
     const card = $('#dailyCard');

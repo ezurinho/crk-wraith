@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.90.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-734%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.91.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-747%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.90.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.91.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current dashboard (1.90.0: bigger page title, calmer cards, flat routine sections, clearer buttons and states, two-column stats on laptops, full-width transport buttons on phones; sticky transport bar with the engine state and Start / Stop / Pause, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log**.*
+*Renders are from the current dashboard (1.91.0: log search, daily checklist on the game reset with friend gifts, daily goal webhook and toast; sticky transport bar with the engine state and Start / Stop / Pause, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -24,7 +24,7 @@
 
 ![CRK Wraith daily checklist](docs/renders/daily-1440x900.png)
 
-*Daily checklist: the eight Cookie Run: Kingdom dailies, saved on this PC and reset every day.*
+*Daily checklist: the nine Cookie Run: Kingdom dailies, saved on this PC and reset at 00:00 KST (15:00 UTC).*
 
 ---
 
@@ -96,7 +96,7 @@ Actions / Schedule / Config / History tables — no remote assets.
 - **Automatic update check** — the dashboard checks GitHub by itself on open, every 10 minutes, and when the window regains focus or the tab becomes visible again (throttled to one automatic check per minute). When a newer release exists the pill shows `update vX.Y.Z`, the tab title becomes `update vX.Y.Z · CRK Wraith`, and a toast says `update vX.Y.Z is out · open update`; when the version is current or the check fails nothing shows. The server caches the last good answer for 60 s (`update_info(..., use_cache=True)`), so focus bursts never burn the GitHub rate limit.
 - **Auto-update** — the app updates itself: on boot and every 10 minutes it asks GitHub for the latest release, downloads the right file (Setup exe when installed, source zip from source), checks the SHA-256 against the release checksum file and the GitHub API digest and size, checks the file contents, then installs and restarts. The installed app runs the Setup exe hidden from a PowerShell helper; source runs swap the app files with a hidden Python helper and keep user data, `.venv` and `.git`. A failed install rolls back to the old version; a bad file fails closed and is deleted. While the bot is running the update waits. The update panel has `update now` and shows the live state.
 - **Update button** — `update` opens a short changelog (newest four versions, max three bullets each) and the download link points at the real release asset plus `SHA256SUMS-crk.txt`; **check github** compares `/api/update?check=true` against `releases/latest`; a newer release or a network error shows in the panel, never as a crash.
-- **Daily checklist** — the card under Routine lists the eight Cookie Run: Kingdom dailies (login reward + mail, spend energy below cap, daily quests, free shop pulls, guild check-in, arena tickets, guild battle, event dailies). Click to tick; the line reads `2 of 8 done · 6 left` or `all done today · next reset at midnight`; saved in `localStorage` (`crk-daily-v1`) with the local date so a new day starts fresh; **reset** clears today. Local only, visible in Simple and Advanced.
+- **Daily checklist** — the card under Routine lists the nine Cookie Run: Kingdom dailies (login reward + mail, spend energy below cap, daily quests, free shop pulls, friend gifts, guild check-in, arena tickets, guild battle, event dailies). Click to tick; the line reads `2 of 9 done · 7 left` or `all done today · next reset at 09:00` (local time); saved in `localStorage` (`crk-daily-v1`) with the game day (00:00 KST / 15:00 UTC) so a new day starts at the real reset; **reset** clears today. Local only, visible in Simple and Advanced.
 - **Headless report** — `python -m crkwraith --report --home <dir>` prints the run report markdown for that home (config, actions, schedule, today, persisted run history, templates, stop frames) and exits 0; `--report-json` prints the same report as JSON and `--report-html` prints it as the
 standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 - **Demo mode** — `--demo` drives a synthetic 1280×720 screen with a three-scene state machine. Whole UI and engine testable with no emulator.
@@ -116,7 +116,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.90.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.91.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The dashboard opens in its own native window (WebView2). No browser tab and no fixed port.
 
@@ -658,12 +658,14 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 723 tests
+python -m pytest -q   # 747 tests
 ```
 
-723 tests across forty-seven files:
+747 tests across forty-nine files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round191.py` | 13 | game reset daily checklist (00:00 KST / 15:00 UTC, local reset time, nine items with friend gifts), log search hooks and CSS layer, `daily_goal` webhook config/payload/once-per-day/restart/subscription, today summary keys unchanged, daily goal UI hooks and toast, ui_check coverage, research note, version and docs |
+| `tests/test_round190.py` | 11 | 1.90.0 CSS layer hooks, no banned effects, every `var()` defined, old variable aliases, laptop and phone rules, state and motion rules, render script fixes, ui_check hooks, research note, version and docs |
 | `tests/test_round189.py` | 16 | swipe: manual swipe clamp/log/refusals/route errors, `Device.swipe` shell args, `FrameHub.swipe` fallback, action swipe config round-trip and clamp, engine fires a swipe instead of a tap, probe swipe target; macros: store round-trip and validation, `run_macro` taps/swipes/delays/loops/speed/stop/error, routes save/play/stop/delete, play refused while the engine runs; UI hooks, dead full auto check gone, version and docs |
 | `tests/test_round188.py` | 9 | parallel port scan: speed with a slow fake adb, port order when a later port answers first, a timed-out port skipped, empty port list, worker cap, dead `swap_program` and `/api/update/download` gone, scan hint time hooks, version and docs |
 | `tests/test_ui_refresh.py` | 11 | UI refresh hooks: dark colour-scheme meta and skip link, transport bar ids and state helpers, cookie-ghost brand mark, nav badges and `aria-current`, focus rings and skip-link styles, no gradients or glows, six named settings sections with sticky table header and save bar, template usage badges, live log counts and progress bars, `aria-live` regions and icon labels, ui_check coverage |
@@ -675,7 +677,7 @@ python -m pytest -q   # 723 tests
 | `tests/test_round176.py` | 9 | full auto plan order and repeat, bounded rounds, driver start / wait / next, device wait and error retry, stop, state persistence and boot resume, API routes, web toggle |
 | `tests/test_round176b.py` | 13 | desktop defaults and ephemeral port, no browser in the desktop path, data home and seed rules, installer contract (English, per-user, keeps data), build scripts and release workflow |
 | `tests/test_round175.py` | 6 | run clock helpers (24 hour buckets, empty state, peak pick, labels), strip markup and mount order, motion contract, ui_check coverage, version and bundled changelog |
-| `tests/test_round174.py` | 9 | automatic update check hooks (open, 10 min, focus, visibility), focus throttle, cache reuse / TTL / failure paths, local-only daily checklist helpers, eight items, date reset, accessibility and motion contract, bundled changelog starts with 1.74.0 |
+| `tests/test_round174.py` | 9 | automatic update check hooks (open, 10 min, focus, visibility), focus throttle, cache reuse / TTL / failure paths, local-only daily checklist helpers, nine items, date reset, accessibility and motion contract, bundled changelog starts with 1.74.0 |
 | `tests/test_adb.py` | 29 | raw `screencap` decoder (12/16-byte headers, RGBA → BGR, size guards, truncated payloads); `Device.connect` messages for refused port, missing adb, non-device state and get-state failure; capture reconnect and both failure branches; empty / undecodable / raw-fallback screencap; tap clamping and tap error text; parallel port scan rows, order and timeouts |
 | `tests/test_changelog.py` | 13 | version comparison, changelog parsing and limits, bundled fallback, `update_info` without network, newer / same-version / error replies, GitHub payload and network-error paths |
 | `tests/test_config.py` | 90 | name slug, clamping, tap parsing, ROI validation, package validation, round-trip, atomic save, legacy configs, `post_tap_ms` clamp, `stop_template` slug, `require_gone` round-trip, `tap_all` round-trip, legacy default and string booleans, `confirm_ticks` legacy default, 1–10 clamp, JSON and disk round-trip, `match_grayscale` legacy default, string booleans and round-trip, retry defaults, retry disk round-trip, retry clamps, `retry_max_ms` raised to the base, `reconnect_after` `0` surviving the pipeline, missing/null falling back to 3, numeric strings, pre-1.7 configs on defaults, `max_fires` defaults / null / bool / numeric string / clamp / round-trip / legacy-zero, `gate_template` defaults / null / empty-string → `None`, slug normalisation, JSON and disk round-trip, legacy action loading with `None`, `auto_restart` defaults and `to_json`, missing/null keys falling back to `false` / `0`, string booleans and numeric strings, `0..3600` clamp, JSON and disk round-trip, pre-1.15 configs loading with auto-restart off |
@@ -709,7 +711,7 @@ python -m pytest -q   # 723 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 407 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 426 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080 and 1366x768
 ```
 
@@ -836,6 +838,15 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.91.0 changes
+
+- **Daily checklist reset time** — Cookie Run: Kingdom resets at 00:00 KST (15:00 UTC), not at the PC's midnight. The checklist now saves the game day (`dailyDay` adds 9 hours and reads the UTC date), so the list starts fresh at the real reset even when the PC is in another timezone. The all-done line reads `all done today · next reset at HH:MM` in local time (`dailyResetAt` / `dailyResetText`), and the line title explains `Cookie Run: Kingdom resets at 00:00 KST (15:00 UTC)`.
+- **Friend gifts** — the checklist has nine items now: login reward + mail, spend energy below cap, daily quests, free shop pulls, friend gifts, guild check-in, arena tickets, guild battle and event dailies. The pill starts at `0/9`.
+- **Log search** — the Log card has a search box (`#logSearch`, placeholder `search log`) next to the filter buttons. Type a word to keep only the lines that contain it; it works together with the level filter (for example `tap` + `mail`). When nothing matches, the log shows `no log lines match`. New lines are filtered as they arrive, clearing the box shows every line again, and on phones the search box takes its own full row.
+- **Webhook `daily_goal` event** — `WEBHOOK_EVENTS` now includes `daily_goal` (opt-in, off by default; the default events stay `stopped`, `failure_limit`, `auto_restart`). The Actions view webhook events row has a `daily goal` toggle. When today's taps reach `daily_tap_goal`, `AppState.snapshot()` sends one `daily_goal` webhook (`daily tap goal reached (N/M taps)`) and remembers the day in `reports/goal_day.json`, so it fires once per day and does not repeat after a restart. If no webhook URL is set or `daily_goal` is not ticked, nothing is sent and the day is not marked.
+- **Daily goal toast** — when the today goal bar crosses 100% while the dashboard is open, a toast says `daily tap goal reached`. Opening the page after the goal is already done does not toast, and a new day starts clean.
+- **Tests** — `tests/test_round191.py` (13 tests); 747 tests across forty-nine files. Research note: [docs/research/round-1.91.0.md](docs/research/round-1.91.0.md).
 
 ## What 1.90.0 changes
 

@@ -371,7 +371,7 @@
               <div class="card-head">
                 <div class="card-title">Daily checklist <span class="muted">— resets every day, saved on this PC</span></div>
                 <div class="card-tools">
-                  <span class="pill" id="dailyPill">0/8</span>
+                  <span class="pill" id="dailyPill">0/9</span>
                   <button class="btn sm ghost" id="btnDailyReset" type="button" title="clear every check for today">reset</button>
                 </div>
               </div>
@@ -436,6 +436,7 @@
             <button class="btn sm ghost filter-btn" data-filter="tap" aria-pressed="false">tap</button>
             <button class="btn sm ghost filter-btn" data-filter="warn" aria-pressed="false">warn</button>
             <button class="btn sm ghost filter-btn" data-filter="error" aria-pressed="false">error</button>
+            <input class="input sm" id="logSearch" type="search" placeholder="search log" spellcheck="false" autocomplete="off" aria-label="Search log">
           </div>
           <div class="log" id="log" data-filter="all"></div>
         </div>
@@ -708,6 +709,7 @@
                   <label class="toggle field-toggle"><input type="checkbox" id="cfgWebhookStopped"><span class="track"></span><span class="label">stopped</span></label>
                   <label class="toggle field-toggle"><input type="checkbox" id="cfgWebhookFailureLimit"><span class="track"></span><span class="label">failure limit</span></label>
                   <label class="toggle field-toggle"><input type="checkbox" id="cfgWebhookAutoRestart"><span class="track"></span><span class="label">auto restart</span></label>
+                  <label class="toggle field-toggle"><input type="checkbox" id="cfgWebhookDailyGoal"><span class="track"></span><span class="label">daily goal</span></label>
                 </div>
                 <div class="webhook-test-row">
                   <button class="btn sm ghost" id="btnWebhookTest" type="button" title="post a test notification now">send test</button>

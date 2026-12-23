@@ -1888,3 +1888,11 @@ select.input option { background: var(--panel); color: var(--text); }
 :root[data-mode="simple"] #autoCopySettings,
 :root[data-mode="simple"] #btnResetStats,
 :root[data-mode="simple"] .hotkey-hint { display: none !important; }
+
+/* ── 1.91.0: log search, daily reset, daily goal webhook ───────── */
+.log-filters #logSearch { flex: 1 1 160px; min-width: 120px; max-width: 260px; margin-left: auto; }
+.log-line.no-match { display: none; }
+.log.no-match::after { content: "no log lines match"; display: block; color: var(--dim); font-family: var(--sans); font-size: 12px; padding: 4px 2px; }
+@media (max-width: 560px) {
+  .log-filters #logSearch { flex: 1 1 100%; max-width: none; margin-left: 0; }
+}

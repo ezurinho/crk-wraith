@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.91.0",
+        "date": "2026-12-22",
+        "bullets": [
+            "daily checklist follows the game reset (00:00 KST / 15:00 UTC), adds friend gifts and reset time",
+            "log search: type a word to keep only matching lines, with a clear empty state",
+            "webhook daily goal event: one ping when today's tap goal is reached, plus a toast",
+        ],
+    },
+    {
         "version": "1.90.0",
         "date": "2026-12-22",
         "bullets": [
@@ -82,15 +91,6 @@ BUNDLED: list[dict] = [
             "this week cell in the Auto card: rounds, passes and auto time since Monday (resets every ISO week)",
             "fixed: the automatic update check settles on up to date (updateSeq keeps the newest reply)",
             "bundled changelog keeps 1.75.0, 1.74.0 and 1.72.0 inside the 12-entry cap",
-        ],
-    },
-    {
-        "version": "1.83.0",
-        "date": "2026-12-21",
-        "bullets": [
-            "copy settings: copies rounds per day, open the game if closed and today's budget as plain text",
-            "settings_text() builds the text on the server and travels in the full auto status as settings_report",
-            "the day line uses the same left today text as the Auto card",
         ],
     },
     {
