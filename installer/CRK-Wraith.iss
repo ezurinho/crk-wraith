@@ -22,6 +22,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
 OutputBaseFilename=CRK-Wraith-Setup-{#MyAppVersion}
+SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\CRK Wraith.exe
 UninstallDisplayName=CRK Wraith
 Compression=lzma2/max

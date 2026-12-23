@@ -114,6 +114,10 @@ class RunKeyBody(BaseModel):
     ended_at: float
 
 
+class AutostartBody(BaseModel):
+    enabled: bool
+
+
 def encode_jpeg(frame, quality: int = 72) -> bytes:
     ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
     if not ok:
@@ -178,6 +182,20 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
     @app.get("/api/state")
     def api_state() -> Response:
         return JSONResponse(content=state.snapshot(), headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/app")
+    def api_app() -> Response:
+        """Desktop app info: version, mode, data folder, window memory and autostart."""
+        return JSONResponse(content=state.app_info(), headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/app/autostart")
+    def api_app_autostart(body: AutostartBody) -> Response:
+        """Turn start with Windows on or off (HKCU Run value, no admin rights)."""
+        try:
+            info = state.set_autostart(body.enabled)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return JSONResponse(content=info, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/adb")
     def api_adb() -> dict:

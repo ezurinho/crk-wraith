@@ -54,9 +54,22 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--history-md", action="store_true",
                         help="print the finished-run history as a markdown sheet and exit")
     parser.add_argument("--desktop", action="store_true",
-                        help="open the native desktop window (no browser, ephemeral local API)")
+                        help="open the native desktop window (default when pywebview is installed)")
+    parser.add_argument("--web", action="store_true",
+                        help="serve the dashboard in the browser instead of the desktop window")
+    parser.add_argument("--background", action="store_true",
+                        help="start the desktop window minimized (used by start with Windows)")
     parser.add_argument("--version", action="version", version=f"crk-wraith {__version__}")
     return parser
+
+
+def desktop_available() -> bool:
+    """True when the native window can open (pywebview is installed)."""
+    try:
+        import webview  # noqa: F401
+        return True
+    except Exception:
+        return False
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -74,7 +87,16 @@ def main(argv: list[str] | None = None) -> int:
         checks = run_checks(home, port=adb_port, adb_path=args.adb)
         print(format_report(checks, adb_port))
         return 1 if has_failures(checks) else 0
-    state = AppState(home, demo=args.demo or args.routine, routine=args.routine)
+    if args.desktop:
+        use_desktop = True
+    elif args.web or args.no_browser:
+        use_desktop = False
+    elif getattr(sys, "frozen", False):
+        use_desktop = True
+    else:
+        use_desktop = desktop_available()
+    state = AppState(home, demo=args.demo or args.routine, routine=args.routine,
+                     desktop=use_desktop, background=args.background)
 
     if args.profile:
         try:
@@ -113,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     if not state.demo:
         state.updater.start()
     app = create_app(state, host=args.host)
-    if args.desktop or (getattr(sys, "frozen", False) and not args.no_browser):
+    if use_desktop:
         from .desktop import run_desktop
         print(f"CRK Wraith {__version__} · desktop window · home {home}")
         return run_desktop(state)

@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sys
 import threading
 import time
 from datetime import datetime
@@ -12,7 +13,7 @@ from uuid import uuid4
 
 import cv2
 
-from . import __version__
+from . import __version__, autostart
 from .adb import DEFAULT_PORT, AdbError, Device, detect_adb, scan_ports
 from .health import template_health
 from .macros import MacroStore, run_macro
@@ -27,6 +28,7 @@ from .scheduler import day_allowed, in_window, next_clock_at, next_eligible_at, 
 from .templates import TemplateStore
 from .updater import Updater
 from .webhook import WebhookNotifier
+from .window_state import load_window_state
 
 MAX_PIXEL_DIM = 8192
 STOP_FRAMES_MAX = 50              # ceiling for stop_frame_keep (the default keeps 10)
@@ -49,12 +51,16 @@ class StateError(RuntimeError):
 
 
 class AppState:
-    def __init__(self, home: Path, demo: bool = False, routine: bool = False) -> None:
+    def __init__(self, home: Path, demo: bool = False, routine: bool = False,
+                 desktop: bool = False, background: bool = False) -> None:
         self.home = Path(home)
         self.config_path = self.home / "config" / "crk_config.json"
         self.reports_dir = self.home / "reports"
         self.demo = demo or routine
         self.routine = routine
+        self.desktop = bool(desktop)
+        self.background = bool(background)
+        self._autostart_backend = autostart.MemoryBackend() if self.demo else None
         self.log = EventLog()
         self.store = TemplateStore(self.home / "templates")
         self.macros = MacroStore(self.home / "macros")
@@ -1361,6 +1367,42 @@ class AppState:
         else:
             self.log.info(f"template removed: {slug}.png")
         return {"deleted": name, "references": refs}
+
+    # -- desktop app ---------------------------------------------------
+    def app_info(self) -> dict:
+        """Version, mode, data folder, window memory and start-with-Windows state."""
+        backend = self._autostart_backend
+        supported = autostart.supported(backend)
+        window = load_window_state(self.home)
+        return {
+            "version": __version__,
+            "mode": "demo" if self.demo else ("desktop" if self.desktop else "browser"),
+            "frozen": bool(getattr(sys, "frozen", False)),
+            "home": str(self.home),
+            "autostart": {
+                "enabled": autostart.is_enabled(backend) if supported else False,
+                "supported": supported,
+                "command": autostart.launch_command(),
+            },
+            "window": {
+                "width": window["width"],
+                "height": window["height"],
+                "x": window["x"],
+                "y": window["y"],
+                "maximized": window["maximized"],
+            },
+        }
+
+    def set_autostart(self, enabled: bool) -> dict:
+        """Write or remove the HKCU Run value; fail closed when Windows refuses it."""
+        backend = self._autostart_backend
+        if not autostart.supported(backend):
+            raise StateError("start with Windows is only available on Windows")
+        want = bool(enabled)
+        if not autostart.set_enabled(want, backend):
+            raise StateError("could not change start with Windows")
+        self.log.info(f"start with Windows {'on' if want else 'off'}")
+        return self.app_info()
 
     # -- snapshot ------------------------------------------------------
     def snapshot(self) -> dict:

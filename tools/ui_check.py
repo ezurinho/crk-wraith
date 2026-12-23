@@ -460,13 +460,14 @@ def main() -> int:
                       "update pill hides again when the check fails")
                 check(page.title() == "CRK Wraith", "the tab title goes back to normal when the check fails")
                 page.unroute("**/api/update?check=1")
-                # ── daily checklist: eleven dailies, saved on this PC, reset at the CRK reset ──
-                wait_until(page, "() => document.querySelectorAll('#dailyList .daily-item').length === 11")
-                check(page.inner_text("#dailyPill") == "0/11" and page.inner_text("#dailyLine") == "0 of 11 done · 11 left",
+                # ── daily checklist: thirteen dailies, saved on this PC, reset at the CRK reset ──
+                wait_until(page, "() => document.querySelectorAll('#dailyList .daily-item').length === 13")
+                check(page.inner_text("#dailyPill") == "0/13" and page.inner_text("#dailyLine") == "0 of 13 done · 13 left",
                       "daily checklist starts empty with the progress line")
                 labels = page.evaluate("() => [...document.querySelectorAll('#dailyList .daily-item')].map(b => b.textContent.trim())")
                 check("login reward + mail" in labels and "friend gifts" in labels and "guild check-in" in labels
-                      and "event dailies" in labels and "fountain reward" in labels and "balloon expedition" in labels,
+                      and "event dailies" in labels and "fountain reward" in labels and "balloon expedition" in labels
+                      and "daily bounties" in labels and "wish tree" in labels,
                       "daily checklist lists the Cookie Run: Kingdom dailies")
                 reset_in = page.inner_text("#dailyReset")
                 check(reset_in.startswith("reset in ") and page.get_attribute("#dailyReset", "title")
@@ -474,9 +475,9 @@ def main() -> int:
                       f"daily card shows the countdown to the game reset ({reset_in})")
                 page.click('#dailyList .daily-item[data-item="login"]')
                 page.click('#dailyList .daily-item[data-item="energy"]')
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '2/11'")
-                check(page.inner_text("#dailyLine") == "2 of 11 done · 9 left", "ticking two items updates the progress line")
-                check(page.evaluate("() => document.querySelector('#dailyBar').style.width") == "18%",
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '2/13'")
+                check(page.inner_text("#dailyLine") == "2 of 13 done · 11 left", "ticking two items updates the progress line")
+                check(page.evaluate("() => document.querySelector('#dailyBar').style.width") == "15%",
                       "daily progress bar follows the ticked items")
                 check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true"
                       and "done" in page.get_attribute('#dailyList .daily-item[data-item="login"]', "class"),
@@ -492,19 +493,19 @@ def main() -> int:
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
                 wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
-                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '2/11'")
+                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '2/13'")
                 check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true",
                       "the checklist survives a reload")
                 page.evaluate("() => localStorage.setItem('crk-daily-v1', JSON.stringify({date: '2000-01-01', done: ['login', 'energy']}))")
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
-                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '0/11'")
-                check(page.inner_text("#dailyLine") == "0 of 11 done · 11 left",
+                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '0/13'")
+                check(page.inner_text("#dailyLine") == "0 of 13 done · 13 left",
                       "a checklist saved on an older date starts fresh today")
                 for item in ("login", "energy", "quests", "shop", "gifts", "guild", "arena", "battle", "event",
-                             "fountain", "balloon"):
+                             "fountain", "balloon", "bounties", "wishes"):
                     page.click(f'#dailyList .daily-item[data-item="{item}"]')
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '11/11'")
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '13/13'")
                 reset_text = page.evaluate("""() => {
                   const now = Date.now();
                   const d = new Date(now);
@@ -515,15 +516,32 @@ def main() -> int:
                   return `${p(r.getHours())}:${p(r.getMinutes())}`;
                 }""")
                 check(page.inner_text("#dailyLine") == f"all done today · next reset at {reset_text}",
-                      f"all eleven ticked says all done today with the local reset time ({reset_text})")
+                      f"all thirteen ticked says all done today with the local reset time ({reset_text})")
                 check(page.get_attribute("#dailyLine", "title") == "Cookie Run: Kingdom resets at 00:00 KST (15:00 UTC)",
                       "the daily line explains the game reset time")
                 check(any("daily checklist complete" in text for text in page.locator(".toast").all_inner_texts()),
                       "completing the checklist shows a toast")
                 page.click("#btnDailyReset")
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '0/11'")
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '0/13'")
                 check(page.evaluate("() => JSON.parse(localStorage.getItem('crk-daily-v1')).done.length === 0"),
                       "reset clears today's checks")
+                # ── app card: version, mode, data folder, window memory and start with Windows ──
+                wait_until(page, f"() => document.querySelector('#appVersion').textContent.trim() === 'v{__version__}'")
+                check(page.inner_text("#appModePill") == "demo" and page.inner_text("#appHome") != "—",
+                      "app card shows the version, mode and data folder")
+                check("×" in page.inner_text("#appWindow"), "app card shows the saved window size")
+                check(not page.is_checked("#appAutostart") and not page.is_disabled("#appAutostart"),
+                      "start with Windows starts off and can be toggled")
+                page.locator("label:has(#appAutostart)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('start with Windows on'))")
+                wait_json(base, "/api/app", lambda d: d["autostart"]["enabled"] is True)
+                check(page.is_checked("#appAutostart"), "start with Windows toggle turns on")
+                page.locator("label:has(#appAutostart)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('start with Windows off'))")
+                wait_json(base, "/api/app", lambda d: d["autostart"]["enabled"] is False)
+                check(not page.is_checked("#appAutostart"), "start with Windows toggle turns off")
                 page.keyboard.press("Escape")
                 check(page.evaluate("() => document.querySelector('#updatePanel').hidden"), "Esc closes the update panel")
                 page.keyboard.press("u")
@@ -2127,6 +2145,10 @@ def main() -> int:
                     "() => [...document.querySelectorAll('#presetSelect option')]"
                     ".some(o => o.value === 'crk-farm' && /13 actions/.test(o.textContent))"),
                     "preset picker lists the bundled farm preset with its action count")
+                check(page.evaluate(
+                    "() => [...document.querySelectorAll('#presetSelect option')]"
+                    ".some(o => o.value === 'crk-collect' && /8 actions/.test(o.textContent))"),
+                    "preset picker lists the bundled collect preset with its action count")
                 page.select_option("#presetSelect", "crk-farm")
                 page.click("#btnPresetLoad")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"

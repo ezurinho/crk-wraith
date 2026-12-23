@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.93.0 — 2026-12-23
+
+### Added
+
+- **Desktop app by default** — `python -m crkwraith` now opens the native desktop window when pywebview is installed; `--web` serves the browser dashboard, `--no-browser` stays server-only and `--background` starts the window minimized (used by start with Windows). The packaged `CRK Wraith.exe` keeps opening the desktop window and now honors `--web` and `--no-browser` too. `requirements.txt` and the new `desktop` extra install `pywebview>=5` on Windows only.
+- **App icon** — `scripts/make_icon.py` draws a warm cookie on a dark rounded square and writes `assets/icon.ico` (16, 24, 32, 48, 64, 128 and 256 px) and `assets/icon.png`. PyInstaller embeds the icon in `CRK Wraith.exe`, and the installer uses `SetupIconFile=..\assets\icon.ico`.
+- **Single instance** — `crkwraith/single_instance.py` takes a Windows mutex per data folder (a pid lock file elsewhere). A second launch wakes the open window with `FindWindowW` + `ShowWindow` + `SetForegroundWindow` and exits; `--background` exits quietly without waking it. A crashed process never leaves the app locked out.
+- **Window memory** — `crkwraith/window_state.py` saves width, height, x, y and maximized in `config/window.json` (atomic write, clamped to 960×640–10000×10000) on resize, move, maximize, restore and close, and restores them on the next launch.
+- **Start with Windows** — `crkwraith/autostart.py` writes one HKCU Run value (`"<exe>" --background`, or `pythonw run.py --background` from source), reads it back and fails closed when Windows refuses it. `GET /api/app` returns version, mode, data folder, saved window size and autostart state; `POST /api/app/autostart` with `{enabled}` turns it on or off and logs `start with Windows on/off`. Demo mode keeps the value in memory so tests never touch the registry.
+- **App card** — the Control view has a new App card with the version, mode pill, data folder, saved window size and a `start with Windows` toggle. It shows in Simple and Advanced mode.
+- **Startup error box** — a frozen windowed build writes `startup-error.log` in the data folder and shows a native message box with the last error line and the log path when the window cannot open.
+- **Daily bounties and wish tree** — the checklist has thirteen items now: login reward + mail, spend energy below cap, daily quests, free shop pulls, friend gifts, guild check-in, arena tickets, guild battle, event dailies, fountain reward, balloon expedition, daily bounties and wish tree. The pill starts at `0/13`.
+- **Collect preset** — `presets/crk-collect.json` is a one-click collect loop with 8 actions (`claim`, `confirm`, `ok`, `mail`, `fountain`, `balloon`, `wishes`, `trains`), a 180 s runtime cap and an 8-tick idle stop. Capture templates with those names and load it from the preset picker.
+
+### Fixed
+
+- **Windowed startup errors were silent** — a windowed PyInstaller build has no console, so a failed start printed nothing. It now writes `startup-error.log` and shows the reason in a native box.
+- **Two windows could drive the same emulator** — a second launch now wakes the first window instead of starting a second server and window.
+
+### Tests
+
+- `tests/test_round193.py` (19 tests; the Windows mutex test skips on Linux): autostart command for exe and source, memory backend, fail-closed writes, window state defaults/clamp/round-trip/corrupt file, single-instance file lock and Windows mutex, desktop restores and saves window state through events, second launch wakes the window, startup error log and box, desktop main reports errors and honors `--web`, CLI desktop default and flags, `/api/app` and `/api/app/autostart` 200/400/422 and log lines, App card UI hooks, thirteen dailies, collect preset, icon and build hooks, ui_check coverage, research note, version and docs.
+- `tools/ui_check.py` adds checks for the App card (version, mode, data folder, saved window size) and the start with Windows toggle on/off, plus the collect preset in the picker; the daily checklist checks move to 13 items.
+- Version pins move to 1.93.0; the bundled changelog drops 1.85.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.92.0 — 2026-12-23
 
 ### Added

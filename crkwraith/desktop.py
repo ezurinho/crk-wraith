@@ -1,14 +1,18 @@
 """Native desktop window for CRK Wraith.
 
-The dashboard is the same HTML the browser mode serves, but it runs inside a
-native WebView2 window owned by this process. No browser opens, no tab is
-created and no fixed port is published: the API listens on an ephemeral
-127.0.0.1 port for the lifetime of the window only.
+The app is the same HTML the browser mode serves, but it runs inside a native
+WebView2 window owned by this process. No browser opens, no tab is created and
+no fixed port is published: the API listens on an ephemeral 127.0.0.1 port for
+the lifetime of the window only.
 
-``python -m crkwraith --desktop`` starts it. The packaged ``CRK Wraith.exe``
-uses it by default. User data (config, templates, reports) lives in
-``%LOCALAPPDATA%\\crk-wraith`` on a frozen install, outside the program folder,
-so an update never touches it.
+``python -m crkwraith`` opens this window by default when pywebview is
+installed; ``--web`` serves the browser dashboard instead. The packaged
+``CRK Wraith.exe`` always uses it. User data (config, templates, reports) lives
+in ``%LOCALAPPDATA%\\crk-wraith`` on a frozen install, outside the program
+folder, so an update never touches it.
+
+One window per PC: a second launch wakes the open window and exits. The window
+size and position are saved in ``config/window.json`` and restored next time.
 """
 from __future__ import annotations
 
@@ -16,9 +20,14 @@ import os
 import shutil
 import socket
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
+
+from .single_instance import SingleInstance
+from .window_state import DEFAULTS as WINDOW_DEFAULTS
+from .window_state import load_window_state, save_window_state
 
 APP_TITLE = "CRK Wraith"
 WINDOW_SIZE = (1360, 860)
@@ -116,24 +125,130 @@ class LocalServer:
         self.thread.join(timeout=5.0)
 
 
+def wake_window(title: str = APP_TITLE) -> bool:
+    """Bring an already running window back to the front (Windows only)."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        hwnd = user32.FindWindowW(None, title)
+        if not hwnd:
+            return False
+        user32.ShowWindow(hwnd, 9)   # SW_RESTORE
+        user32.SetForegroundWindow(hwnd)
+        return True
+    except Exception:
+        return False
+
+
+def show_error_box(message: str, title: str = APP_TITLE) -> bool:
+    """Native message box for a windowed build with no console (Windows only)."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, message, title, 0x10)
+        return True
+    except Exception:
+        return False
+
+
+def report_startup_error(exc: BaseException, home=None) -> str:
+    """Write startup-error.log and, on a frozen build, show the reason in a box."""
+    import traceback
+
+    text = traceback.format_exc()
+    if not text.strip() or text.strip() == "NoneType: None":
+        text = f"{type(exc).__name__}: {exc}"
+    folder = Path(home) if home is not None else (data_home() if frozen() else Path(tempfile.gettempdir()))
+    path = folder / "startup-error.log"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    except OSError:
+        path = Path("")
+    last = text.strip().splitlines()[-1] if text.strip() else repr(exc)
+    message = f"CRK Wraith could not open.\n\n{last}\n\nLog: {path or 'not written'}"
+    if frozen():
+        show_error_box(message)
+    return str(path)
+
+
 def run_desktop(state, title: str = APP_TITLE) -> int:
     """Open the native window; return when it closes."""
     try:
         import webview
     except ImportError as exc:  # pragma: no cover - depends on the machine
         raise RuntimeError(
-            "desktop mode needs pywebview (pip install pywebview); use --no-browser to serve the dashboard "
+            "desktop mode needs pywebview (pip install pywebview); use --web for the browser dashboard "
             "or install the CRK Wraith Setup for the packaged window"
         ) from exc
     from .server import create_app
 
+    home = getattr(state, "home", None)
+    background = bool(getattr(state, "background", False))
+    instance = SingleInstance(home) if home is not None else None
+    if instance is not None and not instance.acquire():
+        if not background:
+            wake_window(title)
+        log = getattr(state, "log", None)
+        if log is not None:
+            try:
+                log.info("CRK Wraith is already running — showing the open window")
+            except Exception:
+                pass
+        return 0
     app = create_app(state)
     server = LocalServer(app)
     if not server.start():
+        if instance is not None:
+            instance.release()
         raise RuntimeError("the local API did not start")
     try:
-        window = webview.create_window(title, server.url, width=WINDOW_SIZE[0], height=WINDOW_SIZE[1],
-                                       min_size=MIN_SIZE, background_color=BG)
+        saved = load_window_state(home) if home is not None else dict(WINDOW_DEFAULTS)
+        win_state = {"maximized": bool(saved.get("maximized")) and not background}
+        window = webview.create_window(
+            title, server.url,
+            width=saved["width"], height=saved["height"], x=saved["x"], y=saved["y"],
+            min_size=MIN_SIZE, background_color=BG,
+            minimized=background, maximized=win_state["maximized"],
+        )
+
+        def snapshot_window(*_args):
+            if home is None:
+                return
+            try:
+                data = {"maximized": bool(win_state["maximized"])}
+                if win_state["maximized"]:
+                    data.update({"width": saved["width"], "height": saved["height"],
+                                 "x": saved["x"], "y": saved["y"]})
+                else:
+                    data.update({"width": window.width, "height": window.height,
+                                 "x": window.x, "y": window.y})
+                save_window_state(home, data)
+            except Exception:
+                pass
+
+        def on_maximized(*_args):
+            win_state["maximized"] = True
+            snapshot_window()
+
+        def on_restored(*_args):
+            win_state["maximized"] = False
+            snapshot_window()
+
+        events = getattr(window, "events", None)
+        if events is not None:
+            for name, handler in (("resized", snapshot_window), ("moved", snapshot_window),
+                                  ("closed", snapshot_window), ("maximized", on_maximized),
+                                  ("restored", on_restored)):
+                event = getattr(events, name, None)
+                if event is not None:
+                    try:
+                        event += handler
+                    except Exception:
+                        pass
         updater = getattr(state, "updater", None)
         if updater is not None:
             updater.set_exit_hook(window.destroy, hard_exit=True)
@@ -152,10 +267,14 @@ def run_desktop(state, title: str = APP_TITLE) -> int:
                 except Exception:
                     pass
             print(f"desktop window failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+            if frozen():
+                report_startup_error(exc, home)
             return 1
         return 0
     finally:
         server.stop()
+        if instance is not None:
+            instance.release()
         state.shutdown()
 
 
@@ -163,9 +282,16 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - window ent
     from .cli import main as cli_main
 
     args = list(sys.argv[1:] if argv is None else argv)
-    if "--desktop" not in args:
+    if not any(flag in args for flag in ("--desktop", "--web", "--no-browser")):
         args.append("--desktop")
-    return cli_main(args)
+    try:
+        return cli_main(args)
+    except SystemExit:
+        raise
+    except Exception as exc:
+        report_startup_error(exc)
+        print(f"CRK Wraith could not open: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

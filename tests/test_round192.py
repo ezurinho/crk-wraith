@@ -5,7 +5,7 @@
 - `POST /api/history/delete` removes one finished run from memory and
   `reports/runs.jsonl` and keeps the other rows.
 - The daily card shows a live `reset in Xh Ym` countdown and adds fountain
-  reward and balloon expedition (eleven items).
+  reward, balloon expedition, daily bounties and the wish tree (thirteen items).
 - `/` focuses the log search and Esc clears it; the daily_goal webhook also
   fires from the scheduler loop when no dashboard is polling.
 """
@@ -271,18 +271,20 @@ def test_daily_reset_countdown_hooks():
     assert "daily card shows the countdown to the game reset" in _ui()
 
 
-def test_daily_checklist_has_eleven_items():
+def test_daily_checklist_has_thirteen_items():
     js = _js()
     start = js.index("const DAILY_ITEMS = [")
     end = js.index("];", start)
     block = js[start:end]
     items = [line.strip() for line in block.splitlines() if line.strip().startswith("['")]
-    assert len(items) == 11, items
+    assert len(items) == 13, items
     assert "['fountain', 'fountain reward']," in block and "['balloon', 'balloon expedition']," in block
-    assert 'id="dailyPill">0/11<' in _html()
+    assert "['bounties', 'daily bounties']," in block and "['wishes', 'wish tree']," in block
+    assert 'id="dailyPill">0/13<' in _html()
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "eleven Cookie Run: Kingdom dailies" in readme
+    assert "thirteen Cookie Run: Kingdom dailies" in readme
     assert "fountain reward" in readme and "balloon expedition" in readme
+    assert "daily bounties" in readme and "wish tree" in readme
 
 
 def test_slash_shortcut_focuses_log_search():
@@ -359,7 +361,7 @@ def test_stop_at_daily_goal_ui_hooks():
 def test_ui_check_covers_round_192():
     ui = _ui()
     for hook in (
-        "all eleven ticked says all done today with the local reset time",
+        "all thirteen ticked says all done today with the local reset time",
         "delete run closes the detail and removes the row",
         "delete run keeps the other finished runs",
         "delete run keeps the journaled run",
@@ -377,16 +379,16 @@ def test_research_note_exists():
 
 
 def test_version_and_docs_for_1_92_0():
-    assert __version__ == "1.92.0"
-    assert 'version = "1.92.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.93.0"
+    assert 'version = "1.93.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.92.0" in changelog and "Stop at daily goal" in changelog and "Delete one run" in changelog
-    assert BUNDLED[0]["version"] == "1.92.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.92.0", "1.91.0", "1.90.0", "1.89.0"]
+    assert BUNDLED[0]["version"] == "1.93.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.93.0", "1.92.0", "1.91.0", "1.90.0"]
     assert len(BUNDLED) == 12
     assert any(e["version"] == "1.77.0" for e in BUNDLED) and any(e["version"] == "1.74.0" for e in BUNDLED)
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.92.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.93.0.exe" in readme
     assert "What 1.92.0 changes" in readme
     assert "docs/research/round-1.92.0.md" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
