@@ -118,6 +118,13 @@ class AutostartBody(BaseModel):
     enabled: bool
 
 
+class AppSettingsBody(BaseModel):
+    close_to_tray: bool | None = None
+    notify_run_end: bool | None = None
+    hotkeys: bool | None = None
+    on_top: bool | None = None
+
+
 def encode_jpeg(frame, quality: int = 72) -> bytes:
     ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
     if not ok:
@@ -196,6 +203,24 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return JSONResponse(content=info, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/app/settings")
+    def api_app_settings(body: AppSettingsBody) -> Response:
+        """Save the desktop app settings: close to tray, run end notify, hotkeys and always on top."""
+        patch = {key: value for key, value in body.model_dump().items() if value is not None}
+        try:
+            info = state.set_app_settings(patch)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return JSONResponse(content=info, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/app/open-folder")
+    def api_app_open_folder() -> dict:
+        """Open the data folder in File Explorer (desktop app only)."""
+        try:
+            return state.open_data_folder()
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/api/adb")
     def api_adb() -> dict:

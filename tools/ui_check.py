@@ -542,6 +542,40 @@ def main() -> int:
                                  ".some(t => t.textContent.includes('start with Windows off'))")
                 wait_json(base, "/api/app", lambda d: d["autostart"]["enabled"] is False)
                 check(not page.is_checked("#appAutostart"), "start with Windows toggle turns off")
+                # ── 1.94.0: tray pill, desktop toggles, hotkeys hint and open data folder ──
+                check(page.inner_text("#appTrayPill") == "tray off",
+                      "app card shows the tray state (off in demo)")
+                check(page.is_checked("#appCloseTray") and page.is_checked("#appNotify")
+                      and page.is_checked("#appHotkeys") and not page.is_checked("#appOnTop"),
+                      "desktop toggles start with the defaults")
+                page.locator("label:has(#appCloseTray)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('close to tray off'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["close_to_tray"] is False)
+                check(not page.is_checked("#appCloseTray"), "close to tray toggle turns off")
+                page.locator("label:has(#appCloseTray)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('close to tray on'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["close_to_tray"] is True)
+                check(page.is_checked("#appCloseTray"), "close to tray toggle turns on")
+                page.locator("label:has(#appOnTop)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('always on top on'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["on_top"] is True)
+                check(page.is_checked("#appOnTop"), "always on top toggle turns on")
+                page.locator("label:has(#appOnTop)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('always on top off'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["on_top"] is False)
+                check(not page.is_checked("#appOnTop"), "always on top toggle turns off")
+                check("Ctrl+Alt+S" in page.inner_text("#appHotkeysHint")
+                      and "Ctrl+Alt+P" in page.inner_text("#appHotkeysHint"),
+                      "app card lists the global hotkeys")
+                page.click("#btnOpenHome")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.err')]"
+                                 ".some(t => t.textContent.includes('not available in demo mode'))")
+                check(any("not available in demo mode" in text for text in page.locator(".toast.err").all_inner_texts()),
+                      "open data folder is refused in demo mode")
                 page.keyboard.press("Escape")
                 check(page.evaluate("() => document.querySelector('#updatePanel').hidden"), "Esc closes the update panel")
                 page.keyboard.press("u")
@@ -1884,8 +1918,9 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
                 wait_until(page, "() => document.querySelector('#stream').naturalWidth > 0", timeout=12000)
                 check(True, "mjpeg live feed paints in the preview")
-                # three intended 400s: duplicate action name, connect error stub, routine-not-set-up stub
-                check(len(expected_400) == 3, f"only the three intended 400s hit the console ({len(expected_400)})")
+                # four intended 400s: duplicate action name, connect error stub, routine-not-set-up stub,
+                # open data folder in demo mode
+                check(len(expected_400) == 4, f"only the four intended 400s hit the console ({len(expected_400)})")
                 check(not errors, f"no console or page errors ({errors})")
                 browser.close()
 
@@ -2149,6 +2184,14 @@ def main() -> int:
                     "() => [...document.querySelectorAll('#presetSelect option')]"
                     ".some(o => o.value === 'crk-collect' && /8 actions/.test(o.textContent))"),
                     "preset picker lists the bundled collect preset with its action count")
+                check(page.evaluate(
+                    "() => [...document.querySelectorAll('#presetSelect option')]"
+                    ".some(o => o.value === 'crk-arena' && /8 actions/.test(o.textContent))"),
+                    "preset picker lists the bundled arena preset with its action count")
+                check(page.evaluate(
+                    "() => [...document.querySelectorAll('#presetSelect option')]"
+                    ".some(o => o.value === 'crk-guild' && /9 actions/.test(o.textContent))"),
+                    "preset picker lists the bundled guild preset with its action count")
                 page.select_option("#presetSelect", "crk-farm")
                 page.click("#btnPresetLoad")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"

@@ -25,6 +25,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import app_settings, tray
+from .app_settings import load_app_settings
 from .single_instance import SingleInstance
 from .window_state import DEFAULTS as WINDOW_DEFAULTS
 from .window_state import load_window_state, save_window_state
@@ -126,7 +128,7 @@ class LocalServer:
 
 
 def wake_window(title: str = APP_TITLE) -> bool:
-    """Bring an already running window back to the front (Windows only)."""
+    """Bring an already running window back to the front, even when hidden to the tray."""
     if os.name != "nt":
         return False
     try:
@@ -135,11 +137,60 @@ def wake_window(title: str = APP_TITLE) -> bool:
         hwnd = user32.FindWindowW(None, title)
         if not hwnd:
             return False
-        user32.ShowWindow(hwnd, 9)   # SW_RESTORE
+        if not user32.IsWindowVisible(hwnd):
+            user32.ShowWindow(hwnd, 5)   # SW_SHOW
+        user32.ShowWindow(hwnd, 9)       # SW_RESTORE
         user32.SetForegroundWindow(hwnd)
         return True
     except Exception:
         return False
+
+
+class WindowControl:
+    """Show, hide, pin and close the native window from the tray or the API."""
+
+    def __init__(self, window, home=None, saved=None) -> None:
+        self.window = window
+        self.home = home
+        self.saved = saved or {}
+        self.visible = True
+        self.quitting = False
+        self.on_top = False
+
+    def show(self) -> None:
+        try:
+            self.window.show()
+            self.window.restore()
+        except Exception:
+            pass
+        self.visible = True
+
+    def hide(self) -> None:
+        try:
+            self.window.hide()
+        except Exception:
+            pass
+        self.visible = False
+
+    def set_on_top(self, value) -> None:
+        self.on_top = bool(value)
+        try:
+            self.window.on_top = self.on_top
+        except Exception:
+            pass
+
+    def minimized(self) -> bool:
+        try:
+            return bool(getattr(self.window, "minimized", False))
+        except Exception:
+            return False
+
+    def quit(self) -> None:
+        self.quitting = True
+        try:
+            self.window.destroy()
+        except Exception:
+            pass
 
 
 def show_error_box(message: str, title: str = APP_TITLE) -> bool:
@@ -175,8 +226,12 @@ def report_startup_error(exc: BaseException, home=None) -> str:
     return str(path)
 
 
-def run_desktop(state, title: str = APP_TITLE) -> int:
-    """Open the native window; return when it closes."""
+def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
+    """Open the native window; return when it closes.
+
+    The tray icon, the global hotkeys and the run end balloon are wired here.
+    tray_factory is a test hook: tests pass a fake tray so no real icon shows.
+    """
     try:
         import webview
     except ImportError as exc:  # pragma: no cover - depends on the machine
@@ -205,8 +260,11 @@ def run_desktop(state, title: str = APP_TITLE) -> int:
         if instance is not None:
             instance.release()
         raise RuntimeError("the local API did not start")
+    tray_ctl = None
+    on_run_end = None
     try:
         saved = load_window_state(home) if home is not None else dict(WINDOW_DEFAULTS)
+        settings = load_app_settings(home) if home is not None else dict(app_settings.DEFAULTS)
         win_state = {"maximized": bool(saved.get("maximized")) and not background}
         window = webview.create_window(
             title, server.url,
@@ -214,6 +272,9 @@ def run_desktop(state, title: str = APP_TITLE) -> int:
             min_size=MIN_SIZE, background_color=BG,
             minimized=background, maximized=win_state["maximized"],
         )
+        ctl = WindowControl(window, home, saved)
+        ctl.set_on_top(settings["on_top"])
+        state.window_ctl = ctl
 
         def snapshot_window(*_args):
             if home is None:
@@ -238,11 +299,91 @@ def run_desktop(state, title: str = APP_TITLE) -> int:
             win_state["maximized"] = False
             snapshot_window()
 
+        def engine_state():
+            engine = getattr(state, "engine", None)
+            if engine is None:
+                return {"running": False, "paused": False, "taps": 0}
+            stats = engine.stats
+            return {"running": bool(stats.running), "paused": bool(stats.paused), "taps": int(stats.taps)}
+
+        def toggle_engine():
+            info = engine_state()
+            try:
+                if info["running"]:
+                    state.engine_stop()
+                else:
+                    state.engine_start()
+            except Exception as exc:
+                log = getattr(state, "log", None)
+                if log is not None:
+                    log.warn(f"tray start/stop failed: {exc}")
+
+        def pause_engine():
+            info = engine_state()
+            if not info["running"]:
+                return
+            try:
+                state.engine_pause(not info["paused"])
+            except Exception as exc:
+                log = getattr(state, "log", None)
+                if log is not None:
+                    log.warn(f"tray pause failed: {exc}")
+
+        factory = tray_factory
+        if factory is None and tray.supported() and not getattr(state, "demo", False) \
+                and not getattr(state, "no_tray", False):
+            factory = tray.TrayIcon
+        if factory is not None:
+            try:
+                candidate = factory(title=title, tooltip=tray.tooltip_text(False, False, 0))
+                candidate.set_handlers(on_open=ctl.show, on_toggle=toggle_engine,
+                                       on_pause=pause_engine, on_quit=ctl.quit)
+                candidate.set_state_fn(engine_state)
+                candidate.hotkeys_enabled = bool(settings.get("hotkeys", True))
+                if candidate.start():
+                    tray_ctl = candidate
+                    state.tray_ctl = tray_ctl
+                    state.tray_active = True
+                    state.hotkeys_failed = list(getattr(tray_ctl, "hotkeys_failed", []) or [])
+                    log = getattr(state, "log", None)
+                    if log is not None:
+                        log.info("tray icon on — right click for the menu, Ctrl+Alt+S start / stop")
+                else:
+                    log = getattr(state, "log", None)
+                    if log is not None:
+                        log.warn("tray icon not available — the window stays as it is")
+            except Exception as exc:
+                tray_ctl = None
+                log = getattr(state, "log", None)
+                if log is not None:
+                    log.warn(f"tray icon failed: {type(exc).__name__}: {exc}")
+
+        def on_run_end(event, reason, taps, runtime_s, dry):
+            if event not in ("stopped", "failure_limit", "daily_goal"):
+                return
+            if tray_ctl is None or not state.app_settings.get("notify_run_end", True):
+                return
+            if ctl.visible and not ctl.minimized():
+                return
+            heading, body = tray.notify_text(event, reason, taps, runtime_s)
+            tray_ctl.notify(heading, body)
+
+        state.add_run_end_listener(on_run_end)
+
+        def on_closing(*_args):
+            snapshot_window()
+            if ctl.quitting:
+                return None
+            if tray_ctl is not None and state.app_settings.get("close_to_tray", True):
+                ctl.hide()
+                return False
+            return None
+
         events = getattr(window, "events", None)
         if events is not None:
             for name, handler in (("resized", snapshot_window), ("moved", snapshot_window),
                                   ("closed", snapshot_window), ("maximized", on_maximized),
-                                  ("restored", on_restored)):
+                                  ("restored", on_restored), ("closing", on_closing)):
                 event = getattr(events, name, None)
                 if event is not None:
                     try:
@@ -251,15 +392,12 @@ def run_desktop(state, title: str = APP_TITLE) -> int:
                         pass
         updater = getattr(state, "updater", None)
         if updater is not None:
-            updater.set_exit_hook(window.destroy, hard_exit=True)
+            updater.set_exit_hook(ctl.quit, hard_exit=True)
         try:
             webview.start()
         except Exception as exc:
             # A second WebView2 process can run while this one is alive; report the real failure.
-            try:
-                window.destroy()
-            except Exception:
-                pass
+            ctl.quit()
             log = getattr(state, "log", None)
             if log is not None:
                 try:
@@ -272,6 +410,19 @@ def run_desktop(state, title: str = APP_TITLE) -> int:
             return 1
         return 0
     finally:
+        if on_run_end is not None:
+            try:
+                state.remove_run_end_listener(on_run_end)
+            except Exception:
+                pass
+        if tray_ctl is not None:
+            try:
+                tray_ctl.stop()
+            except Exception:
+                pass
+        state.tray_ctl = None
+        state.tray_active = False
+        state.window_ctl = None
         server.stop()
         if instance is not None:
             instance.release()

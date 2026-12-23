@@ -4360,10 +4360,12 @@
     return info;
   }
 
-  /* ── desktop app card (1.93.0) ───────────────────────────────── */
-  // Version, mode, data folder, saved window size and the start with Windows
-  // toggle. The toggle writes one HKCU Run value (no admin rights); in demo
-  // mode the server keeps it in memory so nothing touches this PC.
+  /* ── desktop app card (1.93.0, 1.94.0) ───────────────────────── */
+  // Version, mode, data folder, saved window size, the tray pill and the
+  // desktop toggles: start with Windows, close to tray, notify when a run
+  // ends, global hotkeys and always on top. The toggles save to
+  // config/app.json through /api/app/settings; in demo mode nothing touches
+  // this PC.
   function paintAppInfo(info) {
     if (!info) return;
     const ver = $('#appVersion');
@@ -4388,6 +4390,27 @@
       box.disabled = !auto.supported;
       box.title = auto.supported ? (auto.command || 'start with Windows') : 'Windows only';
     }
+    const desk = info.desktop || {};
+    const trayPill = $('#appTrayPill');
+    if (trayPill) {
+      trayPill.textContent = desk.tray ? 'tray on' : 'tray off';
+      trayPill.title = desk.tray
+        ? 'the tray icon is on — right click it for the menu'
+        : (desk.tray_available ? 'the tray icon shows when the desktop window runs' : 'tray icon needs Windows');
+    }
+    for (const [id, key] of [['#appCloseTray', 'close_to_tray'], ['#appNotify', 'notify_run_end'],
+                              ['#appHotkeys', 'hotkeys'], ['#appOnTop', 'on_top']]) {
+      const el = $(id);
+      if (el) el.checked = !!desk[key];
+    }
+    const hint = $('#appHotkeysHint');
+    if (hint) {
+      const failed = desk.hotkeys_failed || [];
+      hint.textContent = failed.length
+        ? `in use by another app: ${failed.join(', ')}`
+        : (desk.hotkeys_text || 'Ctrl+Alt+S start / stop · Ctrl+Alt+P pause · Ctrl+Alt+O show window');
+      hint.classList.toggle('warn', failed.length > 0);
+    }
   }
 
   async function loadAppInfo() {
@@ -4411,6 +4434,42 @@
         toast('start with Windows failed: ' + err.message, 'err');
       } finally {
         ev.target.disabled = false;
+      }
+    });
+  }
+
+  const APP_TOGGLES = [
+    ['#appCloseTray', 'close_to_tray', 'close to tray'],
+    ['#appNotify', 'notify_run_end', 'run end notify'],
+    ['#appHotkeys', 'hotkeys', 'global hotkeys'],
+    ['#appOnTop', 'on_top', 'always on top'],
+  ];
+  for (const [id, key, label] of APP_TOGGLES) {
+    const el = $(id);
+    if (!el) continue;
+    el.addEventListener('change', async (ev) => {
+      const want = ev.target.checked;
+      ev.target.disabled = true;
+      try {
+        const info = await api('/api/app/settings', { method: 'POST', body: { [key]: want } });
+        paintAppInfo(info);
+        toast(`${label} ${want ? 'on' : 'off'}`, 'ok');
+      } catch (err) {
+        ev.target.checked = !want;
+        toast(`${label} failed: ` + err.message, 'err');
+      } finally {
+        ev.target.disabled = false;
+      }
+    });
+  }
+
+  if ($('#btnOpenHome')) {
+    $('#btnOpenHome').addEventListener('click', async () => {
+      try {
+        await api('/api/app/open-folder', { method: 'POST' });
+        toast('data folder opened', 'ok');
+      } catch (err) {
+        toast(err.message, 'err');
       }
     });
   }

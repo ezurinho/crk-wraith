@@ -1907,3 +1907,11 @@ select.input option { background: var(--panel); color: var(--text); }
 .app-label { color: var(--dim); text-transform: lowercase; flex: none; }
 .app-val { color: var(--text); font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 72%; }
 .app-card .field-toggle { margin-top: 2px; }
+
+/* ── 1.94.0: tray, hotkeys, run end notify, always on top ──────── */
+.app-toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 2px 12px; margin-top: 2px; }
+.app-toggles .field-toggle { margin-top: 0; }
+.app-hint { margin-top: 8px; font-size: 11.5px; color: var(--dim); line-height: 1.5; }
+.app-hint.warn { color: var(--amber); }
+.app-actions { display: flex; gap: 6px; margin-top: 8px; }
+

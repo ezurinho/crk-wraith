@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.94.0 — 2026-12-23
+
+### Added
+
+- **Tray icon** — `crkwraith/tray.py` adds a native Windows tray icon (a hidden Win32 window with `Shell_NotifyIconW`, no pystray and no new package). Left click opens the window; right click shows the menu: open CRK Wraith, start or stop engine, pause or resume, quit. The tooltip follows the engine state (`idle`, `running · N taps`, `paused`) and the icon comes back after Explorer restarts. `--no-tray` starts the desktop window without it.
+- **Close to tray** — clicking the X hides the window and the bot keeps running; the tray menu **quit** and the updater exit hook really close the app. A second launch wakes the hidden window. The App card has a `close to tray` toggle (on by default).
+- **Global hotkeys** — `Ctrl+Alt+S` start or stop, `Ctrl+Alt+P` pause or resume and `Ctrl+Alt+O` show the window, registered with `RegisterHotKey` on the tray window. The App card has a `global hotkeys` toggle and shows `in use by another app: …` when Windows refuses a key.
+- **Run end notify** — a tray balloon when a run ends on its own (`stopped`, `failure_limit`, `daily_goal`) while the window is hidden or minimized. The App card has a `notify when a run ends` toggle.
+- **Always on top** — the App card `always on top` toggle keeps the window above other windows (`window.on_top`).
+- **Open data folder** — a button in the App card opens the data folder in File Explorer (`POST /api/app/open-folder`; refused in demo mode).
+- **App settings** — `config/app.json` (`crkwraith/app_settings.py`) keeps `close_to_tray`, `notify_run_end`, `hotkeys` and `on_top`, saved atomically through `POST /api/app/settings`. `GET /api/app` returns a `desktop` block with the tray state, the toggles, the hotkey line and the keys another app owns.
+- **Arena and guild presets** — `presets/crk-arena.json` (8 actions: claim, confirm, ok, arena, refresh, fight, skip, next; stop template `tickets-empty`, quiet template `battle`) and `presets/crk-guild.json` (9 actions: claim, confirm, ok, guild, checkin, battle, start, skip, done; stop template `guild-done`, quiet template `battle`).
+
+### Changed
+
+- **App card** — one grid of five toggles (start with Windows, close to tray, notify when a run ends, global hotkeys, always on top), a tray pill, the hotkey hint line and the open data folder button.
+- **Docs** — `docs/research/round-1.94.0.md` (XRobotmon feature list, Reddit bot threads, pywebview window and closing events, Win32 Shell_NotifyIcon and RegisterHotKey, Vanta desktop modules), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round194.py` adds 20 tests (803 tests across fifty-two files): app settings round trip, tray helpers, Win32 structs, window control, app info and settings routes, open data folder, desktop tray wiring, close to tray, run end notify, `--no-tray`, arena and guild presets, UI hooks.
+- Version pins move to 1.94.0; the bundled changelog adds 1.94.0 and drops 1.87.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.93.1 — 2026-12-23
 
 ### Fixed

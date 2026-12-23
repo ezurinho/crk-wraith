@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.94.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "tray icon: close to tray keeps the bot running, right click for open, start or stop, pause and quit",
+            "global hotkeys Ctrl+Alt+S start or stop, Ctrl+Alt+P pause, Ctrl+Alt+O show; run end balloon",
+            "arena and guild presets, open data folder button and a desktop settings file",
+        ],
+    },
+    {
         "version": "1.93.1",
         "date": "2026-12-23",
         "bullets": [
@@ -80,15 +89,6 @@ BUNDLED: list[dict] = [
             "port scan runs in parallel (8 at a time): the Device card finds MuMu in a few seconds",
             "scan hint shows how long the scan took; rows stay in port order and a hung port is skipped",
             "removed dead update code: swap_program and POST /api/update/download (auto-update replaced them)",
-        ],
-    },
-    {
-        "version": "1.87.0",
-        "date": "2026-12-22",
-        "bullets": [
-            "tap screen mode: click the live frame to tap the emulator, with a marker and live coordinates",
-            "pick buttons fill an action tap override and the recovery taps from a click on the frame",
-            "crop a template from the last stop frame; probe rows offer use 0.XX to set the threshold",
         ],
     },
     {

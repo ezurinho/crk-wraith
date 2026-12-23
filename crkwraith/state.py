@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sys
 import threading
@@ -13,7 +14,7 @@ from uuid import uuid4
 
 import cv2
 
-from . import __version__, autostart
+from . import __version__, app_settings, autostart, tray
 from .adb import DEFAULT_PORT, AdbError, Device, detect_adb, scan_ports
 from .health import template_health
 from .macros import MacroStore, run_macro
@@ -52,7 +53,7 @@ class StateError(RuntimeError):
 
 class AppState:
     def __init__(self, home: Path, demo: bool = False, routine: bool = False,
-                 desktop: bool = False, background: bool = False) -> None:
+                 desktop: bool = False, background: bool = False, no_tray: bool = False) -> None:
         self.home = Path(home)
         self.config_path = self.home / "config" / "crk_config.json"
         self.reports_dir = self.home / "reports"
@@ -60,6 +61,13 @@ class AppState:
         self.routine = routine
         self.desktop = bool(desktop)
         self.background = bool(background)
+        self.no_tray = bool(no_tray)
+        self.app_settings = app_settings.load_app_settings(self.home)
+        self.window_ctl = None
+        self.tray_ctl = None
+        self.tray_active = False
+        self.hotkeys_failed: list[str] = []
+        self._run_end_listeners: list = []
         self._autostart_backend = autostart.MemoryBackend() if self.demo else None
         self.log = EventLog()
         self.store = TemplateStore(self.home / "templates")
@@ -173,7 +181,24 @@ class AppState:
         with self._lock:
             url = self.config.webhook_url
             events = list(self.config.webhook_events)
-        return self.webhook.notify(url, events, event, reason, taps, runtime_s, dry)
+        sent = self.webhook.notify(url, events, event, reason, taps, runtime_s, dry)
+        for listener in list(self._run_end_listeners):
+            try:
+                listener(event, reason, taps, runtime_s, dry)
+            except Exception as exc:
+                self.log.warn(f"run end listener failed: {type(exc).__name__}: {exc}")
+        return sent
+
+    def add_run_end_listener(self, fn) -> None:
+        """Call fn(event, reason, taps, runtime_s, dry) when a run ends on its own."""
+        with self._lock:
+            if fn not in self._run_end_listeners:
+                self._run_end_listeners.append(fn)
+
+    def remove_run_end_listener(self, fn) -> None:
+        with self._lock:
+            if fn in self._run_end_listeners:
+                self._run_end_listeners.remove(fn)
 
     def _load_goal_day(self) -> str:
         """Read reports/goal_day.json: the day the daily tap goal webhook was already sent."""
@@ -1391,6 +1416,17 @@ class AppState:
                 "y": window["y"],
                 "maximized": window["maximized"],
             },
+            "desktop": {
+                "tray": bool(self.tray_active),
+                "tray_available": tray.supported(),
+                "close_to_tray": bool(self.app_settings["close_to_tray"]),
+                "notify_run_end": bool(self.app_settings["notify_run_end"]),
+                "hotkeys": bool(self.app_settings["hotkeys"]),
+                "hotkeys_failed": list(self.hotkeys_failed),
+                "hotkeys_text": tray.hotkey_text(),
+                "on_top": bool(self.app_settings["on_top"]),
+                "window_open": bool(getattr(self.window_ctl, "visible", False)),
+            },
         }
 
     def set_autostart(self, enabled: bool) -> dict:
@@ -1403,6 +1439,42 @@ class AppState:
             raise StateError("could not change start with Windows")
         self.log.info(f"start with Windows {'on' if want else 'off'}")
         return self.app_info()
+
+    def set_app_settings(self, patch: dict) -> dict:
+        """Save the desktop app settings and apply them to the window and the tray."""
+        clean = {key: bool(value) for key, value in (patch or {}).items() if key in app_settings.DEFAULTS}
+        if not clean:
+            raise StateError("no app settings to change")
+        with self._lock:
+            merged = dict(self.app_settings)
+            merged.update(clean)
+            self.app_settings = app_settings.normalise(merged)
+        if not app_settings.save_app_settings(self.home, self.app_settings):
+            raise StateError("could not save app settings")
+        if "on_top" in clean and self.window_ctl is not None:
+            self.window_ctl.set_on_top(self.app_settings["on_top"])
+        if self.tray_ctl is not None:
+            try:
+                self.tray_ctl.apply(self.app_settings)
+                self.hotkeys_failed = list(getattr(self.tray_ctl, "hotkeys_failed", []) or [])
+            except Exception as exc:
+                self.log.warn(f"tray settings failed: {exc}")
+        for key, value in clean.items():
+            self.log.info(f"{app_settings.LABELS[key]} {'on' if value else 'off'}")
+        return self.app_info()
+
+    def open_data_folder(self) -> dict:
+        """Open the data folder in File Explorer (Windows desktop only)."""
+        if self.demo:
+            raise StateError("open data folder is not available in demo mode")
+        if os.name != "nt":
+            raise StateError("open data folder is only available on Windows")
+        try:
+            os.startfile(str(self.home))  # type: ignore[attr-defined]
+        except OSError as exc:
+            raise StateError(f"could not open the data folder: {exc}") from exc
+        self.log.info(f"data folder opened: {self.home}")
+        return {"opened": str(self.home)}
 
     # -- snapshot ------------------------------------------------------
     def snapshot(self) -> dict:
