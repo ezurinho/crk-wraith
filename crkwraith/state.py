@@ -74,6 +74,7 @@ class AppState:
         self._autostart_backend = autostart.MemoryBackend() if self.demo else None
         self._demo_mumu_started: set[str] = set()
         self._demo_mumu_closed: set[str] = set()
+        self._demo_mumu_settings: dict[str, dict] = {}
         self.log = EventLog()
         self.store = TemplateStore(self.home / "templates")
         self.macros = MacroStore(self.home / "macros")
@@ -548,11 +549,16 @@ class AppState:
         self.log.info(f"mumu: closing instance {key}")
         return {"ok": True, "index": key}
 
+    def _demo_settings(self, key: str) -> dict:
+        if key not in self._demo_mumu_settings:
+            self._demo_mumu_settings[key] = mumu.demo_settings(key)
+        return self._demo_mumu_settings[key]
+
     def mumu_settings(self, index: int) -> dict:
         """Read one MuMu instance's settings and check the low CPU tips."""
         key = self._mumu_index(index)
         if self.demo:
-            settings = mumu.demo_settings(key)
+            settings = self._demo_settings(key)
             report = mumu.low_cpu_report(settings)
             return {"index": key, "settings": settings, "checks": report["checks"],
                     "score": report["score"], "total": report["total"], "info": report["info"],
@@ -565,6 +571,61 @@ class AppState:
         if out["error"]:
             self.log.warn(f"mumu: settings for instance {key} — {out['error']}")
         return out
+
+    def mumu_fix_cpu(self, index: int, keys: list[str] | None = None) -> dict:
+        """Turn on low CPU tips for one MuMu instance through MuMuManager."""
+        key = self._mumu_index(index)
+        wanted = [str(name) for name in (keys or [])] or list(mumu.LOW_CPU_KEYS)
+        for name in wanted:
+            if name not in mumu.LOW_CPU_KEYS:
+                raise StateError(f"unknown low CPU key: {name}")
+        if self.demo:
+            settings = self._demo_settings(key)
+            for name in wanted:
+                settings[name] = "true"
+                self.log.info(f"mumu: turned on {name} for instance {key}")
+            report = mumu.low_cpu_report(settings)
+            return {"index": key, "settings": settings, "checks": report["checks"],
+                    "score": report["score"], "total": report["total"], "info": report["info"],
+                    "error": "", "demo": True, "applied": wanted, "failed": []}
+        applied: list[str] = []
+        failed: list[dict] = []
+        for name in wanted:
+            ok, detail = mumu.set_setting(key, name, "true")
+            if ok:
+                applied.append(name)
+                self.log.info(f"mumu: turned on {name} for instance {key}")
+            else:
+                failed.append({"key": name, "error": detail})
+                self.log.warn(f"mumu: could not turn on {name} for instance {key} — {detail}")
+        if not applied and failed:
+            raise StateError(f"could not turn on {failed[0]['key']} for instance {key}: {failed[0]['error']}")
+        result = mumu.read_settings(key)
+        report = mumu.low_cpu_report(result.get("settings") or {})
+        out = {"index": key, "settings": result.get("settings") or {}, "checks": report["checks"],
+               "score": report["score"], "total": report["total"], "info": report["info"],
+               "error": result.get("error", ""), "demo": False, "applied": applied, "failed": failed}
+        if out["error"]:
+            self.log.warn(f"mumu: settings for instance {key} — {out['error']}")
+        return out
+
+    def mumu_cap_cpu(self, index: int, percent: int) -> dict:
+        """Limit one MuMu instance's CPU with the MuMuManager downcpu tool."""
+        key = self._mumu_index(index)
+        try:
+            cap = int(percent)
+        except (TypeError, ValueError) as exc:
+            raise StateError("cpu cap must be a number from 1 to 100") from exc
+        cap = max(mumu.CPU_CAP_MIN, min(mumu.CPU_CAP_MAX, cap))
+        if self.demo:
+            self.log.info(f"mumu: cpu cap {cap}% for instance {key}")
+            return {"ok": True, "index": key, "percent": cap, "demo": True}
+        ok, detail = mumu.cap_cpu(key, cap)
+        if not ok:
+            self.log.warn(f"mumu: could not cap CPU for instance {key} — {detail}")
+            raise StateError(f"could not cap CPU for instance {key}: {detail}")
+        self.log.info(f"mumu: cpu cap {cap}% for instance {key}")
+        return {"ok": True, "index": key, "percent": cap}
 
     def last_port(self) -> int | None:
         """The MuMu port that last connected on this home folder, or None."""
@@ -646,6 +707,33 @@ class AppState:
         except Exception as exc:
             raise StateError(f"could not open the game: {exc}") from exc
         self.log.info(f"game launched ({package})")
+        return {"ok": True, "package": package, "detail": str(detail or "").strip()[:200]}
+
+    def device_restart_game(self) -> dict:
+        """Close Cookie Run: Kingdom and open it again on the emulator."""
+        with self._lock:
+            device = self.device
+            cfg = self.config
+        if device is None or not getattr(device, "connected", False):
+            raise StateError("no device connected")
+        package = (getattr(cfg, "require_package", "") or "com.devsisters.ck").strip() or "com.devsisters.ck"
+        restart = getattr(device, "restart_game", None)
+        try:
+            if callable(restart):
+                detail = restart(package)
+            else:
+                device.shell("am", "force-stop", package)
+                launcher = getattr(device, "launch_game", None)
+                if callable(launcher):
+                    detail = launcher(package)
+                else:
+                    detail = device.shell("monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1")
+        except AdbError as exc:
+            self.log.error(f"restart game failed: {exc}")
+            raise
+        except Exception as exc:
+            raise StateError(f"could not restart the game: {exc}") from exc
+        self.log.info(f"game restarted ({package})")
         return {"ok": True, "package": package, "detail": str(detail or "").strip()[:200]}
 
     def device_swipe(self, x1: int, y1: int, x2: int, y2: int, ms: int = 300) -> dict:

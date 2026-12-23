@@ -101,6 +101,7 @@ class DemoDevice:
         self.swipes: list[tuple[int, int, int, int, int]] = []
         self.keys: list[str] = []
         self.launched = 0
+        self.restarts = 0
         self._lock = threading.RLock()
         self._t0 = time.monotonic()
 
@@ -119,6 +120,14 @@ class DemoDevice:
         self.focused = True
         self.launched += 1
         return "demo launch"
+
+    def restart_game(self, package: str = "com.devsisters.ck") -> str:
+        self.package = package
+        self.focused = True
+        self.launched += 1
+        self.restarts += 1
+        self.scene = "home"
+        return "demo restart"
 
     def capture(self, fast: bool = False) -> np.ndarray:
         with self._lock:

@@ -64,6 +64,16 @@ class MumuLaunchBody(BaseModel):
     index: int = 0
 
 
+class MumuCpuBody(BaseModel):
+    index: int = 0
+    keys: list[str] = []
+
+
+class MumuCapBody(BaseModel):
+    index: int = 0
+    percent: int = 100
+
+
 class TemplateBody(BaseModel):
     name: str
     png: str
@@ -300,6 +310,16 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         except AdbError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    @app.post("/api/device/restart")
+    def api_device_restart() -> dict:
+        """Close Cookie Run: Kingdom and open it again (force-stop + launcher intent)."""
+        try:
+            return state.device_restart_game()
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AdbError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
     @app.post("/api/device/key")
     def api_device_key(body: KeyBody) -> dict:
         """Send one Android navigation key (back or home); refused while the engine is running."""
@@ -373,6 +393,20 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
     def api_mumu_shutdown(body: MumuLaunchBody) -> dict:
         try:
             return state.mumu_shutdown(body.index)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/mumu/cpu")
+    def api_mumu_cpu(body: MumuCpuBody) -> dict:
+        try:
+            return state.mumu_fix_cpu(body.index, body.keys)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/mumu/cap")
+    def api_mumu_cap(body: MumuCapBody) -> dict:
+        try:
+            return state.mumu_cap_cpu(body.index, body.percent)
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

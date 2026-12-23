@@ -271,13 +271,13 @@ def test_render_script_ticks_weeklies():
 
 
 def test_research_note_and_docs_for_1_101_0():
-    assert __version__ == "1.102.0"
-    assert 'version = "1.102.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.103.0"
+    assert 'version = "1.103.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.101.0" in changelog and "Weekly checklist" in changelog
     assert "MuMu instance restart" in changelog and "MuMuManager" in changelog
-    assert BUNDLED[0]["version"] == "1.102.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.102.0", "1.101.0", "1.100.0", "1.99.0"]
+    assert BUNDLED[0]["version"] == "1.103.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.103.0", "1.102.0", "1.101.0", "1.100.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.95.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -287,9 +287,9 @@ def test_research_note_and_docs_for_1_101_0():
     for source in ("mumu.163.com", "mumuplayer.com", "gamertagmythras", "cookierun.wiki"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.102.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.103.0.exe" in readme
     assert "What 1.101.0 changes" in readme
     assert "docs/research/round-1.101.0.md" in readme
-    assert "1.102.0" in readme
+    assert "1.103.0" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "1.102.0" in agents
+    assert "1.103.0" in agents

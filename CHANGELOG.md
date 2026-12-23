@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.103.0 — 2026-12-23
+
+### Added
+
+- **Turn on low CPU tips** — every missing tip in the low CPU panel (`#mumuCpu`) now has a **turn on** button and the row has **turn on all**. `mumu.set_setting(index, key, value)` runs `MuMuManager.exe setting -v N -k KEY -val VALUE` hidden (`CREATE_NO_WINDOW`) and returns `(ok, detail)`; `mumu.LOW_CPU_KEYS` lists the three tip keys. `AppState.mumu_fix_cpu(index, keys=None)` turns on the chosen keys (or all three when no key is given), logs `mumu: turned on <key> for instance N`, re-reads the settings and returns the fresh report with `applied` and `failed`; an unknown key raises `StateError("unknown low CPU key: …")`, and when every write fails it raises `StateError` with the MuMuManager detail. `POST /api/mumu/cpu` with `{index, keys?}` (400 on a bad index or key, 422 on a bad body). Demo mode keeps the fake settings in memory so the panel updates like the real one; the hint reads `low CPU tips: 5/6 on across 2 running instance(s)` and the toast says `turned on 1 tip(s) for MuMu 12` or `low CPU tips: 6/6 on`.
+- **CPU cap** — each low CPU row has a **cpu cap** select (`no cap`, `75%`, `50%`, `25%`). `mumu.cap_cpu(index, percent)` clamps the value to 1–100 and runs `MuMuManager.exe control -v N tool downcpu -c N` hidden; `AppState.mumu_cap_cpu(index, percent)` logs `mumu: cpu cap N% for instance M` and raises `StateError` with the detail when the call fails. `POST /api/mumu/cap` with `{index, percent}` (400 on a bad index, 422 on a bad body). The cap lasts until the instance restarts, so the select title says so; the toast reads `cpu cap 50% for MuMu 12` or `cpu cap off for MuMu 12`.
+- **Restart game** — **restart game** next to **open game** in the Device card closes Cookie Run: Kingdom and opens it again. `Device.restart_game(package)` runs `am force-stop <package>` and then `launch_game(package)`; `DemoDevice.restart_game` bumps `restarts` and `launched` and goes back to the home scene. `AppState.device_restart_game()` logs `game restarted (<package>)` and returns `{ok, package, detail}`; `POST /api/device/restart` maps `StateError` to 400 and `AdbError` to 502. The toast reads `game restarted (com.devsisters.ck)`; the command palette has `restart the game`.
+
+### Changed
+
+- **Dashboard** — `.mumu-cpu-actions`, `.mumu-tip .mumu-fix`, `.mumu-cpu-cap`, `.mumu-cap` (focus ring in the accent colour); `#btnRestartGame`; `mumuCpuRows` and `mumuCpuHint()` keep the low CPU panel and the hint line in sync after a fix.
+- **Docs** — `docs/research/round-1.103.0.md` (MuMuManager `setting -k -val` and `control tool downcpu`, the MuMu multi-instance performance guide, pymumu wrappers, Android `am force-stop`), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round1103.py` adds 17 tests (948 tests across sixty-one files): `set_setting` args and errors, `cap_cpu` args, clamping and errors, the low CPU key list, demo and real `mumu_fix_cpu` with logs and failures, the cpu route with 400 and 422, demo and real `mumu_cap_cpu`, the cap route, `Device.restart_game` args and errors, the demo device restart, demo and real `device_restart_game` paths, the restart route with 400 and 502, UI hooks, ui_check coverage, research note and docs.
+- Version pins move to 1.103.0; the bundled changelog adds 1.103.0 and drops 1.96.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.102.0 — 2026-12-23
 
 ### Added

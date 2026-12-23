@@ -4,10 +4,11 @@ MuMuManager ships with MuMu Player 12 (V4.0.0.3179 and up) and knows every
 instance: its index, name, state and ADB port. ``info -v all`` prints JSON,
 ``control -v N launch`` starts an instance (optionally with an app package),
 ``control -v N restart`` and ``control -v N shutdown`` restart or close it,
-``setting -v N -a`` prints the instance settings (performance, display, disk,
-sound) and ``adb -v N`` prints the ADB port. Every call runs hidden (no console
-window) and never raises: a missing tool or a bad answer comes back as an
-error string the dashboard can show.
+``control -v N tool downcpu -c N`` limits its CPU, ``setting -v N -a`` prints
+the instance settings (performance, display, disk, sound), ``setting -v N -k
+KEY -val VALUE`` writes one setting and ``adb -v N`` prints the ADB port.
+Every call runs hidden (no console window) and never raises: a missing tool or
+a bad answer comes back as an error string the dashboard can show.
 """
 from __future__ import annotations
 
@@ -29,6 +30,9 @@ LOW_CPU_TIPS = (
     ("dynamic_adjust_frame_rate", "dynamic frame rate", "display → dynamic frame rate"),
     ("system_volume_close", "system sound off", "sound → turn off system sound"),
 )
+LOW_CPU_KEYS = tuple(key for key, _, _ in LOW_CPU_TIPS)
+CPU_CAP_MIN = 1
+CPU_CAP_MAX = 100
 _SETTING_LINE_RE = re.compile(r'^"([^"]+)"\s*:\s*"(.*)",?$')
 
 
@@ -165,6 +169,37 @@ def control_instance(index: int | str, action: str, manager: str | None = None,
     if not path:
         return False, "MuMuManager not found"
     code, text = _run([path, "control", "-v", str(index), action], timeout=timeout)
+    if code != 0:
+        detail = text.splitlines()[-1] if text else f"exit code {code}"
+        return False, detail
+    return True, text
+
+
+def set_setting(index: int | str, key: str, value: str, manager: str | None = None,
+                timeout: float = 8.0) -> tuple[bool, str]:
+    """Write one MuMu instance setting through MuMuManager."""
+    path = manager if manager is not None else find_manager()
+    if not path:
+        return False, "MuMuManager not found"
+    code, text = _run([path, "setting", "-v", str(index), "-k", str(key), "-val", str(value)], timeout=timeout)
+    if code != 0:
+        detail = text.splitlines()[-1] if text else f"exit code {code}"
+        return False, detail
+    return True, text
+
+
+def cap_cpu(index: int | str, percent: int, manager: str | None = None,
+            timeout: float = 8.0) -> tuple[bool, str]:
+    """Limit one MuMu instance's CPU with the MuMuManager downcpu tool (1-100%)."""
+    path = manager if manager is not None else find_manager()
+    if not path:
+        return False, "MuMuManager not found"
+    try:
+        cap = int(percent)
+    except (TypeError, ValueError):
+        return False, "cpu cap must be a number from 1 to 100"
+    cap = max(CPU_CAP_MIN, min(CPU_CAP_MAX, cap))
+    code, text = _run([path, "control", "-v", str(index), "tool", "downcpu", "-c", str(cap)], timeout=timeout)
     if code != 0:
         detail = text.splitlines()[-1] if text else f"exit code {code}"
         return False, detail
