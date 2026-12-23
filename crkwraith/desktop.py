@@ -226,6 +226,18 @@ def report_startup_error(exc: BaseException, home=None) -> str:
     return str(path)
 
 
+def beep() -> bool:
+    """Short Windows chime for a run end; never raises and does nothing off Windows."""
+    if os.name != "nt":
+        return False
+    try:
+        import winsound
+        winsound.MessageBeep(winsound.MB_ICONASTERISK)
+        return True
+    except Exception:
+        return False
+
+
 def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
     """Open the native window; return when it closes.
 
@@ -300,11 +312,20 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
             snapshot_window()
 
         def engine_state():
+            today = 0
+            goal = 0
+            try:
+                summary = state._today_summary() or {}
+                today = int(summary.get("taps") or 0)
+                goal = int(getattr(state.config, "daily_tap_goal", 0) or 0)
+            except Exception:
+                pass
             engine = getattr(state, "engine", None)
             if engine is None:
-                return {"running": False, "paused": False, "taps": 0}
+                return {"running": False, "paused": False, "taps": 0, "today": today, "goal": goal}
             stats = engine.stats
-            return {"running": bool(stats.running), "paused": bool(stats.paused), "taps": int(stats.taps)}
+            return {"running": bool(stats.running), "paused": bool(stats.paused), "taps": int(stats.taps),
+                    "today": today, "goal": goal}
 
         def toggle_engine():
             info = engine_state()
@@ -370,12 +391,13 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
         def on_run_end(event, reason, taps, runtime_s, dry):
             if event not in ("stopped", "failure_limit", "daily_goal"):
                 return
-            if tray_ctl is None or not state.app_settings.get("notify_run_end", True):
-                return
             if ctl.visible and not ctl.minimized():
                 return
-            heading, body = tray.notify_text(event, reason, taps, runtime_s)
-            tray_ctl.notify(heading, body)
+            if tray_ctl is not None and state.app_settings.get("notify_run_end", True):
+                heading, body = tray.notify_text(event, reason, taps, runtime_s)
+                tray_ctl.notify(heading, body)
+            if state.app_settings.get("notify_sound", False) and not getattr(state, "demo", False):
+                beep()
 
         state.add_run_end_listener(on_run_end)
 

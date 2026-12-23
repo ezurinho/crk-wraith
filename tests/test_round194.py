@@ -163,7 +163,8 @@ def _run_desktop(monkeypatch, tmp_path, during=None, tray_factory=_FakeTray, sta
 def test_app_settings_defaults_normalise_and_round_trip(tmp_path):
     assert app_settings.load_app_settings(tmp_path) == app_settings.DEFAULTS
     assert app_settings.normalise({"close_to_tray": 0, "on_top": "yes", "junk": True}) == {
-        "close_to_tray": False, "notify_run_end": True, "hotkeys": True, "on_top": True}
+        "close_to_tray": False, "notify_run_end": True, "notify_sound": False, "hotkeys": True,
+        "on_top": True, "skipped_version": ""}
     assert app_settings.normalise(None) == app_settings.DEFAULTS
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "app.json").write_text("{not json", encoding="utf-8")
@@ -197,7 +198,7 @@ def test_tray_pure_helpers():
     assert tray.notify_text("stopped", "", 0, 0.0) == ("run finished", "0 taps")
     text = tray.hotkey_text()
     assert "Ctrl+Alt+S" in text and "Ctrl+Alt+P" in text and "Ctrl+Alt+O" in text
-    assert [item["name"] for item in tray.HOTKEYS] == ["start_stop", "pause", "show"]
+    assert [item["name"] for item in tray.HOTKEYS] == ["start_stop", "pause", "show", "routine"]
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows only")
@@ -563,17 +564,17 @@ def test_research_note_exists():
 
 
 def test_version_and_docs_for_1_94_0():
-    assert __version__ == "1.95.0"
-    assert 'version = "1.95.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.96.0"
+    assert 'version = "1.96.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.94.0" in changelog and "Tray icon" in changelog and "Global hotkeys" in changelog
     assert "Arena and guild presets" in changelog
-    assert BUNDLED[0]["version"] == "1.95.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.95.0", "1.94.0", "1.93.1", "1.93.0"]
+    assert BUNDLED[0]["version"] == "1.96.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.96.0", "1.95.0", "1.94.0", "1.93.1"]
     assert len(BUNDLED) == 12
     assert any(e["version"] == "1.77.0" for e in BUNDLED) and any(e["version"] == "1.74.0" for e in BUNDLED)
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.95.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.96.0.exe" in readme
     assert "What 1.94.0 changes" in readme
     assert "docs/research/round-1.94.0.md" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")

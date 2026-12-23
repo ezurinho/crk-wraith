@@ -121,8 +121,10 @@ class AutostartBody(BaseModel):
 class AppSettingsBody(BaseModel):
     close_to_tray: bool | None = None
     notify_run_end: bool | None = None
+    notify_sound: bool | None = None
     hotkeys: bool | None = None
     on_top: bool | None = None
+    skipped_version: str | None = None
 
 
 def encode_jpeg(frame, quality: int = 72) -> bytes:
@@ -230,6 +232,10 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
     @app.get("/api/update")
     def api_update(check: bool = Query(default=False)) -> dict:
         info = update_info(check=bool(check), use_cache=True)
+        settings = getattr(state, "app_settings", None) or {}
+        skipped = str(settings.get("skipped_version") or "")
+        info["skipped_version"] = skipped
+        info["skipped"] = bool(skipped and info.get("latest") and skipped == str(info.get("latest")))
         updater = getattr(state, "updater", None)
         if updater is not None:
             info["updater"] = updater.status_dict()

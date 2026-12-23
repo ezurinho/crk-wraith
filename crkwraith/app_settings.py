@@ -1,35 +1,51 @@
-"""Desktop app settings: close to tray, run end notify, global hotkeys and always on top.
+"""Desktop app settings: tray, run end notify, sound, hotkeys, on top and skipped update.
 
-Saved in ``config/app.json`` next to the window memory. Every value is a bool
-with a safe default, so a missing or broken file never blocks the app.
+Saved in ``config/app.json`` next to the window memory. Every bool has a safe
+default and the skipped version is validated, so a missing or broken file never
+blocks the app.
 """
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 DEFAULTS = {
     "close_to_tray": True,
     "notify_run_end": True,
+    "notify_sound": False,
     "hotkeys": True,
     "on_top": False,
+    "skipped_version": "",
 }
 LABELS = {
     "close_to_tray": "close to tray",
     "notify_run_end": "run end notify",
+    "notify_sound": "run end sound",
     "hotkeys": "global hotkeys",
     "on_top": "always on top",
+    "skipped_version": "skipped update",
 }
+BOOL_KEYS = tuple(key for key, value in DEFAULTS.items() if isinstance(value, bool))
+_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
 
 def settings_path(home) -> Path:
     return Path(home) / "config" / "app.json"
 
 
+def clean_version(raw) -> str:
+    """A version to skip like '1.96.1'; anything else is blank (not skipped)."""
+    text = str(raw or "").strip()
+    return text if _VERSION_RE.match(text) else ""
+
+
 def normalise(raw) -> dict:
-    """Keep only the known keys as bools; bad fields fall back to the defaults."""
+    """Keep only the known keys: bools stay bools, the skipped version stays a clean version."""
     data = raw if isinstance(raw, dict) else {}
-    return {key: bool(data.get(key, default)) for key, default in DEFAULTS.items()}
+    out = {key: bool(data.get(key, DEFAULTS[key])) for key in BOOL_KEYS}
+    out["skipped_version"] = clean_version(data.get("skipped_version", DEFAULTS["skipped_version"]))
+    return out
 
 
 def load_app_settings(home) -> dict:

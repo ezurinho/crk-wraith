@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import random
 import threading
 import time
@@ -135,6 +136,7 @@ class EngineStats:
     last_error: str = ""         # text of the most recent failed tick; cleared on the next good tick
     recoveries: int = 0          # blind recovery taps fired after stuck_after_ticks idle ticks
     ended_at: float = 0.0        # wall-clock time the loop exited; 0 while running or never started
+    starting_in: int = 0         # seconds left on the start delay before the first tick (0 = not waiting)
     recent: list[dict] = field(default_factory=list)   # last fires, newest last (step timeline)
     recovery_log: list[dict] = field(default_factory=list)  # bounded recovery attempts + outcome
 
@@ -166,6 +168,7 @@ class EngineStats:
             "last_error": self.last_error,
             "recoveries": self.recoveries,
             "ended_at": self.ended_at,
+            "starting_in": self.starting_in,
             "recent": [dict(item) for item in self.recent],
             "recovery_log": [dict(item) for item in self.recovery_log],
         }
@@ -562,6 +565,8 @@ class Engine:
         paused_for: str | None = None
         focus_checked = 0.0
         focus_pkg: str | None = None
+        start_wait_until: float | None = None
+        first_tick = True
         period = 0.7
         fail_streak = 0
         last_cfg: Config | None = None
@@ -587,6 +592,24 @@ class Engine:
                 cfg = self._config()
                 last_cfg = cfg
                 period = self._period(cfg)
+
+                # start delay: wait a few seconds before the first tick so the game can come to the front
+                if first_tick:
+                    first_tick = False
+                    delay_s = float(getattr(cfg, "start_delay_s", 0) or 0)
+                    if delay_s > 0:
+                        start_wait_until = time.monotonic() + delay_s
+                        self.stats.starting_in = math.ceil(delay_s)
+                        log.info(f"starting in {math.ceil(delay_s)} s — get the game in front")
+                if start_wait_until is not None:
+                    remaining = start_wait_until - time.monotonic()
+                    if remaining > 0:
+                        self.stats.starting_in = math.ceil(remaining)
+                        self._stop.wait(min(0.1, remaining))
+                        continue
+                    start_wait_until = None
+                    self.stats.starting_in = 0
+                    log.info("start delay over — first tick now")
 
                 # manual pause: keep the run alive, skip capture and taps entirely
                 if self._pause.is_set():
@@ -938,6 +961,7 @@ class Engine:
 
         self.stats.running = False
         self.stats.paused = False
+        self.stats.starting_in = 0
         self.stats.ended_at = time.time()
         self._pause.clear()
         detail = f" — {self.stats.stop_reason}" if self.stats.stop_reason else ""

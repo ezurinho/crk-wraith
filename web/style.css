@@ -1935,3 +1935,11 @@ select.input option { background: var(--panel); color: var(--text); }
 }
 
 
+
+/* ── 1.96.0: start delay, skip update ─────────────────────────── */
+.update-apply { flex-wrap: wrap; }
+.update-apply-text { flex: 1 1 140px; min-width: 0; }
+@media (max-width: 560px) {
+  .update-panel { position: fixed; left: 10px; right: 10px; width: auto; max-width: none; top: auto; }
+  .shortcut-panel { width: auto; }
+}

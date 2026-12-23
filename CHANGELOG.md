@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.96.0 — 2026-12-23
+
+### Added
+
+- **Start delay** — `start_delay_s` (0–30 s, default 0): after any engine start the loop waits that long before the first tick, so you can bring the game to the front. Logs `starting in N s — get the game in front` and `start delay over — first tick now`; `/api/state` reports `starting_in` seconds. The transport bar says `starting in N s — bring the game to the front`, the Engine card says `starting in N s — the first tick is on its way` and the engine pill shows `starting Ns`. **Stop** cancels the wait. Setting in the timing section of the Actions view.
+- **Launch game on start** — `launch_on_start` (default off): before the engine starts (Start, run routine once, tray, hotkey, schedule) the app runs the open game command (`monkey -p <require_package> …`), logs `game launched (<package>)`, and on failure logs `could not open the game before start: …` without blocking the start. Toggle in the matching and focus settings.
+- **Sound when a run ends** — new App card toggle (`notify_sound` in `config/app.json`, default off): when a run ends on its own while the window is hidden or minimized, Windows plays a short chime (`winsound.MessageBeep`) next to the tray balloon, for when Do Not Disturb hides banners. Demo mode never beeps.
+- **Skip this version** — `skipped_version` in `config/app.json`: the update panel has a `skip` button next to `update now` (it becomes `unskip`). A skipped version stays listed (`vX is out on github (skipped)`, `you skipped vX — auto update stays off for this version`) but the background updater logs `update: vX skipped` and does not install it; a newer release is offered as usual, and **update now** still installs on demand. `GET /api/update` returns `skipped` and `skipped_version`; the App card shows the skipped version too.
+- **Ctrl+Alt+R** — new global hotkey that runs the routine once (same handler as the tray item); the App card hint lists it.
+- **Today in the tray tooltip** — the tray tooltip adds today's taps and the daily goal (`CRK Wraith — idle · today 120/400`, `CRK Wraith — running · 12 taps · today 40`) from the today summary and `daily_tap_goal`.
+
+### Changed
+
+- **App card** — six toggles (adds `sound when a run ends`) and the hotkey hint lists `Ctrl+Alt+R run routine`.
+- **Actions view** — `start delay (s)` in timing and `launch game on start` in matching and focus.
+- **Update panel** — on phones (560 px and below) the panel hugs the screen with 10 px sides instead of hanging off the left edge, and the skip and update now buttons wrap under the status text (`.update-apply` flex-wrap).
+- **Docs** — `docs/research/round-1.96.0.md` (CRK daily checklist 2026, Kingdom Pass reset, MuMu multi-instance help, Windows Do Not Disturb and notifications, Win32 status bar tooltips, auto clicker start delay, ADB launch, Chrome update flow), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round196.py` adds 20 tests (837 tests across fifty-four files): config round trip and clamp for `start_delay_s` / `launch_on_start`, engine start countdown and stop cancel, launch on start on/off/failure, routine launch, app settings sound and skipped version, `set_app_settings` skip/unskip/sound, `/api/update` skipped flags, updater auto loop skipping and installing, routine hotkey and tooltip today, hotkey dispatch, desktop sound beep and demo silence, desktop engine state today/goal, UI hooks, ui_check coverage, research note and docs.
+- Version pins move to 1.96.0; the bundled changelog adds 1.96.0 and drops 1.89.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.95.0 — 2026-12-23
 
 ### Added

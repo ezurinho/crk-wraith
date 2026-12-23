@@ -167,6 +167,7 @@
     const running = !!(eng && eng.running);
     const paused = !!(eng && eng.paused);
     const dry = !!(eng && eng.dry);
+    const starting = running && !paused && Number(eng.starting_in || 0) > 0;
     const stateName = !dev.connected ? 'offline' : paused ? 'paused' : running ? (dry ? 'dry' : 'running') : 'idle';
     bar.dataset.state = stateName;
     bar.classList.toggle('running', running && !paused && !dry);
@@ -177,6 +178,7 @@
       let text;
       if (!dev.connected) text = 'no device — connect MuMu to start';
       else if (paused) text = 'paused — press resume to keep going';
+      else if (starting) text = `starting in ${Number(eng.starting_in)} s — bring the game to the front`;
       else if (running && dry) text = 'dry run — matching and logging, no taps';
       else if (running) text = eng.last_action ? `running — last match ${eng.last_action} at ${Number(eng.last_score || 0).toFixed(2)}` : 'running — waiting for a match';
       else if (eng && eng.stop_reason) text = `stopped — ${eng.stop_reason}`;
@@ -195,6 +197,7 @@
       let line;
       if (!eng) line = 'idle — waiting for a start';
       else if (paused) line = `paused — ${eng.paused_manual ? 'you pressed pause' : 'the game lost focus'}`;
+      else if (running && Number(eng.starting_in || 0) > 0) line = `starting in ${Number(eng.starting_in)} s — the first tick is on its way`;
       else if (running) line = eng.dry ? 'dry run — matching only, no taps' : (eng.last_action ? `running — last match ${eng.last_action} at ${Number(eng.last_score || 0).toFixed(2)}` : 'running — waiting for a match');
       else if (eng.stop_reason) line = `stopped — ${eng.stop_reason}`;
       else if (eng.ended_at) line = 'stopped by hand';
@@ -251,6 +254,9 @@
       if (eng.paused) {
         pill.textContent = eng.paused_manual ? 'paused (manual)' : 'paused (focus)';
         pill.className = 'pill warn';
+      } else if (eng.running && Number(eng.starting_in || 0) > 0) {
+        pill.textContent = `starting ${Number(eng.starting_in)}s`;
+        pill.className = 'pill run';
       } else if (eng.running) {
         pill.textContent = eng.dry ? 'dry run' : 'running';
         pill.className = 'pill run';
@@ -3182,11 +3188,13 @@
     const cfg = state.draft;
     if (!cfg) return;
     $('#cfgTick').value = cfg.tick_ms;
+    $('#cfgStartDelay').value = cfg.start_delay_s ?? 0;
     $('#cfgConfidence').value = cfg.confidence;
     $('#cfgTplWidth').value = cfg.template_width;
     $('#cfgTapJitter').value = cfg.tap_jitter_px ?? 0;
     $('#cfgTickJitter').value = cfg.tick_jitter_pct ?? 0;
     $('#cfgPackage').value = cfg.require_package ?? '';
+    $('#cfgLaunchOnStart').checked = cfg.launch_on_start ?? false;
     $('#cfgMaxRuntime').value = cfg.max_runtime_s ?? 0;
     $('#cfgIdleLimit').value = cfg.idle_limit_ticks ?? 0;
     $('#cfgFastCapture').checked = cfg.fast_capture ?? true;
@@ -3250,11 +3258,17 @@
   }
 
   $('#cfgTick').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.tick_ms = Number(ev.target.value || 700); markDirty(); });
+  $('#cfgStartDelay').addEventListener('input', (ev) => {
+    if (!state.draft) return;
+    state.draft.start_delay_s = Math.max(0, Math.min(30, Math.round(Number(ev.target.value || 0))));
+    markDirty();
+  });
   $('#cfgConfidence').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.confidence = Number(ev.target.value || 0.82); markDirty(); });
   $('#cfgTplWidth').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.template_width = Number(ev.target.value || 0); markDirty(); });
   $('#cfgTapJitter').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.tap_jitter_px = Number(ev.target.value || 0); markDirty(); });
   $('#cfgTickJitter').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.tick_jitter_pct = Number(ev.target.value || 0); markDirty(); });
   $('#cfgPackage').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.require_package = ev.target.value; markDirty(); });
+  $('#cfgLaunchOnStart').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.launch_on_start = ev.target.checked; markDirty(); });
   $('#cfgMaxRuntime').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.max_runtime_s = Number(ev.target.value || 0); markDirty(); });
   $('#cfgIdleLimit').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.idle_limit_ticks = Number(ev.target.value || 0); markDirty(); });
   $('#cfgFastCapture').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.fast_capture = ev.target.checked; markDirty(); });
@@ -4222,8 +4236,10 @@
         pill.dataset.state = 'err';
         pillLabel.textContent = 'update';
       } else if (fresh) {
-        status.textContent = `v${info.latest} is out on github`;
-        status.className = 'update-status new';
+        status.textContent = info.skipped
+          ? `v${info.latest} is out on github (skipped)`
+          : `v${info.latest} is out on github`;
+        status.className = info.skipped ? 'update-status' : 'update-status new';
         pill.dataset.state = 'new';
         pillLabel.textContent = `update v${info.latest}`;
       } else {
@@ -4261,7 +4277,9 @@
         applyLine = `update failed: ${up.error}`;
         applyClass = 'update-apply-text err';
       } else if (!applyLine) {
-        applyLine = up.auto ? 'updates install by themselves when the bot is idle' : 'auto update is off — press update now';
+        applyLine = info.skipped
+          ? `you skipped v${info.latest} — auto update stays off for this version`
+          : (up.auto ? 'updates install by themselves when the bot is idle' : 'auto update is off — press update now');
       }
       applyText.textContent = applyLine;
       applyText.className = applyClass;
@@ -4269,6 +4287,15 @@
       applyBtn.hidden = upBusy;
       applyBtn.disabled = upBusy;
       applyBtn.textContent = upState === 'error' ? 'try again' : 'update now';
+      const skipBtn = $('#btnUpdateSkip');
+      if (skipBtn) {
+        skipBtn.hidden = !fresh;
+        skipBtn.disabled = upBusy;
+        skipBtn.textContent = info.skipped ? 'unskip' : 'skip';
+        skipBtn.title = info.skipped
+          ? 'stop skipping this version: it shows again'
+          : 'skip this version: auto update stays off until a newer one is out';
+      }
     }
     const entries = (info.changelog || []).slice(0, 4);
     const rows = entries.map((entry, index) => {
@@ -4402,7 +4429,7 @@
         : (desk.tray_available ? 'the tray icon shows when the desktop window runs' : 'tray icon needs Windows');
     }
     for (const [id, key] of [['#appCloseTray', 'close_to_tray'], ['#appNotify', 'notify_run_end'],
-                              ['#appHotkeys', 'hotkeys'], ['#appOnTop', 'on_top']]) {
+                              ['#appSound', 'notify_sound'], ['#appHotkeys', 'hotkeys'], ['#appOnTop', 'on_top']]) {
       const el = $(id);
       if (el) el.checked = !!desk[key];
     }
@@ -4411,7 +4438,7 @@
       const failed = desk.hotkeys_failed || [];
       hint.textContent = failed.length
         ? `in use by another app: ${failed.join(', ')}`
-        : (desk.hotkeys_text || 'Ctrl+Alt+S start / stop · Ctrl+Alt+P pause · Ctrl+Alt+O show window');
+        : (desk.hotkeys_text || 'Ctrl+Alt+S start / stop · Ctrl+Alt+P pause · Ctrl+Alt+R run routine · Ctrl+Alt+O show window');
       hint.classList.toggle('warn', failed.length > 0);
     }
   }
@@ -4444,6 +4471,7 @@
   const APP_TOGGLES = [
     ['#appCloseTray', 'close_to_tray', 'close to tray'],
     ['#appNotify', 'notify_run_end', 'run end notify'],
+    ['#appSound', 'notify_sound', 'run end sound'],
     ['#appHotkeys', 'hotkeys', 'global hotkeys'],
     ['#appOnTop', 'on_top', 'always on top'],
   ];
@@ -4830,6 +4858,25 @@
       btn.textContent = 'check github';
     }
   });
+
+  if ($('#btnUpdateSkip')) {
+    $('#btnUpdateSkip').addEventListener('click', async (ev) => {
+      const info = state.update || {};
+      const latest = String(info.latest || '');
+      if (!latest) return;
+      const skipping = !info.skipped;
+      ev.target.disabled = true;
+      try {
+        await api('/api/app/settings', { method: 'POST', body: { skipped_version: skipping ? latest : '' } });
+        toast(skipping ? `v${latest} skipped` : `v${latest} shows again`, 'ok');
+        await loadUpdate(true);
+      } catch (err) {
+        toast(`skip failed: ${err.message}`, 'err');
+      } finally {
+        ev.target.disabled = false;
+      }
+    });
+  }
 
   $('#btnUpdateApply').addEventListener('click', async (ev) => {
     ev.stopPropagation();

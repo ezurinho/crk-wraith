@@ -51,6 +51,7 @@ HOTKEYS = (
     {"id": 1, "name": "start_stop", "label": "Ctrl+Alt+S", "vk": 0x53},
     {"id": 2, "name": "pause", "label": "Ctrl+Alt+P", "vk": 0x50},
     {"id": 3, "name": "show", "label": "Ctrl+Alt+O", "vk": 0x4F},
+    {"id": 4, "name": "routine", "label": "Ctrl+Alt+R", "vk": 0x52},
 )
 HOTKEY_MODS = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT
 
@@ -62,7 +63,7 @@ def supported() -> bool:
 
 def hotkey_text() -> str:
     """One line for the App card: what each global hotkey does."""
-    return "Ctrl+Alt+S start / stop · Ctrl+Alt+P pause · Ctrl+Alt+O show window"
+    return "Ctrl+Alt+S start / stop · Ctrl+Alt+P pause · Ctrl+Alt+R run routine · Ctrl+Alt+O show window"
 
 
 def menu_items(running: bool, paused: bool) -> list[dict]:
@@ -78,14 +79,18 @@ def menu_items(running: bool, paused: bool) -> list[dict]:
     ]
 
 
-def tooltip_text(running: bool, paused: bool, taps: int = 0) -> str:
-    """Tray tooltip: the app name and the engine state in a few words."""
+def tooltip_text(running: bool, paused: bool, taps: int = 0, today: int | None = None,
+                 goal: int | None = None) -> str:
+    """Tray tooltip: the app name, the engine state and today's taps in a few words."""
     if running and paused:
         state = "paused"
     elif running:
         state = f"running · {int(taps)} taps"
     else:
         state = "idle"
+    if today is not None:
+        progress = f"{int(today)}/{int(goal)}" if goal else f"{int(today)}"
+        state += f" · today {progress}"
     return f"CRK Wraith — {state}"
 
 
@@ -327,7 +332,10 @@ class TrayIcon:
         if not hwnd or not supported():
             return
         state = self._state()
-        tip = tooltip_text(bool(state.get("running")), bool(state.get("paused")), int(state.get("taps") or 0))
+        today = state.get("today")
+        goal = state.get("goal")
+        tip = tooltip_text(bool(state.get("running")), bool(state.get("paused")), int(state.get("taps") or 0),
+                           None if today is None else int(today), None if goal is None else int(goal))
         if tip == self._last_tip:
             return
         self._last_tip = tip
@@ -463,6 +471,8 @@ class TrayIcon:
                 self._call(self.on_pause)
             elif item["name"] == "show":
                 self._call(self.on_open)
+            elif item["name"] == "routine":
+                self._call(self.on_routine)
             return
 
     def _wndproc_impl(self, hwnd, msg, wparam, lparam):

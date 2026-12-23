@@ -594,8 +594,23 @@ class AppState:
         self.webhook.wait(1.0)
 
     # -- engine --------------------------------------------------------
+    def _launch_for_start(self) -> None:
+        """Open the game before the engine starts when launch_on_start is on. Never blocks a start."""
+        with self._lock:
+            cfg = self.config
+            device = self.device
+        if not getattr(cfg, "launch_on_start", False) or device is None:
+            return
+        if not getattr(device, "connected", False):
+            return
+        try:
+            self.device_launch_game()
+        except Exception as exc:
+            self.log.warn(f"could not open the game before start: {exc}")
+
     def engine_start(self, dry: bool = False) -> dict:
         self.stop_macro()
+        self._launch_for_start()
         with self._lock:
             if self.engine is None:
                 raise StateError("no device connected")
@@ -688,6 +703,7 @@ class AppState:
             raise StateError("routine is not set up — missing templates: " + ", ".join(missing))
         if not any(a.enabled for a in cfg.actions):
             raise StateError("routine is not set up — no enabled actions")
+        self._launch_for_start()
         reset = getattr(device, "reset_scene", None)
         if callable(reset):
             reset()
@@ -1443,7 +1459,9 @@ class AppState:
                 "tray_available": tray.supported(),
                 "close_to_tray": bool(self.app_settings["close_to_tray"]),
                 "notify_run_end": bool(self.app_settings["notify_run_end"]),
+                "notify_sound": bool(self.app_settings.get("notify_sound", False)),
                 "hotkeys": bool(self.app_settings["hotkeys"]),
+                "skipped_version": str(self.app_settings.get("skipped_version", "")),
                 "hotkeys_failed": list(self.hotkeys_failed),
                 "hotkeys_text": tray.hotkey_text(),
                 "on_top": bool(self.app_settings["on_top"]),
@@ -1464,7 +1482,14 @@ class AppState:
 
     def set_app_settings(self, patch: dict) -> dict:
         """Save the desktop app settings and apply them to the window and the tray."""
-        clean = {key: bool(value) for key, value in (patch or {}).items() if key in app_settings.DEFAULTS}
+        clean = {}
+        for key, value in (patch or {}).items():
+            if key not in app_settings.DEFAULTS:
+                continue
+            if key == "skipped_version":
+                clean[key] = app_settings.clean_version(value)
+            else:
+                clean[key] = bool(value)
         if not clean:
             raise StateError("no app settings to change")
         with self._lock:
@@ -1482,7 +1507,10 @@ class AppState:
             except Exception as exc:
                 self.log.warn(f"tray settings failed: {exc}")
         for key, value in clean.items():
-            self.log.info(f"{app_settings.LABELS[key]} {'on' if value else 'off'}")
+            if key == "skipped_version":
+                self.log.info(f"update v{value} skipped" if value else "skipped update cleared")
+            else:
+                self.log.info(f"{app_settings.LABELS[key]} {'on' if value else 'off'}")
         return self.app_info()
 
     def open_data_folder(self) -> dict:
