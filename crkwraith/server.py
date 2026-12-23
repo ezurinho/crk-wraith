@@ -84,6 +84,17 @@ class MumuToolBody(BaseModel):
     name: str = "top_most"
 
 
+class MumuRenameBody(BaseModel):
+    index: int = 0
+    name: str = ""
+
+
+class MumuSettingBody(BaseModel):
+    index: int = 0
+    key: str = ""
+    value: str = ""
+
+
 class StayOnBody(BaseModel):
     on: bool = True
 
@@ -455,6 +466,27 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
     def api_mumu_tool(body: MumuToolBody) -> dict:
         try:
             return state.mumu_tool(body.index, body.name)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/mumu/rename")
+    def api_mumu_rename(body: MumuRenameBody) -> dict:
+        try:
+            return state.mumu_rename(body.index, body.name)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/mumu/setting")
+    def api_mumu_setting(body: MumuSettingBody) -> dict:
+        try:
+            return state.mumu_setting(body.index, body.key, body.value)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/mumu/app")
+    def api_mumu_app(index: int = 0) -> dict:
+        try:
+            return state.mumu_app_state(index)
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

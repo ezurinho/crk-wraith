@@ -43,6 +43,7 @@ def seed_runs(home: Path) -> None:
          "failures": 0, "reconnects": 0, "recoveries": 0, "stop_reason": "", "action_counts": {"claim": 1}},
     ]
     (reports / "runs.jsonl").write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+    (reports / "game_version.txt").write_text("7.11.0\n", encoding="utf-8")
 
 
 def seed_event(base: str) -> None:
@@ -147,10 +148,14 @@ def main() -> int:
                         page.evaluate("() => window.scrollTo(0, 0)")
                         page.wait_for_timeout(120)
                     if tag in ("1920x1080", "390x844"):
+                        page.click("#btnConnect")
+                        page.wait_for_function("() => !document.querySelector('#devGameHint').hidden", timeout=8000)
                         page.click("#btnMumuInstances")
                         page.wait_for_function("() => document.querySelectorAll('#mumuList .mumu-pick').length === 3", timeout=8000)
                         page.click("#btnMumuCpu")
                         page.wait_for_function("() => document.querySelectorAll('#mumuCpu .mumu-cpu-row').length === 2", timeout=8000)
+                        page.click("#btnMumuGame")
+                        page.wait_for_function("() => document.querySelectorAll('#mumuList .mumu-game').length === 3", timeout=8000)
                         page.click("#mumuTips summary")
                         page.click('#mumuList .mumu-tools-toggle[data-index="0"]')
                         page.wait_for_function("() => document.querySelectorAll('#mumuList .mumu-tools .mumu-tool').length === 3", timeout=8000)

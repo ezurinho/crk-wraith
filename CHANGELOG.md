@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.106.0 — 2026-12-23
+
+### Added
+
+- **Game update notice** — crk-wraith remembers the last game version in `reports/game_version.txt`. `AppState._read_game_version` calls `_note_game_version(device, version)`: a new version is saved, and when there was a previous one it sets `device.game_updated = True` and logs `game updated: 7.12.0 → 7.13.0 — check your templates`; an empty version is ignored. `connect()` (including demo) and `device_restart_game()` call it; `snapshot()` adds `device.game_updated`. The Device card shows `#devGameHint` (`game updated to 7.13.0 — check your templates`) while `dev.game_updated` is true, and `notifyGameUpdate(dev)` toasts the same line as a warning after connect.
+- **MuMu instance rename** — every MuMu row has a `✎` button (`.mumu-rename`, title `rename NAME with MuMuManager`) that asks for the new name with `window.prompt`, posts `POST /api/mumu/rename` with `{index, name}`, toasts `renamed to NAME` and reloads the list. `mumu.NAME_MAX = 32`; `mumu.clean_name(name)` trims, collapses spaces and rejects empty, long or control-character names; `mumu.rename_instance(index, name, manager=None, timeout=8.0)` runs `MuMuManager.exe rename -v N -n NAME` hidden and returns `(ok, detail)`; `AppState.mumu_rename(index, name)` logs `mumu: renamed instance N to NAME` and raises `StateError` on failure; demo keeps `_demo_mumu_names` and updates `player_name`; `mumu.demo_instances(started, closed, names)` applies the names.
+- **Game state on each MuMu row** — a `check game` button (`#btnMumuGame`) checks every instance with `MuMuManager.exe control -v N app info -pkg PKG` and puts a `.mumu-game` pill on each row: `game running` (ok), `game stopped` (warn), `no game`, or `game ?` with the error as title; the hint and toast read `game running on 1 of 3 instance(s)`; the palette has `check the game on MuMu`. `mumu.APP_STATES = ("running", "stopped", "not_installed")`; `mumu.parse_app_state(text)`; `mumu.app_state(index, package, manager=None, timeout=8.0)` returns `{state, error}`; `AppState.mumu_app_state(index)` returns `{ok, index, package, state, error}` and logs `mumu: app state for instance N — …` on error; `GET /api/mumu/app?index=N`.
+- **Keep PC awake** — every low CPU row has a `keep PC awake` toggle (`.mumu-sleep` / `.mumu-prevent-sleep`) that writes MuMu's `prevent_sleep` setting and toasts `keep PC awake: on for NAME` / `keep PC awake: off for NAME`. `mumu.SAFE_SETTINGS = ("app_keptlive", "prevent_sleep")`; `AppState.mumu_setting(index, key, value)` accepts only those keys and `true` / `false`, logs `mumu: set <key> to <value> for instance N` and raises `StateError` on failure; `POST /api/mumu/setting` with `{index, key, value}`. `mumu.prevent_sleep_on(settings)` and `low_cpu_report` add `prevent_sleep` (the three tips, `score` and `total` stay the same); `mumu_settings` and `mumu_fix_cpu` return it.
+- **Background keep-alive warning** — MuMu's `app_keptlive` setting keeps apps running in the background, but with it on screenshot scripts can fail (MuMu help page). `mumu.keptlive_on(settings)` and `low_cpu_report` add `keptlive`; a low CPU row with it on shows `.mumu-cpu-warn` (`background keep-alive is on — screenshot scripts can fail`) with a `turn off` button (`.mumu-keptlive-off`) that writes `app_keptlive=false` and toasts `background keep-alive off for NAME`; the MuMu tips list adds `other: turn off background keep-alive — it can break screenshot scripts`. Demo: the main instance has `app_keptlive` on, the alt has `prevent_sleep` on.
+
+### Changed
+
+- **Dashboard** — `.game-hint`, `.mumu-item .mumu-rename`, `.mumu-item .mumu-game`, `.mumu-cpu-warn`, `.mumu-sleep`; `.mumu-item` wraps on small screens; `#devGameHint`, `#btnMumuGame`.
+- **Docs** — `docs/research/round-1.106.0.md` (MuMu background keep-alive help page, MuMuManager rename / app info / settings, Cookie Run: Kingdom patch notes), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round1106.py` adds 16 tests (998 tests across sixty-four files): clean_name and rename_instance args and errors, demo and real mumu_rename with logs and failures, parse_app_state and app_state args and errors, demo and real mumu_app_state, keptlive and prevent_sleep helpers and low_cpu_report, demo settings and demo instance names, demo and real mumu_setting with logs and failures, the rename / setting / app routes with 400 and 422, the game update notice with snapshot and repeat reads, demo connect with and without a previous version, UI hooks, ui_check coverage, research note and docs.
+- Version pins move to 1.106.0; the bundled changelog adds 1.106.0 and drops 1.99.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.105.0 — 2026-12-23
 
 ### Added

@@ -103,6 +103,7 @@ class DemoDevice:
         self.launched = 0
         self.restarts = 0
         self.game_version = "7.12.0"
+        self.game_updated = False
         self.screen_awake = True
         self.stay_awake = False
         self.wakes = 0

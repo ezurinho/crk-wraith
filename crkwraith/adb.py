@@ -60,6 +60,7 @@ class Device:
         self.connected = False
         self.last_error = ""
         self.game_version = ""
+        self.game_updated = False
         self.screen_awake: bool | None = None
         self.stay_awake: bool | None = None
 
