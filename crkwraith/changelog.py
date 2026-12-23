@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.96.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "start delay: wait a few seconds before the first tick so you can bring the game to the front",
+            "launch game on start, a sound when a run ends, and today's taps in the tray tooltip",
+            "skip this version in the update panel; Ctrl+Alt+R runs the routine once",
+        ],
+    },
+    {
         "version": "1.95.0",
         "date": "2026-12-23",
         "bullets": [
@@ -80,15 +89,6 @@ BUNDLED: list[dict] = [
             "dashboard polish: bigger page title, calmer cards, flat routine sections, clearer buttons and states",
             "laptop and phone layouts: two-column stats on narrow columns, full-width transport buttons on phones",
             "fixed missing css variables for day chips, full auto state, frame chips and thumbs; renders show the top",
-        ],
-    },
-    {
-        "version": "1.89.0",
-        "date": "2026-12-22",
-        "bullets": [
-            "swipe screen: drag on the live frame to swipe the emulator; actions can swipe instead of tapping",
-            "macros: record taps and swipes, save them under a name, play them back with stop",
-            "scan ports lists each emulator as a button that connects; dead full auto check removed",
         ],
     },
     {

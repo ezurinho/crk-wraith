@@ -104,6 +104,7 @@ def main() -> int:
                 def auto_update_route(route):
                     upd_route["calls"] += 1
                     if upd_route["mode"] == "newer":
+                        skipped_now = str((get_json(base, "/api/app").get("desktop") or {}).get("skipped_version") or "")
                         body = {"version": __version__, "checked": True, "latest": "9.9.9", "update_available": True,
                                 "url": "https://github.com/ezurinho/crk-wraith/releases/tag/v9.9.9", "error": "",
                                 "download_url": "https://github.com/ezurinho/crk-wraith/releases/download/v9.9.9/crk-wraith-9.9.9.zip",
@@ -111,6 +112,8 @@ def main() -> int:
                                 "installer_url": "https://github.com/ezurinho/crk-wraith/releases/download/v9.9.9/CRK-Wraith-Setup-9.9.9.exe",
                                 "installer_asset": "CRK-Wraith-Setup-9.9.9.exe",
                                 "installer_checksum_url": "https://github.com/ezurinho/crk-wraith/releases/download/v9.9.9/SHA256SUMS.txt",
+                                "skipped_version": skipped_now,
+                                "skipped": bool(skipped_now and skipped_now == "9.9.9"),
                                 "changelog": []}
                     elif upd_route["mode"] == "error":
                         body = {"version": __version__, "checked": True, "latest": "", "update_available": False,
@@ -507,6 +510,28 @@ def main() -> int:
                       and "retry" not in page.inner_text("#updLabel").lower(),
                       "update pill hides again when the check fails")
                 check(page.title() == "CRK Wraith", "the tab title goes back to normal when the check fails")
+                # ── 1.96.0: skip this version and unskip it again ──
+                upd_route["mode"] = "newer"
+                page.click("#btnUpdateCheck")
+                wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('v9.9.9 is out')")
+                check(page.locator("#btnUpdateSkip").is_visible() and page.inner_text("#btnUpdateSkip") == "skip",
+                      "update panel offers skip for a newer release")
+                page.click("#btnUpdateSkip")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('v9.9.9 skipped'))")
+                wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('(skipped)')")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["skipped_version"] == "9.9.9")
+                check(page.inner_text("#btnUpdateSkip") == "unskip"
+                      and "you skipped v9.9.9" in page.inner_text("#updApplyText"),
+                      "skip remembers the version and offers unskip")
+                page.click("#btnUpdateSkip")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('v9.9.9 shows again'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["skipped_version"] == "")
+                wait_until(page, "() => document.querySelector('#updStatus').textContent.includes('v9.9.9 is out on github')")
+                check(page.inner_text("#btnUpdateSkip") == "skip"
+                      and "skipped" not in page.inner_text("#updStatus"),
+                      "unskip shows the newer release again")
                 page.unroute("**/api/update?check=1")
                 # ── daily checklist: thirteen dailies, saved on this PC, reset at the CRK reset ──
                 wait_until(page, "() => document.querySelectorAll('#dailyList .daily-item').length === 13")
@@ -611,6 +636,19 @@ def main() -> int:
                                  ".some(t => t.textContent.includes('always on top on'))")
                 wait_json(base, "/api/app", lambda d: d["desktop"]["on_top"] is True)
                 check(page.is_checked("#appOnTop"), "always on top toggle turns on")
+                # ── 1.96.0: run end sound toggle and the routine hotkey in the hint ──
+                check("Ctrl+Alt+R" in page.inner_text("#appHotkeysHint"), "app card lists the routine hotkey")
+                check(not page.is_checked("#appSound"), "run end sound starts off")
+                page.locator("label:has(#appSound)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('run end sound on'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["notify_sound"] is True)
+                check(page.is_checked("#appSound"), "run end sound toggle turns on")
+                page.locator("label:has(#appSound)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('run end sound off'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["notify_sound"] is False)
+                check(not page.is_checked("#appSound"), "run end sound toggle turns off")
                 page.locator("label:has(#appOnTop)").click()
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('always on top off'))")
@@ -976,6 +1014,54 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'")
                 check(get_json(base, "/api/state")["engine"]["running"] is False,
                       "stop after pause/resume stops the engine")
+
+                # ── 1.96.0: start delay countdown and launch game on start ──
+                page.click('.nav-btn[data-view="actions"]')
+                wait_until(page, "() => document.querySelector('#view-actions').classList.contains('active')")
+                page.fill("#cfgStartDelay", "2")
+                page.locator("label:has(#cfgLaunchOnStart)").click()
+                wait_until(page, "() => document.body.classList.contains('dirty')")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => !document.body.classList.contains('dirty')")
+                saved_cfg = get_json(base, "/api/config")
+                check(saved_cfg["start_delay_s"] == 2 and saved_cfg["launch_on_start"] is True,
+                      "start delay and launch game on start save in the config")
+                page.click('.nav-btn[data-view="control"]')
+                wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
+                launches_before = sum(1 for ev in get_json(base, "/api/events?since=0")["events"]
+                                      if "game launched" in ev["text"])
+                page.click("#btnStart")
+                wait_until(page, "() => document.querySelector('#transportNote').textContent.includes('starting in')")
+                check(page.inner_text("#enginePill").startswith("starting")
+                      and page.inner_text("#engineNow").startswith("starting in"),
+                      "start delay shows the countdown in the pill, transport bar and engine card")
+                waiting = get_json(base, "/api/state")["engine"]
+                check(waiting["running"] is True and waiting["starting_in"] >= 1 and waiting["ticks"] == 0,
+                      f"engine waits before the first tick during the start delay (starting_in {waiting['starting_in']})")
+                wait_until(page, "() => document.querySelector('#transportNote').textContent.includes('running')")
+                check(page.inner_text("#enginePill").strip() == "running",
+                      "start delay ends and the engine runs the first tick")
+                delay_events = [ev["text"] for ev in get_json(base, "/api/events?since=0")["events"]]
+                launches_after = sum(1 for text in delay_events if "game launched" in text)
+                check(launches_after == launches_before + 1,
+                      "launch game on start opens the game before the engine starts")
+                check(any("starting in 2 s" in text for text in delay_events)
+                      and any("start delay over" in text for text in delay_events),
+                      "start delay logs the countdown and the first tick")
+                page.click("#btnStop")
+                wait_until(page, "() => document.querySelector('#enginePill').textContent.trim() === 'idle'")
+                page.click('.nav-btn[data-view="actions"]')
+                wait_until(page, "() => document.querySelector('#view-actions').classList.contains('active')")
+                page.fill("#cfgStartDelay", "0")
+                page.locator("label:has(#cfgLaunchOnStart)").click()
+                wait_until(page, "() => document.body.classList.contains('dirty')")
+                page.click("#btnSaveConfig")
+                wait_until(page, "() => !document.body.classList.contains('dirty')")
+                reset_cfg = get_json(base, "/api/config")
+                check(reset_cfg["start_delay_s"] == 0 and reset_cfg["launch_on_start"] is False,
+                      "start delay and launch game on start go back off")
+                page.click('.nav-btn[data-view="control"]')
+                wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
 
                 # ── routine card shows the live step timeline, per-step timing and run history ──
                 wait_until(page, "() => document.querySelectorAll('#routineTimeline .step-chip').length >= 1")

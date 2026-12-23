@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 from . import __version__
+from .app_settings import load_app_settings
 from .changelog import download_and_verify, is_allowed_url, parse_digest, update_info, version_tuple
 from .desktop import frozen
 
@@ -678,10 +679,14 @@ class Updater:
             try:
                 info = update_info(check=True, use_cache=False)
                 if info.get("update_available") and info.get("latest"):
-                    self._log_once(f"update: v{info['latest']} is out")
-                    result = self.install(info)
-                    if result.get("busy"):
-                        delay = self.busy_retry
+                    latest = str(info["latest"])
+                    if load_app_settings(self.home).get("skipped_version") == latest:
+                        self._log_once(f"update: v{latest} skipped")
+                    else:
+                        self._log_once(f"update: v{latest} is out")
+                        result = self.install(info)
+                        if result.get("busy"):
+                            delay = self.busy_retry
                 elif info.get("error"):
                     self._log_once(f"update check failed: {info['error']}")
             except Exception as exc:
