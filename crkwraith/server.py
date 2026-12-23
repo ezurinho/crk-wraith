@@ -74,6 +74,11 @@ class MumuCapBody(BaseModel):
     percent: int = 100
 
 
+class MumuWindowBody(BaseModel):
+    index: int = 0
+    action: str = "hide"
+
+
 class TemplateBody(BaseModel):
     name: str
     png: str
@@ -407,6 +412,13 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
     def api_mumu_cap(body: MumuCapBody) -> dict:
         try:
             return state.mumu_cap_cpu(body.index, body.percent)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/mumu/window")
+    def api_mumu_window(body: MumuWindowBody) -> dict:
+        try:
+            return state.mumu_window(body.index, body.action)
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

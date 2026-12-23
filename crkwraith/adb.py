@@ -23,6 +23,7 @@ ADB_CANDIDATES: tuple[str, ...] = (
 DEFAULT_PORT = 16384                      # instance N listens on 16384 + 32 * N
 KEY_CODES = {"back": 4, "home": 3}        # Android keyevent codes for the manual keys
 WM_SIZE_RE = re.compile(r"(\d+)x(\d+)")
+VERSION_RE = re.compile(r"versionName=(\S+)")
 MAX_DIM = 8192
 PORT_HINT = "start the emulator, turn on ADB debugging, and check the port (16384 + 32 x instance)"
 # `dumpsys window` prints the focused window as Window{hash u0 pkg/activity}
@@ -56,6 +57,7 @@ class Device:
         self.size: tuple[int, int] | None = None
         self.connected = False
         self.last_error = ""
+        self.game_version = ""
 
     @property
     def serial(self) -> str:
@@ -181,6 +183,15 @@ class Device:
         except AdbError as exc:
             raise AdbError(f"restart game failed: {exc}") from exc
         return self.launch_game(package)
+
+    def package_version(self, package: str = "com.devsisters.ck") -> str:
+        """Installed version name of one package from `dumpsys package`, or '' when unknown."""
+        try:
+            text = self.shell("dumpsys", "package", package, timeout=10.0)
+        except AdbError:
+            return ""
+        match = VERSION_RE.search(text)
+        return match.group(1) if match else ""
 
     def tap(self, x: int, y: int) -> None:
         tx, ty = int(x), int(y)

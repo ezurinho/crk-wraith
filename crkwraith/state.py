@@ -75,6 +75,7 @@ class AppState:
         self._demo_mumu_started: set[str] = set()
         self._demo_mumu_closed: set[str] = set()
         self._demo_mumu_settings: dict[str, dict] = {}
+        self._mumu_caps: dict[str, int] = {}
         self.log = EventLog()
         self.store = TemplateStore(self.home / "templates")
         self.macros = MacroStore(self.home / "macros")
@@ -431,6 +432,8 @@ class AppState:
             width, height = device.connect()
         except AdbError as exc:
             raise StateError(str(exc)) from exc
+        package = (getattr(self.config, "require_package", "") or "com.devsisters.ck").strip() or "com.devsisters.ck"
+        self._read_game_version(device, package)
         # stop the old engine outside the state lock so /api/state polls never block on join()
         with self._lock:
             previous = self.engine
@@ -443,6 +446,21 @@ class AppState:
         self._remember_port(port)
         self.log.info(f"connected to {device.serial} — {width}x{height}")
         return self.snapshot()["device"]
+
+    def _read_game_version(self, device, package: str) -> str:
+        """Read the installed game version from the device and keep it on the device object."""
+        getter = getattr(device, "package_version", None)
+        if not callable(getter):
+            return str(getattr(device, "game_version", "") or "")
+        try:
+            version = str(getter(package) or "").strip()
+        except Exception:
+            version = ""
+        try:
+            device.game_version = version
+        except Exception:
+            pass
+        return version
 
     def _mumu_port(self) -> int | None:
         """ADB port of a running MuMu instance: the last used one, else the main one."""
@@ -522,6 +540,7 @@ class AppState:
     def mumu_restart(self, index: int) -> dict:
         """Restart one MuMu instance through MuMuManager."""
         key = self._mumu_index(index)
+        self._mumu_caps.pop(key, None)
         if self.demo:
             self._demo_mumu_closed.discard(key)
             self._demo_mumu_started.add(key)
@@ -537,6 +556,7 @@ class AppState:
     def mumu_shutdown(self, index: int) -> dict:
         """Close one MuMu instance through MuMuManager."""
         key = self._mumu_index(index)
+        self._mumu_caps.pop(key, None)
         if self.demo:
             self._demo_mumu_started.discard(key)
             self._demo_mumu_closed.add(key)
@@ -562,12 +582,12 @@ class AppState:
             report = mumu.low_cpu_report(settings)
             return {"index": key, "settings": settings, "checks": report["checks"],
                     "score": report["score"], "total": report["total"], "info": report["info"],
-                    "error": "", "demo": True}
+                    "error": "", "demo": True, "cap": self._mumu_caps.get(key, 100)}
         result = mumu.read_settings(key)
         report = mumu.low_cpu_report(result.get("settings") or {})
         out = {"index": key, "settings": result.get("settings") or {}, "checks": report["checks"],
                "score": report["score"], "total": report["total"], "info": report["info"],
-               "error": result.get("error", ""), "demo": False}
+               "error": result.get("error", ""), "demo": False, "cap": self._mumu_caps.get(key, 100)}
         if out["error"]:
             self.log.warn(f"mumu: settings for instance {key} — {out['error']}")
         return out
@@ -587,7 +607,8 @@ class AppState:
             report = mumu.low_cpu_report(settings)
             return {"index": key, "settings": settings, "checks": report["checks"],
                     "score": report["score"], "total": report["total"], "info": report["info"],
-                    "error": "", "demo": True, "applied": wanted, "failed": []}
+                    "error": "", "demo": True, "applied": wanted, "failed": [],
+                    "cap": self._mumu_caps.get(key, 100)}
         applied: list[str] = []
         failed: list[dict] = []
         for name in wanted:
@@ -604,7 +625,8 @@ class AppState:
         report = mumu.low_cpu_report(result.get("settings") or {})
         out = {"index": key, "settings": result.get("settings") or {}, "checks": report["checks"],
                "score": report["score"], "total": report["total"], "info": report["info"],
-               "error": result.get("error", ""), "demo": False, "applied": applied, "failed": failed}
+               "error": result.get("error", ""), "demo": False, "applied": applied, "failed": failed,
+               "cap": self._mumu_caps.get(key, 100)}
         if out["error"]:
             self.log.warn(f"mumu: settings for instance {key} — {out['error']}")
         return out
@@ -618,14 +640,33 @@ class AppState:
             raise StateError("cpu cap must be a number from 1 to 100") from exc
         cap = max(mumu.CPU_CAP_MIN, min(mumu.CPU_CAP_MAX, cap))
         if self.demo:
+            self._mumu_caps[key] = cap
             self.log.info(f"mumu: cpu cap {cap}% for instance {key}")
             return {"ok": True, "index": key, "percent": cap, "demo": True}
         ok, detail = mumu.cap_cpu(key, cap)
         if not ok:
             self.log.warn(f"mumu: could not cap CPU for instance {key} — {detail}")
             raise StateError(f"could not cap CPU for instance {key}: {detail}")
+        self._mumu_caps[key] = cap
         self.log.info(f"mumu: cpu cap {cap}% for instance {key}")
         return {"ok": True, "index": key, "percent": cap}
+
+    def mumu_window(self, index: int, action: str) -> dict:
+        """Show or hide one MuMu instance window through MuMuManager."""
+        key = self._mumu_index(index)
+        act = str(action or "").strip().lower()
+        if act not in mumu.WINDOW_ACTIONS:
+            raise StateError("action must be show or hide")
+        line = "hiding" if act == "hide" else "showing"
+        if self.demo:
+            self.log.info(f"mumu: {line} instance {key}")
+            return {"ok": True, "index": key, "action": act, "demo": True}
+        ok, detail = mumu.window_action(key, act)
+        if not ok:
+            self.log.warn(f"mumu: could not {act} instance {key} — {detail}")
+            raise StateError(f"could not {act} MuMu instance {key}: {detail}")
+        self.log.info(f"mumu: {line} instance {key}")
+        return {"ok": True, "index": key, "action": act}
 
     def last_port(self) -> int | None:
         """The MuMu port that last connected on this home folder, or None."""
@@ -733,6 +774,7 @@ class AppState:
             raise
         except Exception as exc:
             raise StateError(f"could not restart the game: {exc}") from exc
+        self._read_game_version(device, package)
         self.log.info(f"game restarted ({package})")
         return {"ok": True, "package": package, "detail": str(detail or "").strip()[:200]}
 
@@ -1835,6 +1877,7 @@ class AppState:
                 "last_port": None if self.demo else self.last_port(),
                 "width": device.size[0] if device and device.size else 0,
                 "height": device.size[1] if device and device.size else 0,
+                "game_version": getattr(device, "game_version", "") if device else "",
                 "demo": self.demo,
                 "last_error": getattr(device, "last_error", "") if device else "",
             }

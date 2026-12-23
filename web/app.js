@@ -229,6 +229,7 @@
     $('#devAdb').textContent = dev.adb || '—';
     $('#devSerial').textContent = dev.connected ? dev.serial : '—';
     $('#devSize').textContent = dev.connected ? `${dev.width}×${dev.height}` : '—';
+    $('#devGame').textContent = dev.connected ? (dev.game_version || '—') : '—';
     const lastError = String(dev.last_error || '').trim();
     $('#devErrorRow').hidden = !lastError;
     $('#devError').textContent = lastError || '—';
@@ -2193,7 +2194,12 @@
   });
 
   /* ── 1.99.0: MuMu instances through MuMuManager ─────────────── */
+  /* ── 1.104.0: show or hide one MuMu window from its row ──────── */
+  let mumuListData = null;
+  const mumuHidden = new Set();
+
   function renderMumuList(data) {
+    mumuListData = data || null;
     const box = $('#mumuList');
     if (!box) return;
     const rows = (data && data.instances) || [];
@@ -2212,8 +2218,13 @@
       const label = live ? `${name} · ${port} · connect` : `${name} · ${st === 'starting' ? 'starting' : 'start'}`;
       const title = live ? `connect to ${name} on port ${port}` : `start ${name} with MuMuManager`;
       const cls = live && cur === port ? ' current' : '';
+      const hidden = mumuHidden.has(String(row.index));
+      const win = live
+        ? `<button class="btn sm ghost mumu-window" type="button" data-index="${esc(row.index)}" data-name="${name}" data-action="${hidden ? 'show' : 'hide'}" title="${hidden ? 'show' : 'hide'} ${name} with MuMuManager">${hidden ? 'show' : 'hide'}</button>`
+        : '';
       const tools = live
-        ? `<button class="btn sm icon ghost mumu-restart" type="button" data-index="${esc(row.index)}" data-name="${name}" title="restart ${name} with MuMuManager">↻</button>`
+        ? win
+          + `<button class="btn sm icon ghost mumu-restart" type="button" data-index="${esc(row.index)}" data-name="${name}" title="restart ${name} with MuMuManager">↻</button>`
           + `<button class="btn sm icon ghost danger mumu-close" type="button" data-index="${esc(row.index)}" data-name="${name}" title="close ${name} with MuMuManager">✕</button>`
         : '';
       return `<span class="mumu-item"><button class="btn sm ghost scan-pick mumu-pick${cls}" type="button" data-index="${esc(row.index)}" data-port="${port}" data-state="${esc(st)}" data-name="${name}" title="${title}">${label}</button>${tools}</span>`;
@@ -2252,7 +2263,10 @@
       const fixAll = row.total && row.score < row.total
         ? `<button class="btn sm ghost mumu-fix-all" type="button" data-index="${esc(row.index)}" data-name="${name}" title="turn on every low CPU tip for ${name} with MuMuManager">turn on all</button>`
         : '';
-      const cap = `<div class="mumu-cpu-cap"><span class="muted">cpu cap</span><select class="mumu-cap" data-index="${esc(row.index)}" data-name="${name}" title="limit this instance's CPU with MuMuManager until it restarts"><option value="100">no cap</option><option value="75">75%</option><option value="50">50%</option><option value="25">25%</option></select></div>`;
+      const capValue = Number(row.cap || 100);
+      const capOpts = [[100, 'no cap'], [75, '75%'], [50, '50%'], [25, '25%']]
+        .map(([value, label]) => `<option value="${value}"${capValue === value ? ' selected' : ''}>${label}</option>`).join('');
+      const cap = `<div class="mumu-cpu-cap"><span class="muted">cpu cap</span><select class="mumu-cap" data-index="${esc(row.index)}" data-name="${name}" title="limit this instance's CPU with MuMuManager until it restarts">${capOpts}</select></div>`;
       return `<div class="mumu-cpu-row"><div class="mumu-cpu-head"><b>${name}</b><span class="mumu-cpu-actions">${pill}${fixAll}</span></div>`
         + (bits.length ? `<div class="mumu-cpu-info muted">${bits.join(' · ')}</div>` : '')
         + (tips ? `<div class="mumu-cpu-tips">${tips}</div>` : '') + cap + err + '</div>';
@@ -2403,6 +2417,7 @@
     sel.disabled = true;
     try {
       await api('/api/mumu/cap', { method: 'POST', body: { index: Number(index), percent } });
+      mumuCpuRows = mumuCpuRows.map((r) => (String(r.index) === String(index) ? { ...r, cap: percent } : r));
       const line = percent >= 100 ? `cpu cap off for ${name}` : `cpu cap ${percent}% for ${name}`;
       hint.textContent = line;
       toast(line, 'ok');
@@ -2415,6 +2430,29 @@
   });
 
   if ($('#mumuList')) $('#mumuList').addEventListener('click', async (ev) => {
+    const win = ev.target.closest('.mumu-window');
+    if (win && !win.disabled) {
+      const index = win.dataset.index;
+      const name = win.dataset.name || `instance ${index}`;
+      const action = win.dataset.action === 'show' ? 'show' : 'hide';
+      const hint = $('#mumuHint');
+      win.disabled = true;
+      try {
+        await api('/api/mumu/window', { method: 'POST', body: { index: Number(index), action } });
+        if (action === 'hide') mumuHidden.add(String(index));
+        else mumuHidden.delete(String(index));
+        renderMumuList(mumuListData);
+        const line = action === 'hide' ? `hiding ${name}` : `showing ${name}`;
+        hint.textContent = line;
+        toast(line, 'ok');
+      } catch (err) {
+        hint.textContent = `could not ${action} ${name}: ${err.message}`;
+        toast(`could not ${action} ${name}: ${err.message}`, 'err');
+      } finally {
+        win.disabled = false;
+      }
+      return;
+    }
     const restart = ev.target.closest('.mumu-restart');
     if (restart && !restart.disabled) {
       const index = restart.dataset.index;
@@ -2424,6 +2462,7 @@
       hint.textContent = `restarting ${name}…`;
       try {
         await api('/api/mumu/restart', { method: 'POST', body: { index: Number(index) } });
+        mumuHidden.delete(String(index));
         toast(`restarting ${name}`, 'ok');
         await waitForMumu(index, name);
       } catch (err) {
@@ -2443,6 +2482,7 @@
       hint.textContent = `closing ${name}…`;
       try {
         await api('/api/mumu/shutdown', { method: 'POST', body: { index: Number(index) } });
+        mumuHidden.delete(String(index));
         toast(`closed ${name}`, 'ok');
         const data = await api('/api/mumu/instances');
         renderMumuList(data);
@@ -2479,6 +2519,7 @@
     hint.textContent = `starting ${name}…`;
     try {
       await api('/api/mumu/launch', { method: 'POST', body: { index: Number(index) } });
+      mumuHidden.delete(String(index));
       toast(`starting ${name}`, 'ok');
       await waitForMumu(index, name);
     } catch (err) {
@@ -5129,6 +5170,7 @@
     ['guild', 'guild check-in'],
     ['arena', 'arena tickets'],
     ['battle', 'guild battle'],
+    ['alliance', 'cookie alliance tickets'],
     ['event', 'event dailies'],
     ['fountain', 'fountain reward'],
     ['balloon', 'balloon expedition'],

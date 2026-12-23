@@ -4,6 +4,7 @@ MuMuManager ships with MuMu Player 12 (V4.0.0.3179 and up) and knows every
 instance: its index, name, state and ADB port. ``info -v all`` prints JSON,
 ``control -v N launch`` starts an instance (optionally with an app package),
 ``control -v N restart`` and ``control -v N shutdown`` restart or close it,
+``control -v N show_window`` and ``hide_window`` show or hide its window,
 ``control -v N tool downcpu -c N`` limits its CPU, ``setting -v N -a`` prints
 the instance settings (performance, display, disk, sound), ``setting -v N -k
 KEY -val VALUE`` writes one setting and ``adb -v N`` prints the ADB port.
@@ -25,6 +26,7 @@ REL_PATHS = (
 )
 DRIVES = ("C:", "D:", "E:")
 CONTROL_ACTIONS = ("restart", "shutdown")
+WINDOW_ACTIONS = ("show", "hide")
 LOW_CPU_TIPS = (
     ("system_disk_readonly", "read-only system disk", "disk sharing → read-only system disk"),
     ("dynamic_adjust_frame_rate", "dynamic frame rate", "display → dynamic frame rate"),
@@ -169,6 +171,21 @@ def control_instance(index: int | str, action: str, manager: str | None = None,
     if not path:
         return False, "MuMuManager not found"
     code, text = _run([path, "control", "-v", str(index), action], timeout=timeout)
+    if code != 0:
+        detail = text.splitlines()[-1] if text else f"exit code {code}"
+        return False, detail
+    return True, text
+
+
+def window_action(index: int | str, action: str, manager: str | None = None,
+                  timeout: float = 8.0) -> tuple[bool, str]:
+    """Show or hide one MuMu instance window through MuMuManager."""
+    if action not in WINDOW_ACTIONS:
+        return False, f"unknown action: {action}"
+    path = manager if manager is not None else find_manager()
+    if not path:
+        return False, "MuMuManager not found"
+    code, text = _run([path, "control", "-v", str(index), f"{action}_window"], timeout=timeout)
     if code != 0:
         detail = text.splitlines()[-1] if text else f"exit code {code}"
         return False, detail

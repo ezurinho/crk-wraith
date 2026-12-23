@@ -242,7 +242,7 @@ def test_device_key_route(tmp_path):
 def test_ui_hooks_for_round_1102():
     html = _html()
     for hook in ('id="btnBackKey"', 'id="btnHomeKey"', 'id="btnMumuCpu"', 'id="mumuCpu"',
-                 'id="dailyPill">0/17<', "low CPU check", "send the Android back key",
+                 'id="dailyPill">0/18<', "low CPU check", "send the Android back key",
                  "send the Android home key", "read each running instance"):
         assert hook in html, hook
     js = _js()
@@ -274,10 +274,10 @@ def test_daily_checklist_has_seventeen_items_with_kingdom_pass():
     end = js.index("];", start)
     block = js[start:end]
     items = [line.strip() for line in block.splitlines() if line.strip().startswith("['")]
-    assert len(items) == 17, items
+    assert len(items) == 18, items
     order = [item.split("'")[1] for item in items]
     assert order == ["login", "energy", "quests", "pass", "shop", "gifts", "wafflephone", "workshop", "guild",
-                     "arena", "battle", "event", "fountain", "balloon", "bounties", "super", "wishes"]
+                     "arena", "battle", "alliance", "event", "fountain", "balloon", "bounties", "super", "wishes"]
     assert "['pass', 'kingdom pass missions']," in block
 
 
@@ -295,11 +295,11 @@ def test_ui_check_covers_round_1102():
         "a missing tip says where to turn it on",
         "an instance with every tip on shows three checks",
         "closing an instance clears the low CPU panel",
-        "seventeen dailies",
+        "eighteen dailies",
         "kingdom pass missions",
-        "0/17",
-        "2 of 17 done · 15 left",
-        "all seventeen ticked",
+        "0/18",
+        "2 of 18 done · 16 left",
+        "all eighteen ticked",
     ):
         assert hook in ui, hook
 
@@ -311,13 +311,13 @@ def test_render_script_checks_low_cpu():
 
 
 def test_research_note_and_docs_for_1_102_0():
-    assert __version__ == "1.103.0"
-    assert 'version = "1.103.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.104.0"
+    assert 'version = "1.104.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.102.0" in changelog and "Low CPU check" in changelog
     assert "Back and home keys" in changelog and "Kingdom Pass" in changelog
-    assert BUNDLED[0]["version"] == "1.103.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.103.0", "1.102.0", "1.101.0", "1.100.0"]
+    assert BUNDLED[0]["version"] == "1.104.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.104.0", "1.103.0", "1.102.0", "1.101.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.96.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -327,9 +327,9 @@ def test_research_note_and_docs_for_1_102_0():
     for source in ("mumu.163.com", "genrihx2", "cookierun.wiki", "developer.android.com"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.103.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.104.0.exe" in readme
     assert "What 1.102.0 changes" in readme
     assert "docs/research/round-1.102.0.md" in readme
-    assert "1.103.0" in readme
+    assert "1.104.0" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "1.103.0" in agents
+    assert "1.104.0" in agents
