@@ -15,7 +15,7 @@ from uuid import uuid4
 import cv2
 
 from . import __version__, app_settings, autostart, tray
-from .adb import DEFAULT_PORT, AdbError, Device, detect_adb, scan_ports
+from .adb import DEFAULT_PORT, KEY_CODES, AdbError, Device, detect_adb, scan_ports
 from .health import template_health
 from .macros import MacroStore, run_macro
 from . import mumu
@@ -548,6 +548,24 @@ class AppState:
         self.log.info(f"mumu: closing instance {key}")
         return {"ok": True, "index": key}
 
+    def mumu_settings(self, index: int) -> dict:
+        """Read one MuMu instance's settings and check the low CPU tips."""
+        key = self._mumu_index(index)
+        if self.demo:
+            settings = mumu.demo_settings(key)
+            report = mumu.low_cpu_report(settings)
+            return {"index": key, "settings": settings, "checks": report["checks"],
+                    "score": report["score"], "total": report["total"], "info": report["info"],
+                    "error": "", "demo": True}
+        result = mumu.read_settings(key)
+        report = mumu.low_cpu_report(result.get("settings") or {})
+        out = {"index": key, "settings": result.get("settings") or {}, "checks": report["checks"],
+               "score": report["score"], "total": report["total"], "info": report["info"],
+               "error": result.get("error", ""), "demo": False}
+        if out["error"]:
+            self.log.warn(f"mumu: settings for instance {key} — {out['error']}")
+        return out
+
     def last_port(self) -> int | None:
         """The MuMu port that last connected on this home folder, or None."""
         path = self.reports_dir / "last_port.txt"
@@ -662,6 +680,30 @@ class AppState:
         else:
             self.log.add("tap", f"manual tap ({ax}, {ay})")
         return {"ok": True, "x1": ax, "y1": ay, "x2": bx, "y2": by, "ms": duration}
+
+    def device_key(self, key: str) -> dict:
+        """Send one Android navigation key (back or home) from the dashboard."""
+        name = str(key or "").strip().lower()
+        if name not in KEY_CODES:
+            raise StateError("key must be back or home")
+        with self._lock:
+            device = self.device
+            engine = self.engine
+        if device is None or not getattr(device, "connected", False):
+            raise StateError("no device connected")
+        if engine is not None and engine.running and not engine.paused:
+            raise StateError("engine is running — stop or pause it first")
+        try:
+            sender = getattr(device, "keyevent", None)
+            if callable(sender):
+                sender(name)
+            else:
+                device.shell("input", "keyevent", str(KEY_CODES[name]))
+        except AdbError as exc:
+            self.log.error(f"manual key {name} failed: {exc}")
+            raise
+        self.log.add("tap", f"manual key {name}")
+        return {"ok": True, "key": name}
 
     def require_hub(self) -> FrameHub:
         with self._lock:

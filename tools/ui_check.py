@@ -535,15 +535,16 @@ def main() -> int:
                       and "skipped" not in page.inner_text("#updStatus"),
                       "unskip shows the newer release again")
                 page.unroute("**/api/update?check=1")
-                # ── daily checklist: sixteen dailies, saved on this PC, reset at the CRK reset ──
-                wait_until(page, "() => document.querySelectorAll('#dailyList .daily-item').length === 16")
-                check(page.inner_text("#dailyPill") == "0/16" and page.inner_text("#dailyLine") == "0 of 16 done · 16 left",
+                # ── daily checklist: seventeen dailies, saved on this PC, reset at the CRK reset ──
+                wait_until(page, "() => document.querySelectorAll('#dailyList .daily-item').length === 17")
+                check(page.inner_text("#dailyPill") == "0/17" and page.inner_text("#dailyLine") == "0 of 17 done · 17 left",
                       "daily checklist starts empty with the progress line")
                 labels = page.evaluate("() => [...document.querySelectorAll('#dailyList .daily-item')].map(b => b.textContent.trim())")
                 check("login reward + mail" in labels and "friend gifts" in labels and "guild check-in" in labels
                       and "event dailies" in labels and "fountain reward" in labels and "balloon expedition" in labels
                       and "wafflephone daily gifts" in labels and "gift workshop crafts" in labels
-                      and "daily bounties" in labels and "super bounties" in labels and "wish tree" in labels,
+                      and "daily bounties" in labels and "super bounties" in labels and "wish tree" in labels
+                      and "kingdom pass missions" in labels,
                       "daily checklist lists the Cookie Run: Kingdom dailies")
                 reset_in = page.inner_text("#dailyReset")
                 check(reset_in.startswith("reset in ") and page.get_attribute("#dailyReset", "title")
@@ -551,9 +552,9 @@ def main() -> int:
                       f"daily card shows the countdown to the game reset ({reset_in})")
                 page.click('#dailyList .daily-item[data-item="login"]')
                 page.click('#dailyList .daily-item[data-item="energy"]')
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '2/16'")
-                check(page.inner_text("#dailyLine") == "2 of 16 done · 14 left", "ticking two items updates the progress line")
-                check(page.evaluate("() => document.querySelector('#dailyBar').style.width") == "13%",
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '2/17'")
+                check(page.inner_text("#dailyLine") == "2 of 17 done · 15 left", "ticking two items updates the progress line")
+                check(page.evaluate("() => document.querySelector('#dailyBar').style.width") == "12%",
                       "daily progress bar follows the ticked items")
                 check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true"
                       and "done" in page.get_attribute('#dailyList .daily-item[data-item="login"]', "class"),
@@ -569,19 +570,19 @@ def main() -> int:
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
                 wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
-                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '2/16'")
+                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '2/17'")
                 check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true",
                       "the checklist survives a reload")
                 page.evaluate("() => localStorage.setItem('crk-daily-v1', JSON.stringify({date: '2000-01-01', done: ['login', 'energy']}))")
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
-                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '0/16'")
-                check(page.inner_text("#dailyLine") == "0 of 16 done · 16 left",
+                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '0/17'")
+                check(page.inner_text("#dailyLine") == "0 of 17 done · 17 left",
                       "a checklist saved on an older date starts fresh today")
-                for item in ("login", "energy", "quests", "shop", "gifts", "wafflephone", "workshop", "guild", "arena",
+                for item in ("login", "energy", "quests", "pass", "shop", "gifts", "wafflephone", "workshop", "guild", "arena",
                              "battle", "event", "fountain", "balloon", "bounties", "super", "wishes"):
                     page.click(f'#dailyList .daily-item[data-item="{item}"]')
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '16/16'")
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '17/17'")
                 reset_text = page.evaluate("""() => {
                   const now = Date.now();
                   const d = new Date(now);
@@ -592,13 +593,13 @@ def main() -> int:
                   return `${p(r.getHours())}:${p(r.getMinutes())}`;
                 }""")
                 check(page.inner_text("#dailyLine") == f"all done today · next reset at {reset_text}",
-                      f"all sixteen ticked says all done today with the local reset time ({reset_text})")
+                      f"all seventeen ticked says all done today with the local reset time ({reset_text})")
                 check(page.get_attribute("#dailyLine", "title") == "Cookie Run: Kingdom resets at 00:00 KST (15:00 UTC)",
                       "the daily line explains the game reset time")
                 check(any("daily checklist complete" in text for text in page.locator(".toast").all_inner_texts()),
                       "completing the checklist shows a toast")
                 page.click("#btnDailyReset")
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '0/16'")
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '0/17'")
                 check(page.evaluate("() => JSON.parse(localStorage.getItem('crk-daily-v1')).done.length === 0"),
                       "reset clears today's checks")
                 # ── 1.101.0: weekly checklist resets on Monday 00:00 KST ──
@@ -875,6 +876,31 @@ def main() -> int:
                       "MuMu rows show the port and connect for running instances")
                 check(labels[2] == "guild alt · start",
                       "MuMu rows show start for stopped instances")
+                # ── 1.102.0: low CPU check reads MuMu settings ──
+                check(page.locator("#btnMumuCpu").count() == 1
+                      and page.get_attribute("#btnMumuCpu", "title").startswith("read each running instance"),
+                      "device card has a low CPU check button")
+                page.click("#btnMumuCpu")
+                wait_until(page, "() => document.querySelectorAll('#mumuCpu .mumu-cpu-row').length === 2"
+                                 " && document.querySelector('#mumuHint').textContent.includes('low CPU tips: 4/6 on')")
+                check("across 2 running instance(s)" in page.inner_text("#mumuHint"),
+                      "low CPU check reads the running instances only")
+                cpu_rows = page.locator("#mumuCpu .mumu-cpu-row")
+                check(cpu_rows.count() == 2 and "1/3 tips" in cpu_rows.nth(0).inner_text()
+                      and "3/3 tips" in cpu_rows.nth(1).inner_text(),
+                      "low CPU rows show the tips score per instance")
+                check("performance middle · cpu 4 · mem 6 GB · fps 60 · 1600x900" in cpu_rows.nth(0).inner_text(),
+                      "low CPU row shows the performance, cpu, memory, fps and resolution")
+                check("✓ read-only system disk" in cpu_rows.nth(0).inner_text()
+                      and "✕ dynamic frame rate" in cpu_rows.nth(0).inner_text()
+                      and "✕ system sound off" in cpu_rows.nth(0).inner_text(),
+                      "low CPU row marks each tip on or off")
+                check(page.get_attribute("#mumuCpu .mumu-cpu-row .mumu-tip:not(.on)", "title")
+                      == "turn it on in MuMu settings → display → dynamic frame rate",
+                      "a missing tip says where to turn it on")
+                check("✓ dynamic frame rate" in cpu_rows.nth(1).inner_text()
+                      and "✓ system sound off" in cpu_rows.nth(1).inner_text(),
+                      "an instance with every tip on shows three checks")
                 # ── 1.101.0: restart and close MuMu instances from the row ──
                 check(page.locator("#mumuList .mumu-item").count() == 3
                       and page.locator("#mumuList .mumu-restart").count() == 2
@@ -898,6 +924,8 @@ def main() -> int:
                 check("farm alt · start" in page.inner_text("#mumuList")
                       and page.locator("#mumuList .mumu-restart").count() == 1,
                       "close stops the instance and turns the row into start")
+                check(page.evaluate("() => document.querySelector('#mumuCpu').hidden"),
+                      "closing an instance clears the low CPU panel")
                 check(any("closing instance 1" in ev["text"] for ev in get_json(base, "/api/events?since=0")["events"]),
                       "close is logged in the event log")
                 page.click('#mumuList .mumu-pick[data-index="1"]')
@@ -1028,6 +1056,23 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#captureState').textContent === ''")
                 check(page.inner_text("#btnSwipeMode").strip() == "swipe screen",
                       "escape leaves swipe mode")
+
+                # ── 1.102.0: back and home keys ──
+                check(page.locator("#btnBackKey").count() == 1 and page.locator("#btnHomeKey").count() == 1
+                      and page.get_attribute("#btnBackKey", "title").startswith("send the Android back key"),
+                      "live screen tools have back and home keys")
+                page.click("#btnBackKey")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('back key sent'))")
+                page.click("#btnHomeKey")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('home key sent'))")
+                key_events = [ev["text"] for ev in get_json(base, "/api/events?since=0")["events"]
+                              if ev["level"] == "tap" and ev["text"].startswith("manual key ")]
+                check("manual key back" in key_events and "manual key home" in key_events,
+                      "back and home keys hit the device and log manual key back / home")
+                check(get_json(base, "/api/state")["engine"]["taps"] == 0,
+                      "a manual key does not change the engine tap counter")
 
                 # 1.89.0: record a tap, save the macro, play it, delete it
                 page.click("#btnMacroRecord")

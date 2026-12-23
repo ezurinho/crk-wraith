@@ -21,6 +21,7 @@ ADB_CANDIDATES: tuple[str, ...] = (
     r"C:\Program Files\Netease\MuMuPlayer-9.0\shell\adb.exe",
 )
 DEFAULT_PORT = 16384                      # instance N listens on 16384 + 32 * N
+KEY_CODES = {"back": 4, "home": 3}        # Android keyevent codes for the manual keys
 WM_SIZE_RE = re.compile(r"(\d+)x(\d+)")
 MAX_DIM = 8192
 PORT_HINT = "start the emulator, turn on ADB debugging, and check the port (16384 + 32 x instance)"
@@ -212,6 +213,17 @@ class Device:
                        timeout=10.0 + duration / 1000.0)
         except AdbError as exc:
             raise AdbError(f"swipe ({ax}, {ay}) -> ({bx}, {by}) failed: {exc}") from exc
+
+    def keyevent(self, key: str) -> None:
+        """Send one Android navigation key (back or home) through `input keyevent`."""
+        name = str(key or "").strip().lower()
+        code = KEY_CODES.get(name)
+        if code is None:
+            raise AdbError(f"unknown key: {key}")
+        try:
+            self.shell("input", "keyevent", str(code), timeout=10.0)
+        except AdbError as exc:
+            raise AdbError(f"key {name} failed: {exc}") from exc
 
 
 MUMU_PORTS: tuple[int, ...] = (*range(16384, 16416), 7555, 5555, 21503)

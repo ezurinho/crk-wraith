@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.102.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "low CPU check: read each running MuMu instance's settings and see which tips are on or off",
+            "back and home keys in the live screen tools, plus kingdom pass missions in the daily checklist",
+            "the daily checklist now has seventeen items",
+        ],
+    },
+    {
         "version": "1.101.0",
         "date": "2026-12-23",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "start delay: wait a few seconds before the first tick so you can bring the game to the front",
             "launch game on start, a sound when a run ends, and today's taps in the tray tooltip",
             "skip this version in the update panel; Ctrl+Alt+R runs the routine once",
-        ],
-    },
-    {
-        "version": "1.95.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "what's new card after an update, shown once per version with a got it button",
-            "get started card: connect, capture a template, start the engine; open game button in the device card",
-            "tray menu runs the routine once; start with Windows opens in the tray",
         ],
     },
     {

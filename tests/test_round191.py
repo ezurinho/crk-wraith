@@ -72,16 +72,16 @@ def test_daily_checklist_has_sixteen_items_with_friend_gifts():
     end = js.index("];", start)
     block = js[start:end]
     items = [line.strip() for line in block.splitlines() if line.strip().startswith("['")]
-    assert len(items) == 16, items
+    assert len(items) == 17, items
     assert "['gifts', 'friend gifts']," in block
     assert "['wafflephone', 'wafflephone daily gifts']," in block
     assert "['workshop', 'gift workshop crafts']," in block
     order = [item.split("'")[1] for item in items]
-    assert order == ["login", "energy", "quests", "shop", "gifts", "wafflephone", "workshop", "guild", "arena",
+    assert order == ["login", "energy", "quests", "pass", "shop", "gifts", "wafflephone", "workshop", "guild", "arena",
                      "battle", "event", "fountain", "balloon", "bounties", "super", "wishes"]
-    assert 'id="dailyPill">0/16<' in _html()
+    assert 'id="dailyPill">0/17<' in _html()
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "sixteen Cookie Run: Kingdom dailies" in readme and "friend gifts" in readme
+    assert "seventeen Cookie Run: Kingdom dailies" in readme and "friend gifts" in readme
 
 
 def test_log_search_hooks():
@@ -252,7 +252,7 @@ def test_ui_check_covers_round_191():
     ui = _ui()
     for hook in (
         "the checklist is saved in localStorage with the game day (00:00 KST)",
-        "all sixteen ticked says all done today with the local reset time",
+        "all seventeen ticked says all done today with the local reset time",
         "the daily line explains the game reset time",
         "log search keeps only lines with the word",
         "log search hides every line when nothing matches",
@@ -272,16 +272,16 @@ def test_research_note_exists():
 
 
 def test_version_and_docs_for_1_91_0():
-    assert __version__ == "1.101.0"
-    assert 'version = "1.101.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.102.0"
+    assert 'version = "1.102.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.91.0" in changelog and "Log search" in changelog and "Daily checklist reset time" in changelog
-    assert BUNDLED[0]["version"] == "1.101.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.101.0", "1.100.0", "1.99.0", "1.98.0"]
+    assert BUNDLED[0]["version"] == "1.102.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.102.0", "1.101.0", "1.100.0", "1.99.0"]
     assert len(BUNDLED) == 12
     assert any(e["version"] == "1.77.0" for e in BUNDLED) and any(e["version"] == "1.74.0" for e in BUNDLED)
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.101.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.102.0.exe" in readme
     assert "What 1.91.0 changes" in readme
     assert "docs/research/round-1.91.0.md" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
