@@ -22,8 +22,10 @@ ADB_CANDIDATES: tuple[str, ...] = (
 )
 DEFAULT_PORT = 16384                      # instance N listens on 16384 + 32 * N
 KEY_CODES = {"back": 4, "home": 3}        # Android keyevent codes for the manual keys
+WAKE_KEY = 224                            # KEYCODE_WAKEUP: wakes the screen, never turns it off
 WM_SIZE_RE = re.compile(r"(\d+)x(\d+)")
 VERSION_RE = re.compile(r"versionName=(\S+)")
+WAKE_RE = re.compile(r"mWakefulness=(\w+)")
 MAX_DIM = 8192
 PORT_HINT = "start the emulator, turn on ADB debugging, and check the port (16384 + 32 x instance)"
 # `dumpsys window` prints the focused window as Window{hash u0 pkg/activity}
@@ -58,6 +60,8 @@ class Device:
         self.connected = False
         self.last_error = ""
         self.game_version = ""
+        self.screen_awake: bool | None = None
+        self.stay_awake: bool | None = None
 
     @property
     def serial(self) -> str:
@@ -192,6 +196,54 @@ class Device:
             return ""
         match = VERSION_RE.search(text)
         return match.group(1) if match else ""
+
+    def wake(self) -> None:
+        """Wake the screen with KEYCODE_WAKEUP and dismiss a lock screen that has no PIN."""
+        try:
+            self.shell("input", "keyevent", str(WAKE_KEY), timeout=10.0)
+        except AdbError as exc:
+            raise AdbError(f"wake screen failed: {exc}") from exc
+        try:
+            self.shell("wm", "dismiss-keyguard", timeout=10.0)
+        except AdbError:
+            pass
+
+    def wakefulness(self) -> str:
+        """Power state from `dumpsys power`: Awake, Asleep, Dozing, or '' when unknown."""
+        try:
+            text = self.shell("dumpsys", "power", timeout=10.0)
+        except AdbError:
+            return ""
+        match = WAKE_RE.search(text)
+        return match.group(1) if match else ""
+
+    def screen_on(self) -> bool | None:
+        """True when the screen is awake, False when asleep or dozing, None when unknown."""
+        state = self.wakefulness()
+        if state == "Awake":
+            return True
+        if state in ("Asleep", "Dozing"):
+            return False
+        return None
+
+    def stay_on(self) -> bool | None:
+        """True when the screen stays on while plugged in (`stay_on_while_plugged_in` > 0)."""
+        try:
+            text = self.shell("settings", "get", "global", "stay_on_while_plugged_in", timeout=10.0)
+        except AdbError:
+            return None
+        raw = text.strip()
+        if not raw.isdigit():
+            return None
+        return int(raw) > 0
+
+    def set_stay_on(self, on: bool) -> None:
+        """Keep the screen on while plugged in (`svc power stayon true|false`)."""
+        value = "true" if on else "false"
+        try:
+            self.shell("svc", "power", "stayon", value, timeout=10.0)
+        except AdbError as exc:
+            raise AdbError(f"keep screen on failed: {exc}") from exc
 
     def tap(self, x: int, y: int) -> None:
         tx, ty = int(x), int(y)

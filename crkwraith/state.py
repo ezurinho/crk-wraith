@@ -434,6 +434,7 @@ class AppState:
             raise StateError(str(exc)) from exc
         package = (getattr(self.config, "require_package", "") or "com.devsisters.ck").strip() or "com.devsisters.ck"
         self._read_game_version(device, package)
+        self._read_screen(device)
         # stop the old engine outside the state lock so /api/state polls never block on join()
         with self._lock:
             previous = self.engine
@@ -461,6 +462,29 @@ class AppState:
         except Exception:
             pass
         return version
+
+    def _read_screen(self, device) -> dict:
+        """Read the screen power state and the stay-awake setting and keep them on the device object."""
+        awake = None
+        stay = None
+        getter = getattr(device, "screen_on", None)
+        if callable(getter):
+            try:
+                awake = getter()
+            except Exception:
+                awake = None
+        stay_getter = getattr(device, "stay_on", None)
+        if callable(stay_getter):
+            try:
+                stay = stay_getter()
+            except Exception:
+                stay = None
+        try:
+            device.screen_awake = awake
+            device.stay_awake = stay
+        except Exception:
+            pass
+        return {"screen_awake": awake, "stay_on": stay}
 
     def _mumu_port(self) -> int | None:
         """ADB port of a running MuMu instance: the last used one, else the main one."""
@@ -668,6 +692,22 @@ class AppState:
         self.log.info(f"mumu: {line} instance {key}")
         return {"ok": True, "index": key, "action": act}
 
+    def mumu_tool(self, index: int, name: str) -> dict:
+        """Trigger one MuMu window tool (top_most, fullscreen, volume_mute) through MuMuManager."""
+        key = self._mumu_index(index)
+        tool = str(name or "").strip().lower()
+        if tool not in mumu.TOOL_FUNCS:
+            raise StateError("tool must be top_most, fullscreen or volume_mute")
+        if self.demo:
+            self.log.info(f"mumu: tool {tool} on instance {key}")
+            return {"ok": True, "index": key, "tool": tool, "demo": True}
+        ok, detail = mumu.tool_func(key, tool)
+        if not ok:
+            self.log.warn(f"mumu: could not run {tool} on instance {key} — {detail}")
+            raise StateError(f"could not run {tool} on MuMu instance {key}: {detail}")
+        self.log.info(f"mumu: tool {tool} on instance {key}")
+        return {"ok": True, "index": key, "tool": tool}
+
     def last_port(self) -> int | None:
         """The MuMu port that last connected on this home folder, or None."""
         path = self.reports_dir / "last_port.txt"
@@ -835,6 +875,51 @@ class AppState:
         self.log.add("tap", f"manual key {name}")
         return {"ok": True, "key": name}
 
+    def device_wake(self) -> dict:
+        """Wake the emulator screen and dismiss a lock screen that has no PIN."""
+        with self._lock:
+            device = self.device
+        if device is None or not getattr(device, "connected", False):
+            raise StateError("no device connected")
+        waker = getattr(device, "wake", None)
+        try:
+            if callable(waker):
+                waker()
+            else:
+                device.shell("input", "keyevent", "224")
+                device.shell("wm", "dismiss-keyguard")
+        except AdbError as exc:
+            self.log.error(f"wake screen failed: {exc}")
+            raise
+        except Exception as exc:
+            raise StateError(f"could not wake the screen: {exc}") from exc
+        screen = self._read_screen(device)
+        self.log.info("screen woken")
+        return {"ok": True, "awake": bool(screen["screen_awake"])}
+
+    def device_stay_on(self, on: bool = True) -> dict:
+        """Keep the emulator screen on while plugged in (`svc power stayon`)."""
+        with self._lock:
+            device = self.device
+        if device is None or not getattr(device, "connected", False):
+            raise StateError("no device connected")
+        want = bool(on)
+        setter = getattr(device, "set_stay_on", None)
+        try:
+            if callable(setter):
+                setter(want)
+            else:
+                device.shell("svc", "power", "stayon", "true" if want else "false")
+        except AdbError as exc:
+            self.log.error(f"keep screen on failed: {exc}")
+            raise
+        except Exception as exc:
+            raise StateError(f"could not change keep screen on: {exc}") from exc
+        screen = self._read_screen(device)
+        value = bool(screen["stay_on"]) if screen["stay_on"] is not None else want
+        self.log.info(f"keep screen on: {'on' if value else 'off'}")
+        return {"ok": True, "stay_on": value}
+
     def require_hub(self) -> FrameHub:
         with self._lock:
             if self.hub is None or self.device is None or not self.device.connected:
@@ -898,6 +983,31 @@ class AppState:
         self.webhook.wait(1.0)
 
     # -- engine --------------------------------------------------------
+    def _wake_for_start(self) -> None:
+        """Wake the emulator screen before the engine starts when wake_on_start is on. Never blocks a start."""
+        with self._lock:
+            cfg = self.config
+            device = self.device
+        if not getattr(cfg, "wake_on_start", True) or device is None:
+            return
+        if not getattr(device, "connected", False):
+            return
+        try:
+            state = ""
+            reader = getattr(device, "wakefulness", None)
+            if callable(reader):
+                state = str(reader() or "")
+            if state == "Awake":
+                return
+            waker = getattr(device, "wake", None)
+            if callable(waker):
+                waker()
+            else:
+                device.shell("input", "keyevent", "224")
+            self.log.info("woke the screen before start")
+        except Exception as exc:
+            self.log.warn(f"could not wake the screen before start: {exc}")
+
     def _launch_for_start(self) -> None:
         """Open the game before the engine starts when launch_on_start is on. Never blocks a start."""
         with self._lock:
@@ -914,6 +1024,7 @@ class AppState:
 
     def engine_start(self, dry: bool = False) -> dict:
         self.stop_macro()
+        self._wake_for_start()
         self._launch_for_start()
         with self._lock:
             if self.engine is None:
@@ -1007,6 +1118,7 @@ class AppState:
             raise StateError("routine is not set up — missing templates: " + ", ".join(missing))
         if not any(a.enabled for a in cfg.actions):
             raise StateError("routine is not set up — no enabled actions")
+        self._wake_for_start()
         self._launch_for_start()
         reset = getattr(device, "reset_scene", None)
         if callable(reset):
@@ -1878,6 +1990,8 @@ class AppState:
                 "width": device.size[0] if device and device.size else 0,
                 "height": device.size[1] if device and device.size else 0,
                 "game_version": getattr(device, "game_version", "") if device else "",
+                "screen_awake": getattr(device, "screen_awake", None) if device else None,
+                "stay_on": getattr(device, "stay_awake", None) if device else None,
                 "demo": self.demo,
                 "last_error": getattr(device, "last_error", "") if device else "",
             }

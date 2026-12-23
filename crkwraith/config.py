@@ -298,6 +298,7 @@ class Config:
     require_package: str = ""             # pause unless this android package is in front
     start_delay_s: int = 0                # 0 = off; seconds to wait before the first tick
     launch_on_start: bool = False         # open the game before the engine starts
+    wake_on_start: bool = True            # wake the screen and dismiss the lock screen before the engine starts
     max_runtime_s: int = 0                # 0 = run until stopped
     idle_limit_ticks: int = 0             # 0 = never stop on misses
     post_tap_ms: int = 0                  # minimum settle time after any tap
@@ -415,6 +416,7 @@ class Config:
             require_package=package,
             start_delay_s=int(clamp(_as_int_default(self.start_delay_s, 0), 0, 30)),
             launch_on_start=_as_bool(self.launch_on_start),
+            wake_on_start=_as_bool(self.wake_on_start),
             max_runtime_s=int(clamp(int(self.max_runtime_s), 0, 86_400)),
             idle_limit_ticks=int(clamp(int(self.idle_limit_ticks), 0, 1_000_000)),
             post_tap_ms=int(clamp(int(self.post_tap_ms), 0, 10_000)),
@@ -470,6 +472,7 @@ class Config:
             "require_package": self.require_package,
             "start_delay_s": self.start_delay_s,
             "launch_on_start": self.launch_on_start,
+            "wake_on_start": self.wake_on_start,
             "max_runtime_s": self.max_runtime_s,
             "idle_limit_ticks": self.idle_limit_ticks,
             "post_tap_ms": self.post_tap_ms,
@@ -533,6 +536,7 @@ class Config:
             require_package=str(raw.get("require_package") or ""),
             start_delay_s=_as_int_default(raw.get("start_delay_s"), 0),
             launch_on_start=_as_bool_default(raw.get("launch_on_start"), False),
+            wake_on_start=_as_bool_default(raw.get("wake_on_start"), True),
             max_runtime_s=_int_or_default(raw.get("max_runtime_s"), 0),
             idle_limit_ticks=_int_or_default(raw.get("idle_limit_ticks"), 0),
             post_tap_ms=_as_int_default(raw.get("post_tap_ms"), 0),

@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.105.0 — 2026-12-23
+
+### Added
+
+- **Wake screen** — the Device card has a **wake screen** button (`#btnWakeScreen`) that wakes the emulator screen and dismisses a lock screen with no PIN. `adb.WAKE_KEY = 224`; `Device.wake()` runs `input keyevent 224` (KEYCODE_WAKEUP, which never turns the screen off) and then `wm dismiss-keyguard` (a keyguard error is ignored); `Device.wakefulness()` reads `mWakefulness=...` from `dumpsys power` (`WAKE_RE`); `Device.screen_on()` returns True for `Awake`, False for `Asleep` / `Dozing` and None when unknown. `AppState.device_wake()` logs `screen woken`, re-reads the screen state and returns `{ok, awake}`; `POST /api/device/wake` (400 with no device, 502 on adb failure). The Device card shows a `power` row (`#devPower`: `on` / `off` / `—`); the palette has `wake the screen`; the toast reads `screen woken`.
+- **Keep screen on** — a **keep screen on** toggle (`#devStayOn`) in the Device card keeps the emulator screen on while plugged in. `Device.stay_on()` reads `settings get global stay_on_while_plugged_in`; `Device.set_stay_on(on)` runs `svc power stayon true|false`; `AppState.device_stay_on(on)` logs `keep screen on: on` / `keep screen on: off`, re-reads the state and returns `{ok, stay_on}`; `POST /api/device/stayon` with `{on}` (400 with no device, 502 on adb failure). `snapshot()` adds `device.screen_awake` and `device.stay_on`; the palette has `toggle keep screen on`; the toasts read `keep screen on` / `keep screen off`.
+- **Wake screen on start** — `Config.wake_on_start` (default on): `AppState._wake_for_start()` runs before `_launch_for_start()` in `engine_start` and `engine_run_routine`. It reads `wakefulness()`, returns when the screen is already `Awake`, else calls `wake()` and logs `woke the screen before start`; a failure logs `could not wake the screen before start: …` and never blocks the start. The Actions settings "On start" field has a `wake screen on start` toggle (`#cfgWakeOnStart`).
+- **MuMu window tools** — every running MuMu row has a `⋯` button (`.mumu-tools-toggle`) that opens a `.mumu-tools` line with `on top`, `fullscreen` and `mute`. `mumu.TOOL_FUNCS = ("top_most", "fullscreen", "volume_mute")`; `mumu.tool_func(index, name, manager=None, timeout=8.0)` runs `MuMuManager.exe control -v N tool func -n NAME` hidden and returns `(ok, detail)`; `AppState.mumu_tool(index, name)` validates the tool (`StateError("tool must be top_most, fullscreen or volume_mute")`), logs `mumu: tool <name> on instance N`, and raises `StateError` with the detail on failure. `POST /api/mumu/tool` with `{index, name}` (400 on a bad index or tool, 422 on a bad body). The toasts read `on top: MuMu 12`, `fullscreen: MuMu 12` or `mute: MuMu 12`.
+- **Doctor screen and game checks** — `doctor.check_device` adds a `screen` row (`on · stay on` / `off · stay off`; warn when off with the hint `press wake screen in the Device card`) and a `game` row (`com.devsisters.ck 7.12.0`, or warn `not installed`).
+
+### Changed
+
+- **Dashboard** — `.mumu-item .mumu-tools-toggle`, `.mumu-tools`, `.mumu-tools .mumu-tool`, `.connect-row .toggle`; `#devPower`, `#btnWakeScreen`, `#devStayOn`, `#cfgWakeOnStart`.
+- **Docs** — `docs/research/round-1.105.0.md` (PhoneGrid wake and stay-on ADB commands, auto-mobile wakefulness check on emulator boot, Stack Overflow KEYCODE_WAKEUP and stay awake, MuMuManager `tool func`), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round1105.py` adds 20 tests (982 tests across sixty-three files): `wake` args and errors, `wakefulness` and `screen_on` parsing, `stay_on` read and write, the demo device screen methods, demo and real `device_wake` and `device_stay_on` with logs and failures, the wake and stayon routes with 400 and 422, the `wake_on_start` config round trip, engine start waking an asleep screen, skipping when awake or off, a wake failure not blocking the start, `tool_func` args and errors, demo and real `mumu_tool` with logs and failures, the tool route, the doctor screen and game rows, UI hooks, ui_check coverage, research note and docs.
+- Version pins move to 1.105.0; the bundled changelog adds 1.105.0 and drops 1.98.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.104.0 — 2026-12-23
 
 ### Added

@@ -230,6 +230,8 @@
     $('#devSerial').textContent = dev.connected ? dev.serial : '—';
     $('#devSize').textContent = dev.connected ? `${dev.width}×${dev.height}` : '—';
     $('#devGame').textContent = dev.connected ? (dev.game_version || '—') : '—';
+    $('#devPower').textContent = dev.connected ? (dev.screen_awake === true ? 'on' : dev.screen_awake === false ? 'off' : '—') : '—';
+    if ($('#devStayOn') && document.activeElement !== $('#devStayOn')) $('#devStayOn').checked = dev.stay_on === true;
     const lastError = String(dev.last_error || '').trim();
     $('#devErrorRow').hidden = !lastError;
     $('#devError').textContent = lastError || '—';
@@ -2195,8 +2197,10 @@
 
   /* ── 1.99.0: MuMu instances through MuMuManager ─────────────── */
   /* ── 1.104.0: show or hide one MuMu window from its row ──────── */
+  /* ── 1.105.0: MuMu window tools (on top, fullscreen, mute) ───── */
   let mumuListData = null;
   const mumuHidden = new Set();
+  const mumuToolsOpen = new Set();
 
   function renderMumuList(data) {
     mumuListData = data || null;
@@ -2219,15 +2223,26 @@
       const title = live ? `connect to ${name} on port ${port}` : `start ${name} with MuMuManager`;
       const cls = live && cur === port ? ' current' : '';
       const hidden = mumuHidden.has(String(row.index));
+      const toolsOpen = mumuToolsOpen.has(String(row.index));
       const win = live
         ? `<button class="btn sm ghost mumu-window" type="button" data-index="${esc(row.index)}" data-name="${name}" data-action="${hidden ? 'show' : 'hide'}" title="${hidden ? 'show' : 'hide'} ${name} with MuMuManager">${hidden ? 'show' : 'hide'}</button>`
         : '';
+      const more = live
+        ? `<button class="btn sm icon ghost mumu-tools-toggle" type="button" data-index="${esc(row.index)}" data-name="${name}" aria-expanded="${toolsOpen ? 'true' : 'false'}" title="window tools for ${name} with MuMuManager">⋯</button>`
+        : '';
       const tools = live
-        ? win
+        ? win + more
           + `<button class="btn sm icon ghost mumu-restart" type="button" data-index="${esc(row.index)}" data-name="${name}" title="restart ${name} with MuMuManager">↻</button>`
           + `<button class="btn sm icon ghost danger mumu-close" type="button" data-index="${esc(row.index)}" data-name="${name}" title="close ${name} with MuMuManager">✕</button>`
         : '';
-      return `<span class="mumu-item"><button class="btn sm ghost scan-pick mumu-pick${cls}" type="button" data-index="${esc(row.index)}" data-port="${port}" data-state="${esc(st)}" data-name="${name}" title="${title}">${label}</button>${tools}</span>`;
+      const toolRow = live && toolsOpen
+        ? `<span class="mumu-tools" data-index="${esc(row.index)}">`
+          + `<button class="btn sm ghost mumu-tool" type="button" data-index="${esc(row.index)}" data-name="${name}" data-tool="top_most" title="keep ${name} on top with MuMuManager">on top</button>`
+          + `<button class="btn sm ghost mumu-tool" type="button" data-index="${esc(row.index)}" data-name="${name}" data-tool="fullscreen" title="toggle fullscreen for ${name} with MuMuManager">fullscreen</button>`
+          + `<button class="btn sm ghost mumu-tool" type="button" data-index="${esc(row.index)}" data-name="${name}" data-tool="volume_mute" title="mute ${name} with MuMuManager">mute</button>`
+          + `</span>`
+        : '';
+      return `<span class="mumu-item"><button class="btn sm ghost scan-pick mumu-pick${cls}" type="button" data-index="${esc(row.index)}" data-port="${port}" data-state="${esc(st)}" data-name="${name}" title="${title}">${label}</button>${tools}</span>${toolRow}`;
     }).join('');
   }
 
@@ -2430,6 +2445,36 @@
   });
 
   if ($('#mumuList')) $('#mumuList').addEventListener('click', async (ev) => {
+    const toolsToggle = ev.target.closest('.mumu-tools-toggle');
+    if (toolsToggle && !toolsToggle.disabled) {
+      const index = String(toolsToggle.dataset.index);
+      if (mumuToolsOpen.has(index)) mumuToolsOpen.delete(index);
+      else mumuToolsOpen.add(index);
+      renderMumuList(mumuListData);
+      return;
+    }
+    const toolBtn = ev.target.closest('.mumu-tool');
+    if (toolBtn && !toolBtn.disabled) {
+      const index = toolBtn.dataset.index;
+      const name = toolBtn.dataset.name || `instance ${index}`;
+      const tool = toolBtn.dataset.tool || 'top_most';
+      const labels = { top_most: 'on top', fullscreen: 'fullscreen', volume_mute: 'mute' };
+      const label = labels[tool] || tool;
+      const hint = $('#mumuHint');
+      toolBtn.disabled = true;
+      try {
+        await api('/api/mumu/tool', { method: 'POST', body: { index: Number(index), name: tool } });
+        const line = `${label}: ${name}`;
+        hint.textContent = line;
+        toast(line, 'ok');
+      } catch (err) {
+        hint.textContent = `could not run ${label} on ${name}: ${err.message}`;
+        toast(`could not run ${label} on ${name}: ${err.message}`, 'err');
+      } finally {
+        toolBtn.disabled = false;
+      }
+      return;
+    }
     const win = ev.target.closest('.mumu-window');
     if (win && !win.disabled) {
       const index = win.dataset.index;
@@ -3636,6 +3681,7 @@
     $('#cfgTickJitter').value = cfg.tick_jitter_pct ?? 0;
     $('#cfgPackage').value = cfg.require_package ?? '';
     $('#cfgLaunchOnStart').checked = cfg.launch_on_start ?? false;
+    $('#cfgWakeOnStart').checked = cfg.wake_on_start ?? true;
     $('#cfgMaxRuntime').value = cfg.max_runtime_s ?? 0;
     $('#cfgIdleLimit').value = cfg.idle_limit_ticks ?? 0;
     $('#cfgFastCapture').checked = cfg.fast_capture ?? true;
@@ -3712,6 +3758,7 @@
   $('#cfgTickJitter').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.tick_jitter_pct = Number(ev.target.value || 0); markDirty(); });
   $('#cfgPackage').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.require_package = ev.target.value; markDirty(); });
   $('#cfgLaunchOnStart').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.launch_on_start = ev.target.checked; markDirty(); });
+  $('#cfgWakeOnStart').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.wake_on_start = ev.target.checked; markDirty(); });
   $('#cfgMaxRuntime').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.max_runtime_s = Number(ev.target.value || 0); markDirty(); });
   $('#cfgIdleLimit').addEventListener('input', (ev) => { if (!state.draft) return; state.draft.idle_limit_ticks = Number(ev.target.value || 0); markDirty(); });
   $('#cfgFastCapture').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.fast_capture = ev.target.checked; markDirty(); });
@@ -5147,6 +5194,39 @@
     });
   }
 
+  /* ── 1.105.0: wake the screen and keep it on ──────────────────── */
+  if ($('#btnWakeScreen')) {
+    $('#btnWakeScreen').addEventListener('click', async () => {
+      const btn = $('#btnWakeScreen');
+      btn.disabled = true;
+      try {
+        await api('/api/device/wake', { method: 'POST' });
+        toast('screen woken', 'ok');
+      } catch (err) {
+        toast('could not wake the screen: ' + err.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+  if ($('#devStayOn')) {
+    $('#devStayOn').addEventListener('change', async (ev) => {
+      const box = ev.target;
+      const on = box.checked;
+      box.disabled = true;
+      try {
+        const res = await api('/api/device/stayon', { method: 'POST', body: { on } });
+        box.checked = res.stay_on === true;
+        toast(res.stay_on ? 'keep screen on' : 'keep screen off', 'ok');
+      } catch (err) {
+        box.checked = !on;
+        toast('could not change keep screen on: ' + err.message, 'err');
+      } finally {
+        box.disabled = false;
+      }
+    });
+  }
+
   /* ── daily checklist (1.74.0) ─────────────────────────────────── */
   // The five-minute Cookie Run: Kingdom morning routine: login and mail,
   // spend energy below the cap, daily quests, free shop pulls, friend
@@ -5467,6 +5547,8 @@
       { label: 'check MuMu low CPU settings', hint: '', run: () => clickIf('#btnMumuCpu') },
       { label: 'open the game', hint: '', run: () => clickIf('#btnOpenGame') },
       { label: 'restart the game', hint: '', run: () => clickIf('#btnRestartGame') },
+      { label: 'wake the screen', hint: '', run: () => clickIf('#btnWakeScreen') },
+      { label: 'toggle keep screen on', hint: '', run: () => clickIf('#devStayOn') },
       { label: 'press the back key', hint: '', run: () => clickIf('#btnBackKey') },
       { label: 'press the home key', hint: '', run: () => clickIf('#btnHomeKey') },
       { label: 'probe the current frame', hint: '', run: () => clickIf('#btnProbe') },

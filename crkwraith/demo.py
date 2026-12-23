@@ -103,6 +103,10 @@ class DemoDevice:
         self.launched = 0
         self.restarts = 0
         self.game_version = "7.12.0"
+        self.screen_awake = True
+        self.stay_awake = False
+        self.wakes = 0
+        self.keyguards = 0
         self._lock = threading.RLock()
         self._t0 = time.monotonic()
 
@@ -132,6 +136,25 @@ class DemoDevice:
 
     def package_version(self, package: str = "com.devsisters.ck") -> str:
         return self.game_version if package == "com.devsisters.ck" else ""
+
+    def wake(self) -> None:
+        with self._lock:
+            self.screen_awake = True
+            self.wakes += 1
+            self.keyguards += 1
+
+    def wakefulness(self) -> str:
+        return "Awake" if self.screen_awake else "Asleep"
+
+    def screen_on(self) -> bool | None:
+        return self.screen_awake
+
+    def stay_on(self) -> bool | None:
+        return self.stay_awake
+
+    def set_stay_on(self, on: bool) -> None:
+        with self._lock:
+            self.stay_awake = bool(on)
 
     def capture(self, fast: bool = False) -> np.ndarray:
         with self._lock:
