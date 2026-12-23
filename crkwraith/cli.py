@@ -59,6 +59,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="serve the dashboard in the browser instead of the desktop window")
     parser.add_argument("--background", action="store_true",
                         help="start the desktop window minimized (used by start with Windows)")
+    parser.add_argument("--no-tray", action="store_true",
+                        help="do not show the tray icon (desktop window only)")
     parser.add_argument("--version", action="version", version=f"crk-wraith {__version__}")
     return parser
 
@@ -96,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         use_desktop = desktop_available()
     state = AppState(home, demo=args.demo or args.routine, routine=args.routine,
-                     desktop=use_desktop, background=args.background)
+                     desktop=use_desktop, background=args.background, no_tray=args.no_tray)
 
     if args.profile:
         try:

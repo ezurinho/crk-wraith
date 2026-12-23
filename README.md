@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.93.1-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-783%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.94.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-803%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.93.1-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.94.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current desktop app (1.93.1: desktop app by default, App card with start with Windows, window memory, single instance, thirteen dailies with daily bounties and wish tree, collect preset; sticky transport bar with the engine state and Start / Stop / Pause, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
+*Renders are from the current desktop app (1.94.0: tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with five toggles, arena and guild presets, thirteen dailies with daily bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -74,6 +74,10 @@ cropped PNGs need refreshing, never the engine.
 - **Row reorder** — `↑` / `↓` in each action row (`td.c-order`, `.a-up` / `.a-down`) swap the action with its neighbour in the draft, so priority order is edited without retyping; the first row's `↑` and the last row's `↓` are disabled, and the new order is written on **save** like any other draft edit.
 - **Starter preset** — `presets/crk-farm.json`: thirteen CRK actions (`claim`, `confirm`, `ok`, `next`, `skip`, `replay`, `play`, `ready`, `auto`, `rewards` as `tap_all`, `update`, `login`, `tickets-empty` as the `stop_template` with its action disabled) with the focus gate on `com.devsisters.ck`, jitter, `post_tap_ms` 350, `confirm_ticks` 2 on the stage buttons and `require_gone` on the lingering ones. Import it from the Actions view and capture templates with the same names.
 - **Desktop app** — `python -m crkwraith` opens the native window (WebView2) when pywebview is installed; `--web` serves the browser dashboard, `--no-browser` stays server-only and `--background` starts minimized. One window per PC (a second launch wakes the open window), the window size and position are saved in `config/window.json`, the exe and installer carry the cookie icon, and a frozen build that cannot open writes `startup-error.log` and shows a native message box. The App card shows the version, mode, data folder, saved window size and a `start with Windows` toggle (`GET /api/app`, `POST /api/app/autostart` with `{enabled}`; one HKCU Run value, no admin rights).
+- **Tray icon and close to tray** — a native Windows tray icon (no pystray, no new package) with a menu: open CRK Wraith, start or stop engine, pause or resume, quit. Left click opens the window, the tooltip follows the engine state (`idle`, `running · N taps`, `paused`) and the icon comes back after Explorer restarts. Clicking the X hides the window to the tray and the bot keeps running; the tray menu **quit** and the updater exit hook really close the app. `--no-tray` turns the icon off.
+- **Global hotkeys** — `Ctrl+Alt+S` start or stop, `Ctrl+Alt+P` pause or resume and `Ctrl+Alt+O` show the window, from any app. The App card has a `global hotkeys` toggle and shows `in use by another app: …` when Windows refuses a key.
+- **Run end notify and always on top** — a tray balloon when a run ends on its own (`stopped`, `failure_limit`, `daily_goal`) while the window is hidden or minimized, and an `always on top` toggle that keeps the window over the emulator. Both live in the App card with `close to tray`, `global hotkeys` and `start with Windows`; the settings are saved in `config/app.json` (`POST /api/app/settings`).
+- **Open data folder** — one button in the App card opens `%LOCALAPPDATA%\crk-wraith` (or the repo home from source) in File Explorer (`POST /api/app/open-folder`; refused in demo mode).
 - **One-click launcher** — `start.ps1` / `start.bat` create `.venv`, install `requirements.txt` and start the desktop app, passing arguments through. `start-hidden.vbs` does the same double-click with no console window or popup: it runs the venv's `pythonw -m crkwraith` hidden (or `start.ps1` in a hidden PowerShell once to build the venv) and forwards arguments.
 - **Log export** — **report html** beside **run report** downloads the same report as `crk-report-<stamp>.html`
 (`GET /api/report?format=html`): a standalone dark page with a theme switch, an accent
@@ -117,10 +121,10 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.93.1.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.94.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts with the cookie icon, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The app opens in its own native window (WebView2). No browser tab and no fixed port. One window per PC: opening it again brings the open window back. The window size and position are remembered.
-4. Open the **App** card in Control and turn on `start with Windows` to start the app minimized with Windows (one HKCU Run value, no admin rights).
+4. Open the **App** card in Control: `start with Windows` starts the app minimized with Windows (one HKCU Run value, no admin rights), `close to tray` keeps the bot running when you click the X, `notify when a run ends` shows a tray message, `global hotkeys` turns on `Ctrl+Alt+S` / `Ctrl+Alt+P` / `Ctrl+Alt+O`, `always on top` pins the window and `open data folder` opens `%LOCALAPPDATA%\crk-wraith`.
 
 Settings, templates, reports and history live in `%LOCALAPPDATA%\crk-wraith`, outside the program folder. An update, reinstall or uninstall keeps them.
 
@@ -132,7 +136,7 @@ pip install -r requirements.txt
 python -m crkwraith --autoconnect
 ```
 
-`python -m crkwraith` opens the native desktop window when `pywebview` is installed (it is on Windows from `requirements.txt`). Use `--web` for the browser dashboard, `--no-browser` for a server with no window, `--background` to start minimized, or `--desktop` to force the window.
+`python -m crkwraith` opens the native desktop window when `pywebview` is installed (it is on Windows from `requirements.txt`). Use `--web` for the browser dashboard, `--no-browser` for a server with no window, `--background` to start minimized, `--no-tray` to skip the tray icon, or `--desktop` to force the window.
 
 1. MuMu 12 → **Settings → Other → ADB debugging** on. Keep the resolution fixed from now on.
 2. Run the command above. If the emulator is listening, the status pill turns **online** and the preview comes alive.
@@ -161,6 +165,14 @@ The launcher creates `.venv` on first run, installs `requirements.txt` and start
 ### Collect preset
 
 `presets/crk-collect.json` is a one-click collect loop for the daily pickups: 8 actions (`claim`, `confirm`, `ok`, `mail`, `fountain`, `balloon`, `wishes`, `trains`), a 180 s runtime cap and an 8-tick idle stop. Capture templates with those names (the mail icon, fountain, balloon, wish tree and trains), then load it from the preset picker in the Actions view.
+
+### Arena preset
+
+`presets/crk-arena.json` is the arena ticket loop: 8 actions (`claim`, `confirm`, `ok`, `arena`, `refresh`, `fight`, `skip`, `next`), `stop_template` `tickets-empty` (the out-of-tickets dialog ends the run), `quiet_template` `battle` (the fight animation is an expected idle screen), a 300 s runtime cap and a 10-tick idle stop. Capture templates with those names (the arena button, refresh, fight, skip and next), then load it from the preset picker.
+
+### Guild preset
+
+`presets/crk-guild.json` is the guild check-in and battle loop: 9 actions (`claim`, `confirm`, `ok`, `guild`, `checkin`, `battle`, `start`, `skip`, `done`), `stop_template` `guild-done` (the "already done" screen ends the run), `quiet_template` `battle`, a 300 s runtime cap and a 10-tick idle stop. Capture templates with those names (guild, check-in, guild battle, start, skip, done), then load it from the preset picker.
 
 ### Config profiles
 
@@ -543,6 +555,7 @@ dashboard has the same steps and a copy button.
 ```
 python -m crkwraith [--host 127.0.0.1] [--port 8791] [--home DIR]
                     [--demo] [--routine] [--autoconnect] [--no-browser]
+                    [--desktop] [--web] [--background] [--no-tray]
                     [--profile NAME]
                     [--doctor] [--adb PATH] [--adb-port 16384] [--version]
 ```
@@ -556,6 +569,10 @@ python -m crkwraith [--host 127.0.0.1] [--port 8791] [--home DIR]
 | `--routine` | Demo device with the full farm routine; seeds its templates and config on a fresh home. Implies demo. |
 | `--autoconnect` | Try `127.0.0.1:16384` on startup. |
 | `--no-browser` | Do not open the browser. |
+| `--desktop` | Open the native desktop window (default when pywebview is installed). |
+| `--web` | Serve the browser dashboard instead of the desktop window. |
+| `--background` | Start the desktop window minimized (used by start with Windows). |
+| `--no-tray` | Do not show the tray icon (desktop window only). |
 | `--profile` | Load a saved profile from `<home>/profiles/` on startup, before `--autoconnect`. A name that fails to load logs an error and the server still starts (so you can pick another profile from the dashboard). |
 | `--doctor` | Run diagnostics, print the report, exit — 1 when any row is `fail`, 0 otherwise. Never starts the server. The dashboard's Control → Doctor card runs the same sweep; in demo mode the emulator row is skipped. |
 | `--adb` | Path to `adb.exe` for this run, overriding detection (sets `CRK_WRAITH_ADB`, so the doctor, the server and `--autoconnect` all use it). |
@@ -575,6 +592,10 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | GET | `/` | Dashboard (`web/index.html`) |
 | GET | `/assets/{asset}` | `style.css`, `app.js` from `web/` |
 | GET | `/api/state` | Version, device, engine stats, templates, config (`no-store`) |
+| GET | `/api/app` | Desktop app info: version, mode, data folder, saved window, autostart and the `desktop` block (tray state, toggles, hotkey line, keys another app owns) |
+| POST | `/api/app/autostart` | `{enabled}` — turn start with Windows on or off (HKCU Run value, no admin rights) → app info; 400 when Windows refuses it, 422 on a bad body |
+| POST | `/api/app/settings` | `{close_to_tray?, notify_run_end?, hotkeys?, on_top?}` — save the desktop settings to `config/app.json` and apply them → app info; 400 when nothing to change, 422 on a bad body |
+| POST | `/api/app/open-folder` | Open the data folder in File Explorer → `{opened}`; 400 in demo mode or outside Windows |
 | GET | `/api/adb` | Detected adb path and whether one was found |
 | GET | `/api/update?check=false` | `{version, changelog, latest, update_available, url, checked, error, download_url, checksum_url, asset, size, digest, installer_url, installer_asset, installer_size, installer_digest, installer_checksum_url, via, updater}`; `check=true` asks GitHub `releases/latest` (4 s timeout, errors returned in `error`); the asset URLs, sizes and API digests come from the release assets, and when the API fails the releases page redirect supplies the tag |
 | POST | `/api/update/apply` | Start the auto-update in the background (`updater.apply()`): `{ok, state, latest, message, error}`; progress shows in `GET /api/update` and `/api/state` `updater` |
@@ -643,10 +664,16 @@ crk-wraith/
 │  ├─ demo.py        Synthetic 1280×720 screen with scene transitions
 │  ├─ events.py      Ring-buffer log
 │  ├─ routine.py     RoutineDevice, routine config/templates and the end-to-end proof checks
-│  └─ cli.py         argparse (--doctor, --adb, --demo, --routine, --profile …) + uvicorn
+│  ├─ desktop.py     native window: pywebview, ephemeral local server, window memory, tray wiring, close to tray
+│  ├─ tray.py        native Windows tray icon and global hotkeys (Shell_NotifyIconW, RegisterHotKey)
+│  ├─ app_settings.py config/app.json: close to tray, run end notify, hotkeys, always on top
+│  ├─ autostart.py   start with Windows: one HKCU Run value, read-back check, memory backend for demo
+│  ├─ window_state.py config/window.json: saved size, position and maximized
+│  ├─ single_instance.py one window per PC: Windows mutex per data folder, pid lock fallback
+│  └─ cli.py         argparse (--doctor, --adb, --demo, --routine, --profile, --no-tray …) + uvicorn
 ├─ web/              index.html · style.css · app.js  (no build step)
 ├─ docs/             ARCHITECTURE.md · TEMPLATE_GUIDE.md
-├─ presets/          crk-farm.json (starter outline) · crk-daily.json (scheduled daily loop)
+├─ presets/          crk-farm.json (starter outline) · crk-daily.json (scheduled daily loop) · crk-collect.json · crk-arena.json · crk-guild.json
 ├─ docs/renders/     dark 1920x1080 and 1366x768 renders (control, actions, rgb)
 ├─ tools/            crk_speed.lua, demo_server.py, seed_demo.py, routine_check.py, ui_check.py, render_dashboard.py
 ├─ start.ps1         Windows launcher: venv, install, run
@@ -664,12 +691,13 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 783 tests
+python -m pytest -q   # 803 tests
 ```
 
-783 tests across fifty-one files:
+803 tests across fifty-two files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round194.py` | 20 | app settings defaults/normalise/round-trip, tray menu/tooltip/notify helpers, Win32 struct sizes and icon, tray start off Windows, window control show/hide/on top/quit, `/api/app` desktop block, `/api/app/settings` 200/400/422 and log lines, settings applied to window and tray, `/api/app/open-folder` demo 400 and Windows open, desktop tray wiring (open, start, pause, stop), close to tray cancels the close and quit destroys, closing without tray or setting, run end notify only when hidden and only for run end events, tray skipped in demo and with `--no-tray`, CLI `--no-tray`, arena and guild presets, App card UI hooks, ui_check coverage, research note, version and docs |
 | `tests/test_round193.py` | 20 | autostart command for exe and source, memory backend, fail-closed writes, window state defaults/clamp/round-trip/corrupt file, single-instance file lock and Windows mutex, desktop restores and saves window state through events, second launch wakes the window, startup error log and box, desktop main reports errors and honors `--web`, CLI desktop default and flags, `/api/app` and `/api/app/autostart` 200/400/422 and log lines, App card UI hooks, thirteen dailies, today goal bar shows 1% for small progress, collect preset, icon and build hooks, ui_check coverage, research note, version and docs |
 | `tests/test_round192.py` | 16 | `stop_at_daily_goal` config, `stop_kind` mapping, engine stops at the goal with the `stopped` event, toggle off / below goal / broken taps callable keep running, state wires `taps_today`, engine delete one run keeps the others and the journal, state delete route 200/404/422 and log line, delete UI hooks, reset countdown hooks, thirteen items with fountain, balloon, bounties and wishes, `/` shortcut and Esc clear, `_goal_tick` sends once without the dashboard, stop at goal UI hooks, ui_check coverage, research note, version and docs |
 | `tests/test_round191.py` | 13 | game reset daily checklist (00:00 KST / 15:00 UTC, local reset time, thirteen items with friend gifts, fountain, balloon, bounties and wishes), log search hooks and CSS layer, `daily_goal` webhook config/payload/once-per-day/restart/subscription, today summary keys unchanged, daily goal UI hooks and toast, ui_check coverage, research note, version and docs |
@@ -719,7 +747,7 @@ python -m pytest -q   # 783 tests
 
 ```pwsh
 python tools/routine_check.py      # full farm routine through the real engine, no window
-python tools/ui_check.py          # 441 end-to-end checks in headless Chromium, no window
+python tools/ui_check.py          # 451 end-to-end checks in headless Chromium, no window
 python tools/render_dashboard.py  # writes docs/renders/*.png at 1920x1080, 1440x900, 1366x768, 1280x800 and 390x844
 ```
 
@@ -846,6 +874,18 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.94.0 changes
+
+- **Tray icon** — `crkwraith/tray.py` adds a native Windows tray icon (a hidden Win32 window with `Shell_NotifyIconW`, no pystray and no new package). Left click opens the window; right click shows the menu: open CRK Wraith, start or stop engine, pause or resume, quit. The tooltip follows the engine state and the icon comes back after Explorer restarts. `--no-tray` starts the desktop window without it.
+- **Close to tray** — clicking the X hides the window and the bot keeps running; the tray menu **quit** and the updater exit hook really close the app. A second launch wakes the hidden window. The App card has a `close to tray` toggle (on by default).
+- **Global hotkeys** — `Ctrl+Alt+S` start or stop, `Ctrl+Alt+P` pause or resume and `Ctrl+Alt+O` show the window, registered with `RegisterHotKey` on the tray window. The App card has a `global hotkeys` toggle and shows `in use by another app: …` when Windows refuses a key.
+- **Run end notify** — a tray balloon when a run ends on its own (`stopped`, `failure_limit`, `daily_goal`) while the window is hidden or minimized. The App card has a `notify when a run ends` toggle.
+- **Always on top** — the App card `always on top` toggle keeps the window above other windows (`window.on_top`).
+- **Open data folder** — a button in the App card opens the data folder in File Explorer (`POST /api/app/open-folder`; refused in demo mode).
+- **App settings** — `config/app.json` (`crkwraith/app_settings.py`) keeps `close_to_tray`, `notify_run_end`, `hotkeys` and `on_top`, saved atomically through `POST /api/app/settings`. `GET /api/app` returns a `desktop` block with the tray state, the toggles, the hotkey line and the keys another app owns.
+- **Arena and guild presets** — `presets/crk-arena.json` (8 actions: claim, confirm, ok, arena, refresh, fight, skip, next; stop template `tickets-empty`, quiet template `battle`) and `presets/crk-guild.json` (9 actions: claim, confirm, ok, guild, checkin, battle, start, skip, done; stop template `guild-done`, quiet template `battle`).
+- **Tests** — `tests/test_round194.py` (20 tests); 803 tests across fifty-two files. Research note: [docs/research/round-1.94.0.md](docs/research/round-1.94.0.md).
 
 ## What 1.93.1 changes
 
