@@ -440,7 +440,7 @@ def test_desktop_wires_the_title_thread(monkeypatch, tmp_path):
 def test_ui_hooks_for_round_1100():
     html = _html()
     for hook in ('id="palette"', 'id="paletteInput"', 'id="paletteList"', 'id="mumuTips"',
-                 'id="appTrayHint"', 'id="dailyPill">0/16<', "MuMu tips for low CPU",
+                 'id="appTrayHint"', 'id="dailyPill">0/17<', "MuMu tips for low CPU",
                  "green dot running", "amber dot paused"):
         assert hook in html, hook
     js = _js()
@@ -472,9 +472,9 @@ def test_daily_checklist_has_sixteen_items_with_wafflephone_and_workshop():
     end = js.index("];", start)
     block = js[start:end]
     items = [line.strip() for line in block.splitlines() if line.strip().startswith("['")]
-    assert len(items) == 16, items
+    assert len(items) == 17, items
     order = [item.split("'")[1] for item in items]
-    assert order == ["login", "energy", "quests", "shop", "gifts", "wafflephone", "workshop", "guild", "arena",
+    assert order == ["login", "energy", "quests", "pass", "shop", "gifts", "wafflephone", "workshop", "guild", "arena",
                      "battle", "event", "fountain", "balloon", "bounties", "super", "wishes"]
     assert "['wafflephone', 'wafflephone daily gifts']," in block
     assert "['workshop', 'gift workshop crafts']," in block
@@ -490,9 +490,9 @@ def test_ui_check_covers_round_1100():
         "device card lists MuMu low CPU tips",
         "app card explains the tray icon dots",
         '"ctrl + enter", "ctrl + s", "ctrl + k", "r", "p", "f", "s", "u", "/", "?", "esc"',
-        "all sixteen ticked",
-        "0/16",
-        "2 of 16 done · 14 left",
+        "all seventeen ticked",
+        "0/17",
+        "2 of 17 done · 15 left",
         "wafflephone daily gifts",
         "gift workshop crafts",
     ):
@@ -506,13 +506,13 @@ def test_render_script_has_palette_and_tips():
 
 
 def test_research_note_and_docs_for_1_100_0():
-    assert __version__ == "1.101.0"
-    assert 'version = "1.101.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.102.0"
+    assert 'version = "1.102.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.100.0" in changelog and "Command palette" in changelog
     assert "Tray icon" in changelog and "Window title" in changelog
-    assert BUNDLED[0]["version"] == "1.101.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.101.0", "1.100.0", "1.99.0", "1.98.0"]
+    assert BUNDLED[0]["version"] == "1.102.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.102.0", "1.101.0", "1.100.0", "1.99.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.94.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -522,9 +522,9 @@ def test_research_note_and_docs_for_1_100_0():
     for source in ("mumuplayer.com", "learn.microsoft.com", "cookierun.wiki", "pywebview"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.101.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.102.0.exe" in readme
     assert "What 1.100.0 changes" in readme
     assert "docs/research/round-1.100.0.md" in readme
-    assert "1.101.0" in readme
+    assert "1.102.0" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "1.101.0" in agents
+    assert "1.102.0" in agents

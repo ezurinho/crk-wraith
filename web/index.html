@@ -195,6 +195,8 @@
                 <button class="btn sm ghost" id="btnCheckTpl" title="score every template on the current frame">check templates</button>
                 <button class="btn sm ghost" id="btnTapMode" title="click the screen to tap the emulator (Esc cancels)">tap screen</button>
                 <button class="btn sm ghost" id="btnSwipeMode" title="drag on the screen to swipe the emulator (Esc cancels)">swipe screen</button>
+                <button class="btn sm ghost" id="btnBackKey" title="send the Android back key to the emulator (closes menus and popups)">back</button>
+                <button class="btn sm ghost" id="btnHomeKey" title="send the Android home key to the emulator">home</button>
                 <button class="btn sm" id="btnCapture">
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v4H3M17 3v4h4M7 21v-4H3M17 21v-4h4"/></svg>
                   <span id="btnCaptureLabel">Capture template</span>
@@ -272,9 +274,11 @@
               <div class="scan-list" id="scanList" hidden></div>
               <div class="mumu-row">
                 <button class="btn sm ghost" id="btnMumuInstances" title="find MuMu instances with MuMuManager">find MuMu</button>
+                <button class="btn sm ghost" id="btnMumuCpu" title="read each running instance's settings and check the low CPU tips">low CPU check</button>
                 <span class="muted" id="mumuHint">find MuMu instances and their ADB ports</span>
               </div>
               <div class="scan-list" id="mumuList" hidden></div>
+              <div class="mumu-cpu" id="mumuCpu" hidden></div>
               <details class="mumu-tips" id="mumuTips">
                 <summary>MuMu tips for low CPU</summary>
                 <ul class="mumu-tips-list">
@@ -425,7 +429,7 @@
                 <div class="card-title">Daily checklist <span class="muted">— resets every day, saved on this PC</span></div>
                 <div class="card-tools">
                   <span class="daily-reset" id="dailyReset"></span>
-                  <span class="pill" id="dailyPill">0/16</span>
+                  <span class="pill" id="dailyPill">0/17</span>
                   <button class="btn sm ghost" id="btnDailyReset" type="button" title="clear every check for today">reset</button>
                 </div>
               </div>

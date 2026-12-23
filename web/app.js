@@ -2220,6 +2220,34 @@
     }).join('');
   }
 
+  /* ── 1.102.0: low CPU check through MuMuManager settings ─────── */
+  function renderMumuCpu(rows) {
+    const box = $('#mumuCpu');
+    if (!box) return;
+    if (!rows.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = rows.map((row) => {
+      const name = esc(row.name || `MuMu ${row.index}`);
+      const info = row.info || {};
+      const bits = [];
+      if (info.performance) bits.push(`performance ${esc(info.performance)}`);
+      if (info.cpu) bits.push(`cpu ${esc(info.cpu)}`);
+      if (info.memory) bits.push(`mem ${esc(info.memory)} GB`);
+      if (info.fps) bits.push(`fps ${esc(info.fps)}`);
+      if (info.resolution) bits.push(esc(info.resolution));
+      const tips = (row.checks || []).map((c) => `<span class="mumu-tip${c.on ? ' on' : ''}" title="${c.on ? 'on' : `turn it on in MuMu settings → ${esc(c.where)}`}">${c.on ? '✓' : '✕'} ${esc(c.label)}</span>`).join('');
+      const err = row.error ? `<span class="mumu-cpu-err">${esc(row.error)}</span>` : '';
+      const pill = row.total ? `<span class="pill${row.score === row.total ? ' ok' : ''}">${row.score}/${row.total} tips</span>` : '';
+      return `<div class="mumu-cpu-row"><div class="mumu-cpu-head"><b>${name}</b>${pill}</div>`
+        + (bits.length ? `<div class="mumu-cpu-info muted">${bits.join(' · ')}</div>` : '')
+        + (tips ? `<div class="mumu-cpu-tips">${tips}</div>` : '') + err + '</div>';
+    }).join('');
+  }
+
   async function waitForMumu(index, name) {
     const hint = $('#mumuHint');
     for (let i = 0; i < 10; i += 1) {
@@ -2255,6 +2283,7 @@
     try {
       const data = await api('/api/mumu/instances');
       renderMumuList(data);
+      renderMumuCpu([]);
       const rows = data.instances || [];
       if (!rows.length) {
         hint.textContent = data.error ? `MuMu instances: ${data.error}` : 'no MuMu instances found';
@@ -2267,6 +2296,47 @@
     } catch (err) {
       hint.textContent = `MuMu instances failed: ${err.message}`;
       toast(`MuMu instances failed: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+      btn.disabled = false;
+    }
+  });
+
+  if ($('#btnMumuCpu')) $('#btnMumuCpu').addEventListener('click', async () => {
+    const btn = $('#btnMumuCpu');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    const hint = $('#mumuHint');
+    hint.hidden = false;
+    hint.textContent = 'reading MuMu settings…';
+    try {
+      const data = await api('/api/mumu/instances');
+      renderMumuList(data);
+      const running = (data.instances || []).filter((r) => r.state === 'running');
+      if (!running.length) {
+        renderMumuCpu([]);
+        hint.textContent = data.error ? `MuMu instances: ${data.error}` : 'no running MuMu instance to check';
+        toast('no running MuMu instance to check', 'err');
+        return;
+      }
+      const rows = await Promise.all(running.map(async (r) => {
+        const name = r.name || `MuMu ${r.index}`;
+        try {
+          const res = await api(`/api/mumu/settings?index=${encodeURIComponent(r.index)}`);
+          return { ...res, name };
+        } catch (err) {
+          return { index: r.index, name, checks: [], score: 0, total: 0, info: {}, error: err.message };
+        }
+      }));
+      renderMumuCpu(rows);
+      const on = rows.reduce((n, r) => n + Number(r.score || 0), 0);
+      const total = rows.reduce((n, r) => n + Number(r.total || 0), 0);
+      hint.textContent = `low CPU tips: ${on}/${total} on across ${rows.length} running instance(s)`;
+      toast(`low CPU tips: ${on}/${total} on`, on === total ? 'ok' : 'err');
+    } catch (err) {
+      hint.textContent = `low CPU check failed: ${err.message}`;
+      toast(`low CPU check failed: ${err.message}`, 'err');
     } finally {
       delete btn.dataset.busy;
       btn.disabled = false;
@@ -2305,6 +2375,7 @@
         toast(`closed ${name}`, 'ok');
         const data = await api('/api/mumu/instances');
         renderMumuList(data);
+        renderMumuCpu([]);
         hint.textContent = `closed ${name} — press start to open it again`;
       } catch (err) {
         hint.textContent = `could not close ${name}: ${err.message}`;
@@ -2946,6 +3017,24 @@
     if (state.swipeMode) exitCanvas();
     else startSwipeMode();
   });
+
+  /* ── 1.102.0: back and home keys ─────────────────────────────── */
+  async function sendKey(key, btnSel) {
+    const btn = $(btnSel);
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    try {
+      await api('/api/device/key', { method: 'POST', body: { key } });
+      toast(`${key} key sent`, 'ok');
+    } catch (err) {
+      toast(`${key} key failed: ${err.message}`, 'err');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  if ($('#btnBackKey')) $('#btnBackKey').addEventListener('click', () => sendKey('back', '#btnBackKey'));
+  if ($('#btnHomeKey')) $('#btnHomeKey').addEventListener('click', () => sendKey('home', '#btnHomeKey'));
 
   $('#tplName').addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter' && !canvasMode()) startCapture();
@@ -4945,6 +5034,7 @@
     ['login', 'login reward + mail'],
     ['energy', 'spend energy below cap'],
     ['quests', 'daily quests'],
+    ['pass', 'kingdom pass missions'],
     ['shop', 'free shop pulls'],
     ['gifts', 'friend gifts'],
     ['wafflephone', 'wafflephone daily gifts'],
@@ -5245,7 +5335,10 @@
       { label: 'auto connect', hint: '', run: () => clickIf('#btnAutoConnect') },
       { label: 'scan the MuMu ports', hint: '', run: () => clickIf('#btnScanPorts') },
       { label: 'find MuMu instances', hint: '', run: () => clickIf('#btnMumuInstances') },
+      { label: 'check MuMu low CPU settings', hint: '', run: () => clickIf('#btnMumuCpu') },
       { label: 'open the game', hint: '', run: () => clickIf('#btnOpenGame') },
+      { label: 'press the back key', hint: '', run: () => clickIf('#btnBackKey') },
+      { label: 'press the home key', hint: '', run: () => clickIf('#btnHomeKey') },
       { label: 'probe the current frame', hint: '', run: () => clickIf('#btnProbe') },
       { label: 'save the config', hint: 'ctrl + s', run: () => clickIf('#btnSaveConfig') },
       { label: 'reset the draft', hint: '', run: () => clickIf('#btnResetDraft') },

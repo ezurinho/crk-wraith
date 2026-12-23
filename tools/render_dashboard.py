@@ -149,6 +149,8 @@ def main() -> int:
                     if tag in ("1920x1080", "390x844"):
                         page.click("#btnMumuInstances")
                         page.wait_for_function("() => document.querySelectorAll('#mumuList .mumu-pick').length === 3", timeout=8000)
+                        page.click("#btnMumuCpu")
+                        page.wait_for_function("() => document.querySelectorAll('#mumuCpu .mumu-cpu-row').length === 2", timeout=8000)
                         page.click("#mumuTips summary")
                         page.wait_for_timeout(150)
                         device_card = page.locator(".device-card")

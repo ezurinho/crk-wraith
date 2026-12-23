@@ -4,7 +4,8 @@ MuMuManager ships with MuMu Player 12 (V4.0.0.3179 and up) and knows every
 instance: its index, name, state and ADB port. ``info -v all`` prints JSON,
 ``control -v N launch`` starts an instance (optionally with an app package),
 ``control -v N restart`` and ``control -v N shutdown`` restart or close it,
-and ``adb -v N`` prints the ADB port. Every call runs hidden (no console
+``setting -v N -a`` prints the instance settings (performance, display, disk,
+sound) and ``adb -v N`` prints the ADB port. Every call runs hidden (no console
 window) and never raises: a missing tool or a bad answer comes back as an
 error string the dashboard can show.
 """
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -22,6 +24,12 @@ REL_PATHS = (
 )
 DRIVES = ("C:", "D:", "E:")
 CONTROL_ACTIONS = ("restart", "shutdown")
+LOW_CPU_TIPS = (
+    ("system_disk_readonly", "read-only system disk", "disk sharing → read-only system disk"),
+    ("dynamic_adjust_frame_rate", "dynamic frame rate", "display → dynamic frame rate"),
+    ("system_volume_close", "system sound off", "sound → turn off system sound"),
+)
+_SETTING_LINE_RE = re.compile(r'^"([^"]+)"\s*:\s*"(.*)",?$')
 
 
 def _decode(data: bytes) -> str:
@@ -183,3 +191,113 @@ def demo_instances(started: set[str] | None = None, closed: set[str] | None = No
             row.update({"port": 16384 + 32 * int(row["index"]), "running": True, "android": True,
                         "state": "running", "player_state": "start_finished"})
     return rows
+
+
+def parse_settings(text: str) -> dict:
+    """Read the JSON from ``MuMuManager setting -v N -a`` into a flat key/value dict."""
+    raw = (text or "").strip()
+    if not raw:
+        return {}
+    data = None
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start >= 0 and end > start:
+        try:
+            data = json.loads(raw[start:end + 1])
+        except ValueError:
+            data = None
+    if isinstance(data, dict):
+        out: dict[str, str] = {}
+        for key, value in data.items():
+            if isinstance(value, (dict, list)):
+                continue
+            if isinstance(value, bool):
+                out[str(key)] = "true" if value else "false"
+            else:
+                out[str(key)] = str(value).strip()
+        return out
+    out = {}
+    for line in raw.splitlines():
+        match = _SETTING_LINE_RE.match(line.strip())
+        if match:
+            out[match.group(1)] = match.group(2).strip()
+    return out
+
+
+def read_settings(index: int | str, manager: str | None = None, timeout: float = 8.0) -> dict:
+    """Read one MuMu instance's settings. Returns {manager, index, settings, error}."""
+    path = manager if manager is not None else find_manager()
+    if not path:
+        return {"manager": "", "index": str(index), "settings": {}, "error": "MuMuManager not found"}
+    code, text = _run([path, "setting", "-v", str(index), "-a"], timeout=timeout)
+    settings = parse_settings(text)
+    if not settings and code != 0:
+        detail = text.splitlines()[-1] if text else f"exit code {code}"
+        return {"manager": path, "index": str(index), "settings": {}, "error": f"MuMuManager failed: {detail}"}
+    return {"manager": path, "index": str(index), "settings": settings, "error": ""}
+
+
+def _num_text(value) -> str:
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    try:
+        number = float(text)
+    except ValueError:
+        return text
+    if number.is_integer():
+        return str(int(number))
+    return f"{number:g}"
+
+
+def low_cpu_report(settings: dict | None) -> dict:
+    """Check the low CPU tips against one instance's settings and summarize the rest."""
+    data = settings if isinstance(settings, dict) else {}
+    checks = []
+    for key, label, where in LOW_CPU_TIPS:
+        value = str(data.get(key, "")).strip().lower()
+        checks.append({"key": key, "label": label, "where": where, "on": value == "true"})
+    score = sum(1 for check in checks if check["on"])
+    width = _num_text(data.get("resolution_width.custom", ""))
+    height = _num_text(data.get("resolution_height.custom", ""))
+    resolution = f"{width}x{height}" if width and height else str(data.get("resolution_mode", "") or "").strip()
+    info = {
+        "performance": str(data.get("performance_mode", "") or "").strip(),
+        "cpu": _num_text(data.get("performance_cpu.custom", "")),
+        "memory": _num_text(data.get("performance_mem.custom", "")),
+        "fps": _num_text(data.get("max_frame_rate", "")),
+        "resolution": resolution,
+    }
+    return {"checks": checks, "score": score, "total": len(checks), "info": info}
+
+
+def demo_settings(index: int | str) -> dict:
+    """Fake settings for --demo: the main instance misses two tips, the alt has all three on."""
+    key = str(index)
+    base = {
+        "performance_mode": "middle",
+        "performance_cpu.custom": "4",
+        "performance_mem.custom": "6.000000",
+        "max_frame_rate": "60",
+        "dynamic_adjust_frame_rate": "false",
+        "system_disk_readonly": "true",
+        "system_volume_close": "false",
+        "resolution_mode": "tablet.1",
+        "resolution_width.custom": "1600.000000",
+        "resolution_height.custom": "900.000000",
+    }
+    if key == "1":
+        base.update({
+            "player_name": "farm alt",
+            "performance_mode": "low",
+            "performance_cpu.custom": "2",
+            "performance_mem.custom": "4.000000",
+            "max_frame_rate": "30",
+            "dynamic_adjust_frame_rate": "true",
+            "system_volume_close": "true",
+        })
+    elif key == "2":
+        base.update({"player_name": "guild alt"})
+    else:
+        base.update({"player_name": "MuMu 12"})
+    return base

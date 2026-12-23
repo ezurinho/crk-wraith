@@ -96,6 +96,10 @@ class SwipeBody(BaseModel):
     ms: int = 300
 
 
+class KeyBody(BaseModel):
+    key: str = "back"
+
+
 class MacroBody(BaseModel):
     name: str
     steps: list[dict]
@@ -296,6 +300,16 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         except AdbError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    @app.post("/api/device/key")
+    def api_device_key(body: KeyBody) -> dict:
+        """Send one Android navigation key (back or home); refused while the engine is running."""
+        try:
+            return state.device_key(body.key)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AdbError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
     @app.get("/api/frame")
     def api_frame() -> Response:
         try:
@@ -333,6 +347,13 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
     @app.get("/api/mumu/instances")
     def api_mumu_instances() -> dict:
         return state.mumu_instances()
+
+    @app.get("/api/mumu/settings")
+    def api_mumu_settings(index: int = 0) -> dict:
+        try:
+            return state.mumu_settings(index)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/api/mumu/launch")
     def api_mumu_launch(body: MumuLaunchBody) -> dict:

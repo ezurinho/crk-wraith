@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.102.0 — 2026-12-23
+
+### Added
+
+- **Low CPU check** — **low CPU check** next to **find MuMu** in the Device card reads `MuMuManager.exe setting -v N -a` for every running instance and shows one row per instance (`#mumuCpu`): a `N/3 tips` pill, the info line (`performance middle · cpu 4 · mem 6 GB · fps 60 · 1600x900`) and `✓` / `✕` for the three low CPU tips (`read-only system disk`, `dynamic frame rate`, `system sound off`); a missing tip carries a title that says where to turn it on (`turn it on in MuMu settings → display → dynamic frame rate`). `mumu.LOW_CPU_TIPS`, `mumu.parse_settings(text)` (JSON with a log line before it, or `"key": "value"` lines), `mumu.read_settings(index)` → `{manager, index, settings, error}`, `mumu.low_cpu_report(settings)` → `{checks, score, total, info}`, `mumu.demo_settings(index)` (main instance misses two tips, alt has all three on). `AppState.mumu_settings(index)` and `GET /api/mumu/settings?index=N` → `{index, settings, checks, score, total, info, error, demo}`; 400 on a bad index, 422 on a bad query. The hint reads `low CPU tips: 4/6 on across 2 running instance(s)`; closing an instance clears the panel.
+- **Back and home keys** — the live screen tools row has **back** and **home** buttons next to **tap screen** and **swipe screen**. `adb.KEY_CODES = {"back": 4, "home": 3}`; `Device.keyevent(key)` runs `input keyevent 4` / `3`; `DemoDevice.keyevent` records the key; `AppState.device_key(key)` refuses while the engine is running (a manual pause lets it through) and logs `manual key back` / `manual key home` at tap level; `POST /api/device/key` with `{key}` (400 on a bad key or no device, 502 on adb failure). Toasts `back key sent` / `home key sent`; the command palette has `press the back key` and `press the home key`.
+- **Kingdom Pass daily** — the daily checklist has seventeen items: `['pass', 'kingdom pass missions']` sits right after `daily quests` (the Kingdom Pass daily board has 6 missions worth 400 Mission Points and resets at midnight GMT+9); `#dailyPill` starts at `0/17`.
+
+### Changed
+
+- **Dashboard** — `.mumu-cpu`, `.mumu-cpu-row`, `.mumu-cpu-head`, `.mumu-cpu-info`, `.mumu-cpu-tips`, `.mumu-tip` (`.on` in teal) and `.mumu-cpu-err`; `#btnMumuCpu`, `#mumuCpu`, `#btnBackKey`, `#btnHomeKey`; `#dailyPill` starts at `0/17`.
+- **Docs** — `docs/research/round-1.102.0.md` (MuMuManager `setting` keys and real output shape, MuMuManager CLI Menu parser, Android `KeyEvent` codes, Kingdom Pass daily missions and 7.12 patch notes), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round1102.py` adds 16 tests (931 tests across sixty files): settings JSON and line parsing, `read_settings` args and errors, the low CPU report checks and info, demo settings, demo and real `mumu_settings` with logs, the settings route with 400 and 422, `Device.keyevent` args and errors, the demo device keys, `device_key` demo with logs and refusals, the key route, UI hooks, seventeen dailies with the Kingdom Pass row, ui_check coverage, the render script low CPU check, research note and docs.
+- Version pins move to 1.102.0; the bundled changelog adds 1.102.0 and drops 1.95.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned). The daily checklist pins move from 16 to 17 items.
+
 ## 1.101.0 — 2026-12-23
 
 ### Added

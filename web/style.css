@@ -1985,3 +1985,13 @@ select.input option { background: var(--panel); color: var(--text); }
 .weekly-title { font-size: 12px; font-weight: 600; color: var(--text); }
 .weekly-block .daily-line { margin: 0 0 6px; }
 .weekly-block .daily-bar { margin-bottom: 10px; }
+
+/* ── 1.102.0: low CPU check, back and home keys ───────────────── */
+.mumu-cpu { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.mumu-cpu-row { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); display: flex; flex-direction: column; gap: 4px; }
+.mumu-cpu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.mumu-cpu-info { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.mumu-cpu-tips { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; }
+.mumu-tip { color: var(--muted); }
+.mumu-tip.on { color: var(--teal); }
+.mumu-cpu-err { font-size: 11.5px; color: var(--red); }
