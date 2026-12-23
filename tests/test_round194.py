@@ -104,9 +104,10 @@ class _FakeTray:
         self.applied = []
         _FakeTray.instances.append(self)
 
-    def set_handlers(self, on_open=None, on_toggle=None, on_pause=None, on_quit=None, on_routine=None):
+    def set_handlers(self, on_open=None, on_toggle=None, on_pause=None, on_quit=None, on_routine=None,
+                     on_finish=None):
         self.handlers = {"open": on_open, "toggle": on_toggle, "pause": on_pause, "quit": on_quit,
-                         "routine": on_routine}
+                         "routine": on_routine, "finish": on_finish}
 
     def set_state_fn(self, fn):
         self.state_fn = fn
@@ -164,7 +165,7 @@ def test_app_settings_defaults_normalise_and_round_trip(tmp_path):
     assert app_settings.load_app_settings(tmp_path) == app_settings.DEFAULTS
     assert app_settings.normalise({"close_to_tray": 0, "on_top": "yes", "junk": True}) == {
         "close_to_tray": False, "notify_run_end": True, "notify_sound": False, "hotkeys": True,
-        "on_top": True, "skipped_version": ""}
+        "on_top": True, "connect_on_start": True, "skipped_version": ""}
     assert app_settings.normalise(None) == app_settings.DEFAULTS
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "app.json").write_text("{not json", encoding="utf-8")
@@ -179,7 +180,7 @@ def test_app_settings_defaults_normalise_and_round_trip(tmp_path):
 def test_tray_pure_helpers():
     assert tray.supported() == (os.name == "nt")
     labels = [item["label"] for item in tray.menu_items(False, False)]
-    assert labels == ["open CRK Wraith", "", "run routine once", "start engine", "pause", "", "quit"]
+    assert labels == ["open CRK Wraith", "", "run routine once", "start engine", "pause", "finish run", "", "quit"]
     running = {item["id"]: item for item in tray.menu_items(True, True) if item["id"]}
     assert running[tray.MENU_TOGGLE]["label"] == "stop engine"
     assert running[tray.MENU_ROUTINE]["enabled"] is False
@@ -197,8 +198,8 @@ def test_tray_pure_helpers():
         "daily goal reached", "daily tap goal reached (400/400 taps)")
     assert tray.notify_text("stopped", "", 0, 0.0) == ("run finished", "0 taps")
     text = tray.hotkey_text()
-    assert "Ctrl+Alt+S" in text and "Ctrl+Alt+P" in text and "Ctrl+Alt+O" in text
-    assert [item["name"] for item in tray.HOTKEYS] == ["start_stop", "pause", "show", "routine"]
+    assert "Ctrl+Alt+S" in text and "Ctrl+Alt+P" in text and "Ctrl+Alt+F" in text and "Ctrl+Alt+O" in text
+    assert [item["name"] for item in tray.HOTKEYS] == ["start_stop", "pause", "show", "routine", "finish"]
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows only")
@@ -564,17 +565,17 @@ def test_research_note_exists():
 
 
 def test_version_and_docs_for_1_94_0():
-    assert __version__ == "1.97.0"
-    assert 'version = "1.97.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.98.0"
+    assert 'version = "1.98.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.94.0" in changelog and "Tray icon" in changelog and "Global hotkeys" in changelog
     assert "Arena and guild presets" in changelog
-    assert BUNDLED[0]["version"] == "1.97.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.97.0", "1.96.0", "1.95.0", "1.94.0"]
+    assert BUNDLED[0]["version"] == "1.98.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.98.0", "1.97.0", "1.96.0", "1.95.0"]
     assert len(BUNDLED) == 12
     assert any(e["version"] == "1.77.0" for e in BUNDLED) and any(e["version"] == "1.74.0" for e in BUNDLED)
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.97.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.98.0.exe" in readme
     assert "What 1.94.0 changes" in readme
     assert "docs/research/round-1.94.0.md" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")

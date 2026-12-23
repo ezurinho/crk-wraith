@@ -129,6 +129,9 @@ def main(argv: list[str] | None = None) -> int:
             state.connect()
         except Exception as exc:
             state.log.error(str(exc))
+    elif not state.demo and state.app_settings.get("connect_on_start", True):
+        # 1.98.0: try the last MuMu port in the background so the window opens already connected
+        threading.Thread(target=state.auto_connect, name="crk-autoconnect", daemon=True).start()
 
     if not is_loopback_host(args.host):
         warning = f"warning: --host {args.host} exposes the dashboard beyond this PC (the API has no auth)"

@@ -37,6 +37,8 @@ STOP_FRAME_RE = re.compile(r"^stop-\d{8}-\d{6}-\d{3}(?:-\d+)?\.png$")
 STOP_FRAME_KEY_RE = re.compile(r"^stop-(\d{8}-\d{6}-\d{3})(?:-(\d+))?\.png$")
 SCHEDULE_TICK_S = 0.25             # how often the scheduler thread checks the clock
 SCHEDULE_RETRY_S = 30.0            # wait before retrying a routine that could not start
+SCHEDULE_FIELDS = ("schedule_enabled", "schedule_every_min", "schedule_max_runs", "schedule_times",
+                   "schedule_window_start", "schedule_window_end", "schedule_days", "schedule_profile")
 
 
 def _stop_frame_key(path: Path) -> tuple[str, int]:
@@ -342,6 +344,28 @@ class AppState:
             raise StateError(f"no profile named {clean}")
         return self._apply_saved_config(target, "profile", clean)
 
+    def _load_schedule_profile(self, name: str) -> None:
+        """Load a saved profile for a scheduled run; the live schedule settings stay as they are."""
+        clean = self.profile_name(name)
+        target = self._profiles_dir() / f"{clean}.json"
+        if not target.is_file():
+            raise StateError(f"no profile named {clean}")
+        try:
+            cfg = Config.from_json(json.loads(target.read_text(encoding="utf-8")))
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            raise StateError(f"profile {clean} is unreadable: {exc}") from exc
+        with self._lock:
+            old = self.config
+            for field in SCHEDULE_FIELDS:
+                setattr(cfg, field, getattr(old, field))
+            self._save_active(cfg)
+            self.config = cfg
+            engine = self.engine
+        self._sync_fullauto_after_config(old, cfg)
+        if engine is not None:
+            engine.reset_state()
+        self.log.info(f"schedule: profile {clean} loaded — {len(cfg.actions)} actions, tick {cfg.tick_ms} ms")
+
     def _preset_dirs(self) -> list[tuple[str, Path]]:
         """Bundled presets shipped beside the package, then `<home>/presets` (same name: home wins)."""
         root = Path(__file__).resolve().parent.parent / "presets"
@@ -415,6 +439,17 @@ class AppState:
         self._remember_port(port)
         self.log.info(f"connected to {device.serial} — {width}x{height}")
         return self.snapshot()["device"]
+
+    def auto_connect(self) -> bool:
+        """Try the last MuMu port (or 16384) once at startup; never raises."""
+        if self.demo:
+            return False
+        try:
+            self.connect()
+        except Exception as exc:
+            self.log.warn(f"auto connect failed: {exc}")
+            return False
+        return True
 
     def last_port(self) -> int | None:
         """The MuMu port that last connected on this home folder, or None."""
@@ -896,6 +931,13 @@ class AppState:
                         if engine is not None and device is not None and getattr(device, "connected", False):
                             should_start = True
         if should_start:
+            with self._lock:
+                profile = str(getattr(self.config, "schedule_profile", "") or "")
+            if profile:
+                try:
+                    self._load_schedule_profile(profile)
+                except StateError as exc:
+                    self.log.warn(f"schedule: profile {profile} not loaded — {exc}")
             try:
                 self.engine_run_routine()
                 with self._sched_lock:
@@ -1476,6 +1518,7 @@ class AppState:
                 "hotkeys_failed": list(self.hotkeys_failed),
                 "hotkeys_text": tray.hotkey_text(),
                 "on_top": bool(self.app_settings["on_top"]),
+                "connect_on_start": bool(self.app_settings.get("connect_on_start", True)),
                 "window_open": bool(getattr(self.window_ctl, "visible", False)),
             },
         }

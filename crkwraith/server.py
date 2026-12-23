@@ -128,6 +128,7 @@ class AppSettingsBody(BaseModel):
     notify_sound: bool | None = None
     hotkeys: bool | None = None
     on_top: bool | None = None
+    connect_on_start: bool | None = None
     skipped_version: str | None = None
 
 

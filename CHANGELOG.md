@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.98.0 — 2026-12-23
+
+### Added
+
+- **Tray and hotkey finish** — the tray menu gains `finish run` (becomes `cancel finish` while armed, gray while idle) and the new global hotkey `Ctrl+Alt+F` toggles it; the tray tooltip shows `finishing · N taps` and the App card hint lists the hotkey. `desktop.engine_state()` reports `finishing` and `desktop.finish_run()` calls `state.engine_finish(...)` (logs `tray finish failed: …` on error).
+- **Schedule profile** — `schedule_profile` (default blank): pick a saved profile in the schedule section (`#cfgScheduleProfile`); before each automatic run the app loads that profile and keeps the live schedule settings (enabled, every, times, max runs, window, days, profile), so a morning profile and an evening profile can share one schedule. Missing or unreadable profiles log `schedule: profile <name> not loaded — …` and the run goes on with the current config. Logs `schedule: profile <name> loaded — N actions, tick X ms`.
+- **Connect on start** — new App card toggle (`connect_on_start` in `config/app.json`, default on): when the app opens (desktop or web) it tries the last MuMu port (or 16384) in a background thread, so the window opens already connected; a failure logs `auto connect failed: …` and never blocks the start. `--autoconnect` still connects before the window opens.
+- **Dashboard keys** — `p` pauses or resumes the engine and `f` toggles finish this run (same as the buttons); the `?` shortcut list names both.
+
+### Changed
+
+- **App card** — seven toggles (adds `connect on start`) and the hotkey hint lists `Ctrl+Alt+F finish`.
+- **Actions view** — `profile for scheduled runs` select in the schedule section.
+- **What's new card** — `#view-control { overflow-anchor: none; }` stops the browser from scrolling the page down when the card shows after the first paint, so the banner stays in view on open.
+- **Docs** — `docs/research/round-1.98.0.md` (CRK December 16 update notice, Fluffer AutoClicker schedules and profiles, Multi Auto Clicker, Microsoft notification area guidance, BlueCaster and OpenVPN connect-on-start patterns), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round198.py` adds 14 tests (866 tests across fifty-six files): tray finish menu/tooltip/hotkey/handlers, desktop finish toggle, schedule profile config round trip, schedule tick loads the profile and keeps schedule settings, missing and blank profile, connect on start setting/route/auto_connect/cli hook, UI hooks, ui_check coverage, research note and docs.
+- Version pins move to 1.98.0; the bundled changelog adds 1.98.0 and drops 1.91.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.97.0 — 2026-12-23
 
 ### Added

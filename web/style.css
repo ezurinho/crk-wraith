@@ -1948,3 +1948,6 @@ select.input option { background: var(--panel); color: var(--text); }
 #btnFinish.fin { border-color: var(--accent-line); color: var(--amber); background: var(--amber-soft); }
 .tpl-rec { color: var(--muted); }
 .tpl-rec:hover { color: var(--amber); }
+
+/* ── 1.98.0: what's new card shows after the first paint ──────── */
+#view-control { overflow-anchor: none; }

@@ -45,13 +45,14 @@ TRAY_UID = 1
 TIMER_ID = 1
 TIMER_MS = 2000
 
-MENU_OPEN, MENU_TOGGLE, MENU_PAUSE, MENU_QUIT, MENU_ROUTINE = 1, 2, 3, 4, 5
+MENU_OPEN, MENU_TOGGLE, MENU_PAUSE, MENU_QUIT, MENU_ROUTINE, MENU_FINISH = 1, 2, 3, 4, 5, 6
 
 HOTKEYS = (
     {"id": 1, "name": "start_stop", "label": "Ctrl+Alt+S", "vk": 0x53},
     {"id": 2, "name": "pause", "label": "Ctrl+Alt+P", "vk": 0x50},
     {"id": 3, "name": "show", "label": "Ctrl+Alt+O", "vk": 0x4F},
     {"id": 4, "name": "routine", "label": "Ctrl+Alt+R", "vk": 0x52},
+    {"id": 5, "name": "finish", "label": "Ctrl+Alt+F", "vk": 0x46},
 )
 HOTKEY_MODS = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT
 
@@ -63,10 +64,11 @@ def supported() -> bool:
 
 def hotkey_text() -> str:
     """One line for the App card: what each global hotkey does."""
-    return "Ctrl+Alt+S start / stop · Ctrl+Alt+P pause · Ctrl+Alt+R run routine · Ctrl+Alt+O show window"
+    return ("Ctrl+Alt+S start / stop · Ctrl+Alt+P pause · Ctrl+Alt+F finish · "
+            "Ctrl+Alt+R run routine · Ctrl+Alt+O show window")
 
 
-def menu_items(running: bool, paused: bool) -> list[dict]:
+def menu_items(running: bool, paused: bool, finishing: bool = False) -> list[dict]:
     """Tray menu rows: id 0 is a separator, enabled False draws the row gray."""
     return [
         {"id": MENU_OPEN, "label": "open CRK Wraith", "enabled": True},
@@ -74,16 +76,19 @@ def menu_items(running: bool, paused: bool) -> list[dict]:
         {"id": MENU_ROUTINE, "label": "run routine once", "enabled": not running},
         {"id": MENU_TOGGLE, "label": "stop engine" if running else "start engine", "enabled": True},
         {"id": MENU_PAUSE, "label": "resume" if paused else "pause", "enabled": bool(running)},
+        {"id": MENU_FINISH, "label": "cancel finish" if finishing else "finish run", "enabled": bool(running)},
         {"id": 0, "label": "", "enabled": False},
         {"id": MENU_QUIT, "label": "quit", "enabled": True},
     ]
 
 
 def tooltip_text(running: bool, paused: bool, taps: int = 0, today: int | None = None,
-                 goal: int | None = None) -> str:
+                 goal: int | None = None, finishing: bool = False) -> str:
     """Tray tooltip: the app name, the engine state and today's taps in a few words."""
     if running and paused:
         state = "paused"
+    elif running and finishing:
+        state = f"finishing · {int(taps)} taps"
     elif running:
         state = f"running · {int(taps)} taps"
     else:
@@ -251,6 +256,7 @@ class TrayIcon:
         self.on_pause = None
         self.on_quit = None
         self.on_routine = None
+        self.on_finish = None
         self.state_fn = None
         self.hotkeys_enabled = True
         self.hotkeys_failed: list[str] = []
@@ -266,12 +272,14 @@ class TrayIcon:
         self._hotkeys_done = threading.Event()
 
     # -- public API ----------------------------------------------------
-    def set_handlers(self, on_open=None, on_toggle=None, on_pause=None, on_quit=None, on_routine=None) -> None:
+    def set_handlers(self, on_open=None, on_toggle=None, on_pause=None, on_quit=None, on_routine=None,
+                     on_finish=None) -> None:
         self.on_open = on_open
         self.on_toggle = on_toggle
         self.on_pause = on_pause
         self.on_quit = on_quit
         self.on_routine = on_routine
+        self.on_finish = on_finish
 
     def set_state_fn(self, fn) -> None:
         """fn() -> {"running": bool, "paused": bool, "taps": int} for the menu and tooltip."""
@@ -335,7 +343,8 @@ class TrayIcon:
         today = state.get("today")
         goal = state.get("goal")
         tip = tooltip_text(bool(state.get("running")), bool(state.get("paused")), int(state.get("taps") or 0),
-                           None if today is None else int(today), None if goal is None else int(goal))
+                           None if today is None else int(today), None if goal is None else int(goal),
+                           bool(state.get("finishing")))
         if tip == self._last_tip:
             return
         self._last_tip = tip
@@ -430,7 +439,8 @@ class TrayIcon:
 
     def _show_menu(self, hwnd) -> None:
         state = self._state()
-        items = menu_items(bool(state.get("running")), bool(state.get("paused")))
+        items = menu_items(bool(state.get("running")), bool(state.get("paused")),
+                           bool(state.get("finishing")))
         menu = user32.CreatePopupMenu()
         if not menu:
             return
@@ -458,6 +468,8 @@ class TrayIcon:
             self._call(self.on_toggle)
         elif cmd == MENU_PAUSE:
             self._call(self.on_pause)
+        elif cmd == MENU_FINISH:
+            self._call(self.on_finish)
         elif cmd == MENU_QUIT:
             self._call(self.on_quit)
 
@@ -473,6 +485,8 @@ class TrayIcon:
                 self._call(self.on_open)
             elif item["name"] == "routine":
                 self._call(self.on_routine)
+            elif item["name"] == "finish":
+                self._call(self.on_finish)
             return
 
     def _wndproc_impl(self, hwnd, msg, wparam, lparam):

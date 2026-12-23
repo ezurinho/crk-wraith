@@ -326,6 +326,7 @@ class Config:
     schedule_window_start: str = ""       # "HH:MM"; blank = any time (window needs both ends)
     schedule_window_end: str = ""
     schedule_days: str = "1234567"        # ISO weekdays the schedule may fire on; 1=Mon .. 7=Sun
+    schedule_profile: str = ""            # saved profile loaded before each automatic run (blank = current config)
     webhook_url: str = ""                 # http(s) URL for run events; blank = off
     webhook_events: list[str] = field(default_factory=lambda: list(DEFAULT_WEBHOOK_EVENTS))
     event_name: str = ""                  # current in-game event name shown on the event card; blank = none
@@ -382,6 +383,11 @@ class Config:
             if point is not None:
                 recover_points.append(point)
         recover_points = recover_points[:4]
+        raw_profile = str(self.schedule_profile or "").strip()
+        try:
+            schedule_profile = sanitize_name(raw_profile) if raw_profile else ""
+        except ValueError:
+            schedule_profile = ""
         window_start = clean_hhmm(self.schedule_window_start, "schedule_window_start")
         window_end = clean_hhmm(self.schedule_window_end, "schedule_window_end")
         if bool(window_start) != bool(window_end):
@@ -437,6 +443,7 @@ class Config:
             schedule_window_start=window_start,
             schedule_window_end=window_end,
             schedule_days=clean_days(self.schedule_days),
+            schedule_profile=schedule_profile,
             webhook_url=webhook_url,
             webhook_events=webhook_events,
             event_name=str(self.event_name or "").strip()[:80],
@@ -491,6 +498,7 @@ class Config:
             "schedule_window_start": self.schedule_window_start,
             "schedule_window_end": self.schedule_window_end,
             "schedule_days": self.schedule_days,
+            "schedule_profile": self.schedule_profile,
             "webhook_url": self.webhook_url,
             "webhook_events": list(self.webhook_events),
             "event_name": self.event_name,
@@ -553,6 +561,7 @@ class Config:
             schedule_window_start=str(raw.get("schedule_window_start") or ""),
             schedule_window_end=str(raw.get("schedule_window_end") or ""),
             schedule_days=str(raw.get("schedule_days") or "1234567"),
+            schedule_profile=str(raw.get("schedule_profile") or ""),
             webhook_url=str(raw.get("webhook_url") or ""),
             webhook_events=(raw["webhook_events"] if "webhook_events" in raw else list(DEFAULT_WEBHOOK_EVENTS)),
             event_name=str(raw.get("event_name") or "")[:80],

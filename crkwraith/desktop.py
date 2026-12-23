@@ -322,9 +322,11 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
                 pass
             engine = getattr(state, "engine", None)
             if engine is None:
-                return {"running": False, "paused": False, "taps": 0, "today": today, "goal": goal}
+                return {"running": False, "paused": False, "finishing": False, "taps": 0,
+                        "today": today, "goal": goal}
             stats = engine.stats
-            return {"running": bool(stats.running), "paused": bool(stats.paused), "taps": int(stats.taps),
+            return {"running": bool(stats.running), "paused": bool(stats.paused),
+                    "finishing": bool(getattr(engine, "finishing", False)), "taps": int(stats.taps),
                     "today": today, "goal": goal}
 
         def toggle_engine():
@@ -358,6 +360,17 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
                 if log is not None:
                     log.warn(f"tray run routine failed: {exc}")
 
+        def finish_run():
+            info = engine_state()
+            if not info["running"]:
+                return
+            try:
+                state.engine_finish(not info.get("finishing"))
+            except Exception as exc:
+                log = getattr(state, "log", None)
+                if log is not None:
+                    log.warn(f"tray finish failed: {exc}")
+
         factory = tray_factory
         if factory is None and tray.supported() and not getattr(state, "demo", False) \
                 and not getattr(state, "no_tray", False):
@@ -367,7 +380,7 @@ def run_desktop(state, title: str = APP_TITLE, tray_factory=None) -> int:
                 candidate = factory(title=title, tooltip=tray.tooltip_text(False, False, 0))
                 candidate.set_handlers(on_open=ctl.show, on_toggle=toggle_engine,
                                        on_pause=pause_engine, on_quit=ctl.quit,
-                                       on_routine=run_routine_once)
+                                       on_routine=run_routine_once, on_finish=finish_run)
                 candidate.set_state_fn(engine_state)
                 candidate.hotkeys_enabled = bool(settings.get("hotkeys", True))
                 if candidate.start():

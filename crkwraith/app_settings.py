@@ -1,4 +1,4 @@
-"""Desktop app settings: tray, run end notify, sound, hotkeys, on top and skipped update.
+"""Desktop app settings: tray, run end notify, sound, hotkeys, on top, connect on start and skipped update.
 
 Saved in ``config/app.json`` next to the window memory. Every bool has a safe
 default and the skipped version is validated, so a missing or broken file never
@@ -16,6 +16,7 @@ DEFAULTS = {
     "notify_sound": False,
     "hotkeys": True,
     "on_top": False,
+    "connect_on_start": True,
     "skipped_version": "",
 }
 LABELS = {
@@ -24,6 +25,7 @@ LABELS = {
     "notify_sound": "run end sound",
     "hotkeys": "global hotkeys",
     "on_top": "always on top",
+    "connect_on_start": "connect on start",
     "skipped_version": "skipped update",
 }
 BOOL_KEYS = tuple(key for key, value in DEFAULTS.items() if isinstance(value, bool))
