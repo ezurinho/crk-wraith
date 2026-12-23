@@ -152,6 +152,8 @@ def main() -> int:
                         page.click("#btnMumuCpu")
                         page.wait_for_function("() => document.querySelectorAll('#mumuCpu .mumu-cpu-row').length === 2", timeout=8000)
                         page.click("#mumuTips summary")
+                        page.click('#mumuList .mumu-tools-toggle[data-index="0"]')
+                        page.wait_for_function("() => document.querySelectorAll('#mumuList .mumu-tools .mumu-tool').length === 3", timeout=8000)
                         page.wait_for_timeout(150)
                         device_card = page.locator(".device-card")
                         device_card.scroll_into_view_if_needed()

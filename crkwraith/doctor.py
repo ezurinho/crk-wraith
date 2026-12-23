@@ -131,6 +131,34 @@ def check_device(adb_path: str, port: int, cfg: Config) -> tuple[list[Check], De
                           "" if elapsed_ms < CAPTURE_WARN_MS else "slow capture will cap the tick rate"))
     except AdbError as exc:
         rows.append(Check("capture", "fail", str(exc), "test `adb exec-out screencap` by hand"))
+    screen_on = getattr(device, "screen_on", None)
+    stay_on = getattr(device, "stay_on", None)
+    if callable(screen_on):
+        try:
+            awake = screen_on()
+            stay = stay_on() if callable(stay_on) else None
+        except Exception as exc:
+            rows.append(Check("screen", "warn", f"screen read failed: {type(exc).__name__}: {exc}",
+                              "check `adb shell dumpsys power` by hand"))
+        else:
+            stay_text = "stay on" if stay else "stay off"
+            if awake is True:
+                rows.append(Check("screen", "ok", f"on \u00b7 {stay_text}"))
+            elif awake is False:
+                rows.append(Check("screen", "warn", f"off \u00b7 {stay_text}",
+                                  "press wake screen in the Device card"))
+            else:
+                rows.append(Check("screen", "warn", "state unreadable",
+                                  "check `adb shell dumpsys power` by hand"))
+    version_of = getattr(device, "package_version", None)
+    if callable(version_of):
+        package = cfg.require_package or "com.devsisters.ck"
+        version = version_of(package)
+        if version:
+            rows.append(Check("game", "ok", f"{package} {version}"))
+        else:
+            rows.append(Check("game", "warn", f"{package} not installed",
+                              "install Cookie Run: Kingdom on the emulator"))
     if cfg.require_package:
         try:
             package = device.foreground_package()

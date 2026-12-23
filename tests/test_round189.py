@@ -406,16 +406,16 @@ def test_fullauto_lost_window_check_is_not_duplicated():
 
 
 def test_version_and_docs_for_1_89_0():
-    assert __version__ == "1.104.0"
-    assert 'version = "1.104.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.105.0"
+    assert 'version = "1.105.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.89.0" in changelog and "Swipe" in changelog and "Macros" in changelog
-    assert BUNDLED[0]["version"] == "1.104.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.104.0", "1.103.0", "1.102.0", "1.101.0"]
+    assert BUNDLED[0]["version"] == "1.105.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.105.0", "1.104.0", "1.103.0", "1.102.0"]
     assert len(BUNDLED) == 12
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "POST | `/api/device/swipe`" in readme
-    assert "CRK-Wraith-Setup-1.104.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.105.0.exe" in readme
     assert "What 1.89.0 changes" in readme
     assert "swipe screen" in readme and "Macros" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")

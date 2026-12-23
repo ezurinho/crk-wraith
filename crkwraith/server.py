@@ -79,6 +79,15 @@ class MumuWindowBody(BaseModel):
     action: str = "hide"
 
 
+class MumuToolBody(BaseModel):
+    index: int = 0
+    name: str = "top_most"
+
+
+class StayOnBody(BaseModel):
+    on: bool = True
+
+
 class TemplateBody(BaseModel):
     name: str
     png: str
@@ -335,6 +344,26 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         except AdbError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    @app.post("/api/device/wake")
+    def api_device_wake() -> dict:
+        """Wake the emulator screen and dismiss a lock screen that has no PIN."""
+        try:
+            return state.device_wake()
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AdbError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    @app.post("/api/device/stayon")
+    def api_device_stayon(body: StayOnBody) -> dict:
+        """Keep the emulator screen on while plugged in (`svc power stayon`)."""
+        try:
+            return state.device_stay_on(body.on)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except AdbError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+
     @app.get("/api/frame")
     def api_frame() -> Response:
         try:
@@ -419,6 +448,13 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
     def api_mumu_window(body: MumuWindowBody) -> dict:
         try:
             return state.mumu_window(body.index, body.action)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/mumu/tool")
+    def api_mumu_tool(body: MumuToolBody) -> dict:
+        try:
+            return state.mumu_tool(body.index, body.name)
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

@@ -158,6 +158,8 @@ def main() -> int:
                 wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
                 check(page.inner_text("#devGame") == "7.12.0",
                       "device card shows the game version")
+                check(page.inner_text("#devPower") == "on" and not page.is_checked("#devStayOn"),
+                      "device card shows the screen power")
                 page.wait_for_timeout(1200)   # let the MJPEG feed paint
                 check(page.evaluate("() => localStorage.getItem('crk-theme')") == "dark", "dark theme is the default")
                 check(page.evaluate("() => getComputedStyle(document.body).backgroundColor") == "rgb(8, 10, 14)",
@@ -876,6 +878,27 @@ def main() -> int:
                           for ev in get_json(base, "/api/events?since=0")["events"]),
                       "restart game force-stops and opens the game again")
 
+                # ── 1.105.0: wake the screen and keep it on ──
+                page.click("#btnWakeScreen")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('screen woken'))")
+                check(any("screen woken" in ev["text"]
+                          for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "wake screen wakes the device and logs it")
+                page.locator("label:has(#devStayOn)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('keep screen on'))"
+                                 " && document.querySelector('#devStayOn').checked")
+                stay_on_state = get_json(base, "/api/state")["device"].get("stay_on") is True
+                page.locator("label:has(#devStayOn)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('keep screen off'))"
+                                 " && !document.querySelector('#devStayOn').checked")
+                stay_events = [ev["text"] for ev in get_json(base, "/api/events?since=0")["events"]]
+                check(stay_on_state and any("keep screen on: on" in text for text in stay_events)
+                      and any("keep screen on: off" in text for text in stay_events),
+                      "keep screen on toggles stay awake")
+
                 # ── 1.99.0: MuMu instances through MuMuManager ──
                 check(page.locator("#btnMumuInstances").count() == 1
                       and "find MuMu instances" in page.inner_text("#mumuHint"),
@@ -914,6 +937,30 @@ def main() -> int:
                 check(any("mumu: showing instance 0" in ev["text"]
                           for ev in get_json(base, "/api/events?since=0")["events"]),
                       "show shows the MuMu window again")
+                # ── 1.105.0: MuMu window tools (on top, fullscreen, mute) ──
+                check(page.locator("#mumuList .mumu-tools-toggle").count() == 2
+                      and page.get_attribute('#mumuList .mumu-tools-toggle[data-index="0"]', "title")
+                      == "window tools for MuMu 12 with MuMuManager",
+                      "running MuMu rows offer window tools")
+                page.click('#mumuList .mumu-tools-toggle[data-index="0"]')
+                wait_until(page, "() => document.querySelectorAll('#mumuList .mumu-tools .mumu-tool').length === 3")
+                tool_labels = [s.strip() for s in page.locator("#mumuList .mumu-tools .mumu-tool").all_inner_texts()]
+                check(tool_labels == ["on top", "fullscreen", "mute"]
+                      and page.get_attribute('#mumuList .mumu-tool[data-tool="top_most"]', "title")
+                      == "keep MuMu 12 on top with MuMuManager",
+                      "window tools list on top, fullscreen and mute")
+                page.click('#mumuList .mumu-tool[data-tool="top_most"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('on top: MuMu 12'))")
+                page.click('#mumuList .mumu-tool[data-tool="volume_mute"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('mute: MuMu 12'))")
+                tool_events = [ev["text"] for ev in get_json(base, "/api/events?since=0")["events"]]
+                check(any("mumu: tool top_most on instance 0" in text for text in tool_events)
+                      and any("mumu: tool volume_mute on instance 0" in text for text in tool_events),
+                      "window tools call MuMuManager and log it")
+                page.click('#mumuList .mumu-tools-toggle[data-index="0"]')
+                wait_until(page, "() => document.querySelectorAll('#mumuList .mumu-tools').length === 0")
                 # ── 1.102.0: low CPU check reads MuMu settings ──
                 check(page.locator("#btnMumuCpu").count() == 1
                       and page.get_attribute("#btnMumuCpu", "title").startswith("read each running instance"),
@@ -1359,6 +1406,8 @@ def main() -> int:
                 saved_cfg = get_json(base, "/api/config")
                 check(saved_cfg["start_delay_s"] == 2 and saved_cfg["launch_on_start"] is True,
                       "start delay and launch game on start save in the config")
+                check(page.is_checked("#cfgWakeOnStart") and saved_cfg.get("wake_on_start") is True,
+                      "wake screen on start is on by default")
                 page.click('.nav-btn[data-view="control"]')
                 wait_until(page, "() => document.querySelector('#view-control').classList.contains('active')")
                 launches_before = sum(1 for ev in get_json(base, "/api/events?since=0")["events"]

@@ -262,6 +262,7 @@
                 <div class="kv"><span>serial</span><code id="devSerial">—</code></div>
                 <div class="kv"><span>screen</span><code id="devSize">—</code></div>
                 <div class="kv"><span>game version</span><code id="devGame">—</code></div>
+                <div class="kv"><span>power</span><code id="devPower">—</code></div>
                 <div class="kv" id="devErrorRow" hidden><span>last error</span><code id="devError">—</code></div>
               </div>
               <div class="row connect-row">
@@ -271,6 +272,12 @@
                 <button class="btn sm ghost" id="btnAutoConnect" title="scan the ports and connect to the first emulator that answers">auto</button>
                 <button class="btn sm ghost" id="btnOpenGame" title="open Cookie Run: Kingdom on the emulator">open game</button>
                 <button class="btn sm ghost" id="btnRestartGame" title="close Cookie Run: Kingdom and open it again">restart game</button>
+                <button class="btn sm ghost" id="btnWakeScreen" title="wake the emulator screen and dismiss the lock screen">wake screen</button>
+                <label class="toggle" title="keep the emulator screen on while plugged in (svc power stayon)">
+                  <input type="checkbox" id="devStayOn">
+                  <span class="track"></span>
+                  <span class="label">keep screen on</span>
+                </label>
               </div>
               <div class="muted scan-hint" id="scanHint" hidden></div>
               <div class="scan-list" id="scanList" hidden></div>
@@ -649,6 +656,11 @@
                   <input type="checkbox" id="cfgLaunchOnStart">
                   <span class="track"></span>
                   <span class="label">launch game on start</span>
+                </label>
+                <label class="toggle field-toggle" title="wake the emulator screen and dismiss the lock screen when the engine starts">
+                  <input type="checkbox" id="cfgWakeOnStart">
+                  <span class="track"></span>
+                  <span class="label">wake screen on start</span>
                 </label>
                 <span class="muted">runs the open game command before the first tick</span>
               </div>

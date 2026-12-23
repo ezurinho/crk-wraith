@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.105.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "wake screen button and keep screen on toggle in the Device card",
+            "wake screen on start: the engine wakes an asleep emulator before the first tick",
+            "MuMu window tools: on top, fullscreen and mute from the instance row",
+        ],
+    },
+    {
         "version": "1.104.0",
         "date": "2026-12-23",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "find MuMu instances with MuMuManager: connect to a running one or start a stopped one",
             "connect on start asks MuMuManager for the running port and keeps trying while it boots",
             "taskbar progress for the daily goal or max runtime, next run in the tray tooltip, Ctrl+S saves",
-        ],
-    },
-    {
-        "version": "1.98.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "finish this run from the tray menu or Ctrl+Alt+F; the tooltip shows finishing",
-            "schedule profile: load a saved profile before each automatic run; the schedule stays",
-            "connect on start, plus p pause and f finish keys in the dashboard",
         ],
     },
     {
