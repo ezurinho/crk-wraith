@@ -156,6 +156,8 @@ def main() -> int:
                 page.goto(base + "/", wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
                 wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
+                check(page.inner_text("#devGame") == "7.12.0",
+                      "device card shows the game version")
                 page.wait_for_timeout(1200)   # let the MJPEG feed paint
                 check(page.evaluate("() => localStorage.getItem('crk-theme')") == "dark", "dark theme is the default")
                 check(page.evaluate("() => getComputedStyle(document.body).backgroundColor") == "rgb(8, 10, 14)",
@@ -535,16 +537,16 @@ def main() -> int:
                       and "skipped" not in page.inner_text("#updStatus"),
                       "unskip shows the newer release again")
                 page.unroute("**/api/update?check=1")
-                # ── daily checklist: seventeen dailies, saved on this PC, reset at the CRK reset ──
-                wait_until(page, "() => document.querySelectorAll('#dailyList .daily-item').length === 17")
-                check(page.inner_text("#dailyPill") == "0/17" and page.inner_text("#dailyLine") == "0 of 17 done · 17 left",
+                # ── daily checklist: eighteen dailies, saved on this PC, reset at the CRK reset ──
+                wait_until(page, "() => document.querySelectorAll('#dailyList .daily-item').length === 18")
+                check(page.inner_text("#dailyPill") == "0/18" and page.inner_text("#dailyLine") == "0 of 18 done · 18 left",
                       "daily checklist starts empty with the progress line")
                 labels = page.evaluate("() => [...document.querySelectorAll('#dailyList .daily-item')].map(b => b.textContent.trim())")
                 check("login reward + mail" in labels and "friend gifts" in labels and "guild check-in" in labels
                       and "event dailies" in labels and "fountain reward" in labels and "balloon expedition" in labels
                       and "wafflephone daily gifts" in labels and "gift workshop crafts" in labels
                       and "daily bounties" in labels and "super bounties" in labels and "wish tree" in labels
-                      and "kingdom pass missions" in labels,
+                      and "kingdom pass missions" in labels and "cookie alliance tickets" in labels,
                       "daily checklist lists the Cookie Run: Kingdom dailies")
                 reset_in = page.inner_text("#dailyReset")
                 check(reset_in.startswith("reset in ") and page.get_attribute("#dailyReset", "title")
@@ -552,9 +554,9 @@ def main() -> int:
                       f"daily card shows the countdown to the game reset ({reset_in})")
                 page.click('#dailyList .daily-item[data-item="login"]')
                 page.click('#dailyList .daily-item[data-item="energy"]')
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '2/17'")
-                check(page.inner_text("#dailyLine") == "2 of 17 done · 15 left", "ticking two items updates the progress line")
-                check(page.evaluate("() => document.querySelector('#dailyBar').style.width") == "12%",
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '2/18'")
+                check(page.inner_text("#dailyLine") == "2 of 18 done · 16 left", "ticking two items updates the progress line")
+                check(page.evaluate("() => document.querySelector('#dailyBar').style.width") == "11%",
                       "daily progress bar follows the ticked items")
                 check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true"
                       and "done" in page.get_attribute('#dailyList .daily-item[data-item="login"]', "class"),
@@ -570,19 +572,19 @@ def main() -> int:
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
                 wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
-                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '2/17'")
+                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '2/18'")
                 check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true",
                       "the checklist survives a reload")
                 page.evaluate("() => localStorage.setItem('crk-daily-v1', JSON.stringify({date: '2000-01-01', done: ['login', 'energy']}))")
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
-                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '0/17'")
-                check(page.inner_text("#dailyLine") == "0 of 17 done · 17 left",
+                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '0/18'")
+                check(page.inner_text("#dailyLine") == "0 of 18 done · 18 left",
                       "a checklist saved on an older date starts fresh today")
                 for item in ("login", "energy", "quests", "pass", "shop", "gifts", "wafflephone", "workshop", "guild", "arena",
-                             "battle", "event", "fountain", "balloon", "bounties", "super", "wishes"):
+                             "battle", "alliance", "event", "fountain", "balloon", "bounties", "super", "wishes"):
                     page.click(f'#dailyList .daily-item[data-item="{item}"]')
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '17/17'")
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '18/18'")
                 reset_text = page.evaluate("""() => {
                   const now = Date.now();
                   const d = new Date(now);
@@ -593,13 +595,13 @@ def main() -> int:
                   return `${p(r.getHours())}:${p(r.getMinutes())}`;
                 }""")
                 check(page.inner_text("#dailyLine") == f"all done today · next reset at {reset_text}",
-                      f"all seventeen ticked says all done today with the local reset time ({reset_text})")
+                      f"all eighteen ticked says all done today with the local reset time ({reset_text})")
                 check(page.get_attribute("#dailyLine", "title") == "Cookie Run: Kingdom resets at 00:00 KST (15:00 UTC)",
                       "the daily line explains the game reset time")
                 check(any("daily checklist complete" in text for text in page.locator(".toast").all_inner_texts()),
                       "completing the checklist shows a toast")
                 page.click("#btnDailyReset")
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '0/17'")
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '0/18'")
                 check(page.evaluate("() => JSON.parse(localStorage.getItem('crk-daily-v1')).done.length === 0"),
                       "reset clears today's checks")
                 # ── 1.101.0: weekly checklist resets on Monday 00:00 KST ──
@@ -888,6 +890,30 @@ def main() -> int:
                       "MuMu rows show the port and connect for running instances")
                 check(labels[2] == "guild alt · start",
                       "MuMu rows show start for stopped instances")
+                # ── 1.104.0: show or hide one MuMu window from its row ──
+                check(page.locator("#mumuList .mumu-window").count() == 2
+                      and page.inner_text('#mumuList .mumu-window[data-index="0"]') == "hide"
+                      and page.get_attribute('#mumuList .mumu-window[data-index="0"]', "title")
+                      == "hide MuMu 12 with MuMuManager",
+                      "running MuMu rows offer hide and show")
+                page.click('#mumuList .mumu-window[data-index="0"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('hiding MuMu 12'))"
+                                 " && document.querySelector('#mumuList .mumu-window[data-index=\"0\"]')"
+                                 ".textContent.trim() === 'show'")
+                check(page.get_attribute('#mumuList .mumu-window[data-index="0"]', "title")
+                      == "show MuMu 12 with MuMuManager"
+                      and any("mumu: hiding instance 0" in ev["text"]
+                              for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "hide hides the MuMu window and flips the button")
+                page.click('#mumuList .mumu-window[data-index="0"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('showing MuMu 12'))"
+                                 " && document.querySelector('#mumuList .mumu-window[data-index=\"0\"]')"
+                                 ".textContent.trim() === 'hide'")
+                check(any("mumu: showing instance 0" in ev["text"]
+                          for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "show shows the MuMu window again")
                 # ── 1.102.0: low CPU check reads MuMu settings ──
                 check(page.locator("#btnMumuCpu").count() == 1
                       and page.get_attribute("#btnMumuCpu", "title").startswith("read each running instance"),
@@ -947,6 +973,12 @@ def main() -> int:
                 check(any("cpu cap 50% for instance 0" in ev["text"]
                           for ev in get_json(base, "/api/events?since=0")["events"]),
                       "cpu cap calls MuMuManager downcpu and logs it")
+                page.click("#btnMumuCpu")
+                wait_until(page, "() => !document.querySelector('#btnMumuCpu').disabled"
+                                 " && document.querySelectorAll('#mumuCpu .mumu-cpu-row').length === 2")
+                check(page.input_value('#mumuCpu .mumu-cap[data-index="0"]') == "50"
+                      and get_json(base, "/api/mumu/settings?index=0").get("cap") == 50,
+                      "cpu cap is remembered after a new check")
                 page.select_option('#mumuCpu .mumu-cap[data-index="0"]', "100")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('cpu cap off for MuMu 12'))")

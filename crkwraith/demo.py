@@ -102,6 +102,7 @@ class DemoDevice:
         self.keys: list[str] = []
         self.launched = 0
         self.restarts = 0
+        self.game_version = "7.12.0"
         self._lock = threading.RLock()
         self._t0 = time.monotonic()
 
@@ -128,6 +129,9 @@ class DemoDevice:
         self.restarts += 1
         self.scene = "home"
         return "demo restart"
+
+    def package_version(self, package: str = "com.devsisters.ck") -> str:
+        return self.game_version if package == "com.devsisters.ck" else ""
 
     def capture(self, fast: bool = False) -> np.ndarray:
         with self._lock:

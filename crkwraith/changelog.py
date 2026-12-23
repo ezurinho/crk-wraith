@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.104.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "show or hide a MuMu window from its row in the Device card",
+            "game version in the Device card: see when Cookie Run: Kingdom updates",
+            "cookie alliance tickets in the daily checklist: eighteen dailies",
+        ],
+    },
+    {
         "version": "1.103.0",
         "date": "2026-12-23",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "finish this run from the tray menu or Ctrl+Alt+F; the tooltip shows finishing",
             "schedule profile: load a saved profile before each automatic run; the schedule stays",
             "connect on start, plus p pause and f finish keys in the dashboard",
-        ],
-    },
-    {
-        "version": "1.97.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "hidden window sleeps: the live preview and the polls stop in the tray, so the bot uses less CPU",
-            "finish button: let this run end on its own, then stay stopped instead of auto-restarting",
-            "recapture button on each template card replaces a crop from the live screen",
         ],
     },
     {

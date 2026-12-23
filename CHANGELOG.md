@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.104.0 — 2026-12-23
+
+### Added
+
+- **Show and hide MuMu window** — every running row in the Device card's MuMu list now has a **hide** / **show** button. `mumu.WINDOW_ACTIONS = ("show", "hide")`; `mumu.window_action(index, action, manager=None, timeout=8.0)` runs `MuMuManager.exe control -v N show_window` or `hide_window` hidden (`CREATE_NO_WINDOW`) and returns `(ok, detail)`; an unknown action returns `(False, "unknown action: …")`. `AppState.mumu_window(index, action)` checks the action (`StateError("action must be show or hide")`), logs `mumu: hiding instance N` / `mumu: showing instance N`, and raises `StateError` with the MuMuManager detail when the call fails. `POST /api/mumu/window` with `{index, action}` (400 on a bad index or action, 422 on a bad body). The button flips between `hide` and `show`; a restart, close or start clears the flag. The toast reads `hiding MuMu 12` or `showing MuMu 12`.
+- **Game version** — the Device card shows the installed Cookie Run: Kingdom version (`game version 7.12.0`). `Device.package_version(package)` runs `dumpsys package <package>` and reads `versionName=...` (`VERSION_RE`), returning `""` when the package is missing or adb fails. `AppState._read_game_version(device, package)` stores it on the device as `game_version`; `connect()` reads it after connecting and `device_restart_game()` reads it again after a restart. `snapshot()` adds `device.game_version`; the demo device reports `7.12.0`.
+- **Cookie Alliance daily** — the daily checklist has eighteen items: `['alliance', 'cookie alliance tickets']` sits right after `guild battle` (Alliance Tickets recharge every 12 hours and up to 2 more can be bought daily for 400 Crystals); `#dailyPill` starts at `0/18`.
+
+### Changed
+
+- **Dashboard** — `.mumu-item .mumu-window` (the hide/show button); `#devGame`; `#dailyPill` starts at `0/18`; the cpu cap select keeps the stored cap after a new low CPU check (`AppState._mumu_caps`, cleared on restart or close).
+- **Docs** — `docs/research/round-1.104.0.md` (MuMuManager `show_window` / `hide_window`, Android `dumpsys package` and `versionName`, Cookie Run Wiki Cookie Alliance tickets and the 7.12 patch notes), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round1104.py` adds 14 tests (962 tests across sixty-two files): `window_action` args and errors, demo and real `mumu_window` with logs and failures, the window route with 400 and 422, `package_version` parsing and errors, the demo device version, `connect` reading the version, the snapshot field, the restart refresh, the cpu cap memory and clear, UI hooks, eighteen dailies with the Cookie Alliance row, ui_check coverage, research note and docs.
+- Version pins move to 1.104.0; the bundled changelog adds 1.104.0 and drops 1.97.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned). The daily checklist pins move from 17 to 18 items.
+
 ## 1.103.0 — 2026-12-23
 
 ### Added
