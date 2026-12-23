@@ -37,6 +37,13 @@ def get_json(base: str, path: str) -> dict:
         return json.loads(res.read())
 
 
+def post_json(base: str, path: str, payload: dict) -> dict:
+    req = urllib.request.Request(base + path, data=json.dumps(payload).encode("utf-8"),
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=10) as res:
+        return json.loads(res.read())
+
+
 def wait_json(base: str, path: str, predicate, timeout: float = 8.0) -> dict:
     deadline = time.time() + timeout
     last: dict = {}
@@ -453,19 +460,23 @@ def main() -> int:
                       "update pill hides again when the check fails")
                 check(page.title() == "CRK Wraith", "the tab title goes back to normal when the check fails")
                 page.unroute("**/api/update?check=1")
-                # ── daily checklist: nine dailies, saved on this PC, reset at the CRK reset ──
-                wait_until(page, "() => document.querySelectorAll('#dailyList .daily-item').length === 9")
-                check(page.inner_text("#dailyPill") == "0/9" and page.inner_text("#dailyLine") == "0 of 9 done · 9 left",
+                # ── daily checklist: eleven dailies, saved on this PC, reset at the CRK reset ──
+                wait_until(page, "() => document.querySelectorAll('#dailyList .daily-item').length === 11")
+                check(page.inner_text("#dailyPill") == "0/11" and page.inner_text("#dailyLine") == "0 of 11 done · 11 left",
                       "daily checklist starts empty with the progress line")
                 labels = page.evaluate("() => [...document.querySelectorAll('#dailyList .daily-item')].map(b => b.textContent.trim())")
                 check("login reward + mail" in labels and "friend gifts" in labels and "guild check-in" in labels
-                      and "event dailies" in labels,
+                      and "event dailies" in labels and "fountain reward" in labels and "balloon expedition" in labels,
                       "daily checklist lists the Cookie Run: Kingdom dailies")
+                reset_in = page.inner_text("#dailyReset")
+                check(reset_in.startswith("reset in ") and page.get_attribute("#dailyReset", "title")
+                      == "time until the game resets (00:00 KST / 15:00 UTC)",
+                      f"daily card shows the countdown to the game reset ({reset_in})")
                 page.click('#dailyList .daily-item[data-item="login"]')
                 page.click('#dailyList .daily-item[data-item="energy"]')
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '2/9'")
-                check(page.inner_text("#dailyLine") == "2 of 9 done · 7 left", "ticking two items updates the progress line")
-                check(page.evaluate("() => document.querySelector('#dailyBar').style.width") == "22%",
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '2/11'")
+                check(page.inner_text("#dailyLine") == "2 of 11 done · 9 left", "ticking two items updates the progress line")
+                check(page.evaluate("() => document.querySelector('#dailyBar').style.width") == "18%",
                       "daily progress bar follows the ticked items")
                 check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true"
                       and "done" in page.get_attribute('#dailyList .daily-item[data-item="login"]', "class"),
@@ -481,18 +492,19 @@ def main() -> int:
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
                 wait_until(page, "() => document.querySelector('#deviceStatusText').textContent.includes('demo screen')")
-                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '2/9'")
+                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '2/11'")
                 check(page.get_attribute('#dailyList .daily-item[data-item="login"]', "aria-pressed") == "true",
                       "the checklist survives a reload")
                 page.evaluate("() => localStorage.setItem('crk-daily-v1', JSON.stringify({date: '2000-01-01', done: ['login', 'energy']}))")
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
-                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '0/9'")
-                check(page.inner_text("#dailyLine") == "0 of 9 done · 9 left",
+                wait_until(page, "() => document.querySelector('#dailyPill') && document.querySelector('#dailyPill').textContent === '0/11'")
+                check(page.inner_text("#dailyLine") == "0 of 11 done · 11 left",
                       "a checklist saved on an older date starts fresh today")
-                for item in ("login", "energy", "quests", "shop", "gifts", "guild", "arena", "battle", "event"):
+                for item in ("login", "energy", "quests", "shop", "gifts", "guild", "arena", "battle", "event",
+                             "fountain", "balloon"):
                     page.click(f'#dailyList .daily-item[data-item="{item}"]')
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '9/9'")
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '11/11'")
                 reset_text = page.evaluate("""() => {
                   const now = Date.now();
                   const d = new Date(now);
@@ -503,13 +515,13 @@ def main() -> int:
                   return `${p(r.getHours())}:${p(r.getMinutes())}`;
                 }""")
                 check(page.inner_text("#dailyLine") == f"all done today · next reset at {reset_text}",
-                      f"all nine ticked says all done today with the local reset time ({reset_text})")
+                      f"all eleven ticked says all done today with the local reset time ({reset_text})")
                 check(page.get_attribute("#dailyLine", "title") == "Cookie Run: Kingdom resets at 00:00 KST (15:00 UTC)",
                       "the daily line explains the game reset time")
                 check(any("daily checklist complete" in text for text in page.locator(".toast").all_inner_texts()),
                       "completing the checklist shows a toast")
                 page.click("#btnDailyReset")
-                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '0/9'")
+                wait_until(page, "() => document.querySelector('#dailyPill').textContent === '0/11'")
                 check(page.evaluate("() => JSON.parse(localStorage.getItem('crk-daily-v1')).done.length === 0"),
                       "reset clears today's checks")
                 page.keyboard.press("Escape")
@@ -525,7 +537,7 @@ def main() -> int:
                 wait_until(page, "() => !document.querySelector('#shortcutPanel').hidden")
                 rows = page.evaluate("() => [...document.querySelectorAll('#shortcutList .shortcut-row')]"
                                      ".map(r => r.querySelector('kbd').textContent)")
-                check(rows == ["ctrl + enter", "r", "s", "u", "?", "esc"],
+                check(rows == ["ctrl + enter", "r", "s", "u", "/", "?", "esc"],
                       f"shortcut panel lists every hotkey in order ({rows})")
                 check("run the routine once" in page.inner_text("#shortcutList"),
                       "shortcut rows say what each key does")
@@ -544,6 +556,17 @@ def main() -> int:
                 wait_until(page, "() => !document.querySelector('#updatePanel').hidden")
                 check(True, "the u key opens the update panel")
                 page.keyboard.press("Escape")
+                page.keyboard.press("/")
+                check(page.evaluate("() => document.activeElement && document.activeElement.id === 'logSearch'"),
+                      "the / key focuses the log search box")
+                page.fill("#logSearch", "mail")
+                page.keyboard.press("Escape")
+                check(page.evaluate("() => document.querySelector('#logSearch').value === ''"
+                                    " && !document.querySelector('#log').classList.contains('no-match')"),
+                      "Esc clears the log search")
+                page.keyboard.press("Escape")
+                check(page.evaluate("() => document.activeElement && document.activeElement.id !== 'logSearch'"),
+                      "a second Esc leaves the log search box")
 
                 # ── connect button: a server 400 shows the real reason in a toast ──
                 def connect_route(route):
@@ -1548,10 +1571,15 @@ def main() -> int:
                 toast_seq = page.evaluate(
                     "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
                     ".map(t => Number(t.dataset.seq || 0)))")
+                check(not page.is_checked("#cfgStopAtDailyGoal"), "stop at daily goal starts off")
+                page.locator("label:has(#cfgStopAtDailyGoal)").click()
                 page.fill("#cfgDailyGoal", "400")
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
                                  f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("daily_tap_goal") == 400 and c.get("stop_at_daily_goal") is True)
+                check(True, "stop at daily goal saves with the daily tap goal")
                 wait_until(page, "() => !document.querySelector('#todayGoalCell').hidden")
                 check(page.inner_text("#todayGoalText").endswith("/ 400 taps"),
                       f"a saved daily tap goal shows today progress ({page.inner_text('#todayGoalText')})")
@@ -1564,10 +1592,13 @@ def main() -> int:
                 toast_seq = page.evaluate(
                     "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
                     ".map(t => Number(t.dataset.seq || 0)))")
+                page.locator("label:has(#cfgStopAtDailyGoal)").click()
                 page.fill("#cfgDailyGoal", "0")
                 page.click("#btnSaveConfig")
                 wait_until(page, "() => Math.max(0, ...[...document.querySelectorAll('.toast')]"
                                  f".map(t => Number(t.dataset.seq || 0))) > {toast_seq}")
+                wait_json(base, "/api/config",
+                          lambda c: c.get("daily_tap_goal") == 0 and c.get("stop_at_daily_goal") is False)
                 wait_until(page, "() => document.querySelector('#todayGoalCell').hidden")
                 check(True, "goal 0 hides the today goal cell again")
 
@@ -1998,6 +2029,29 @@ def main() -> int:
                 page.set_viewport_size({"width": 1600, "height": 1000})
                 page.wait_for_timeout(150)
 
+                # ── delete one run: removes just that row, keeps the tagged run ──
+                before_runs = len(get_json(base, "/api/state")["engine"]["history"])
+                keep_run = get_json(base, "/api/state")["engine"]["history"][-1]
+                post_json(base, "/api/history/annotate",
+                          {"started_at": keep_run["started_at"], "ended_at": keep_run["ended_at"],
+                           "tag": "farm", "note": "boss cleared"})
+                wait_json(base, "/api/state",
+                          lambda s: any(r.get("tag") == "farm"
+                                        for r in (s.get("engine") or {}).get("history", [])))
+                page.locator("#runsBody .run-row").first.click()
+                wait_until(page, "() => !document.querySelector('#runDetail').hidden")
+                page.click("#btnDeleteRun")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('run deleted'))")
+                wait_json(base, "/api/state",
+                          lambda s: len((s.get("engine") or {}).get("history", [])) == before_runs - 1)
+                check(page.evaluate("() => document.querySelector('#runDetail').hidden"),
+                      "delete run closes the detail and removes the row")
+                check(page.locator("#runsBody .run-row").count() == before_runs - 1,
+                      "delete run keeps the other finished runs")
+                check(any(r.get("tag") == "farm" and r.get("note") == "boss cleared"
+                          for r in get_json(base, "/api/state")["engine"]["history"]),
+                      "delete run keeps the journaled run")
                 # clear history: the button drops the finished runs from memory and disk
                 page.click("#btnClearHistory")
                 wait_until(page, "() => document.querySelector('#runsBody').textContent.includes('no finished runs yet')")

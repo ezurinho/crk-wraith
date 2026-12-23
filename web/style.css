@@ -1896,3 +1896,7 @@ select.input option { background: var(--panel); color: var(--text); }
 @media (max-width: 560px) {
   .log-filters #logSearch { flex: 1 1 100%; max-width: none; margin-left: 0; }
 }
+
+/* ── 1.92.0: reset countdown, delete run, stop at daily goal ───── */
+.daily-reset { font-family: var(--mono); font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.run-detail-tools { display: flex; gap: 6px; align-items: center; }

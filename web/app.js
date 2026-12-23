@@ -521,7 +521,7 @@
     const options = ['<option value="">no tag</option>']
       .concat(RUN_TAGS.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`)).join('');
     box.hidden = false;
-    box.innerHTML = `<div class="run-detail-head"><span>run detail</span><button class="btn sm ghost" id="btnCloseRunDetail" title="close the run detail (Esc)">close</button></div>`
+    box.innerHTML = `<div class="run-detail-head"><span>run detail</span><span class="run-detail-tools"><button class="btn sm ghost danger" id="btnDeleteRun" title="delete this finished run from the history">delete run</button><button class="btn sm ghost" id="btnCloseRunDetail" title="close the run detail (Esc)">close</button></span></div>`
       + `<div class="run-detail-grid">${cells.map(([label, value]) =>
         `<div class="run-detail-cell"><span>${esc(label)}</span><b>${esc(value)}</b></div>`).join('')}</div>`
       + `<div class="run-journal" id="runJournal">`
@@ -534,6 +534,8 @@
     const tagSelect = $('#runTag');
     if (tagSelect) tagSelect.value = RUN_TAGS.includes(tag) ? tag : '';
     $('#btnCloseRunDetail').addEventListener('click', closeRunDetail);
+    const deleteBtn = $('#btnDeleteRun');
+    if (deleteBtn) deleteBtn.addEventListener('click', () => deleteRun(run, deleteBtn));
     const saveBtn = $('#btnSaveRunNote');
     if (saveBtn) saveBtn.addEventListener('click', () => saveRunAnnotation(run, saveBtn));
     const noteInput = $('#runNote');
@@ -543,6 +545,26 @@
         saveRunAnnotation(run, saveBtn);
       }
     });
+  }
+
+  async function deleteRun(run, btn) {
+    if (!btn || btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    try {
+      await api('/api/history/delete', {
+        method: 'POST',
+        body: { started_at: Number(run.started_at), ended_at: Number(run.ended_at) },
+      });
+      setPinned(runKey(run), false);
+      closeRunDetail();
+      toast('run deleted', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(`delete run failed: ${err.message}`, 'err');
+      delete btn.dataset.busy;
+      btn.disabled = false;
+    }
   }
 
   async function saveRunAnnotation(run, btn) {
@@ -2855,6 +2877,17 @@
 
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
+      const search = $('#logSearch');
+      if (search && document.activeElement === search) {
+        if (search.value) {
+          search.value = '';
+          logQuery = '';
+          applyLogSearch();
+        } else {
+          search.blur();
+        }
+        return;
+      }
       if ($('#runDetail') && !$('#runDetail').hidden) closeRunDetail();
       if (!$('#updatePanel').hidden) setUpdateOpen(false);
       if (!$('#shortcutPanel').hidden) setShortcutOpen(false);
@@ -2885,6 +2918,15 @@
     }
     if (ev.key === 'u') {
       setUpdateOpen($('#updatePanel').hidden);
+      return;
+    }
+    if (ev.key === '/') {
+      const search = $('#logSearch');
+      if (search && search.offsetParent) {
+        ev.preventDefault();
+        search.focus();
+        search.select();
+      }
       return;
     }
     if (ev.key === 'r') {
@@ -3170,6 +3212,7 @@
     $('#cfgAutoRestartWait').value = cfg.auto_restart_wait_s ?? 0;
     $('#cfgAutoRestartMax').value = cfg.auto_restart_max ?? 0;
     $('#cfgDailyGoal').value = cfg.daily_tap_goal ?? 0;
+    $('#cfgStopAtDailyGoal').checked = cfg.stop_at_daily_goal ?? false;
     $('#cfgScheduleEnabled').checked = cfg.schedule_enabled ?? false;
     $('#cfgScheduleEvery').value = cfg.schedule_every_min ?? 60;
     $('#cfgScheduleTimes').value = cfg.schedule_times ?? '';
@@ -3286,6 +3329,11 @@
     if (!state.draft) return;
     const n = Math.round(Number(ev.target.value || 0));
     state.draft.daily_tap_goal = Math.max(0, Math.min(1000000, n));
+    markDirty();
+  });
+  $('#cfgStopAtDailyGoal').addEventListener('change', (ev) => {
+    if (!state.draft) return;
+    state.draft.stop_at_daily_goal = ev.target.checked;
     markDirty();
   });
   $('#cfgScheduleEnabled').addEventListener('change', (ev) => { if (!state.draft) return; state.draft.schedule_enabled = ev.target.checked; markDirty(); });
@@ -4315,10 +4363,11 @@
   /* ── daily checklist (1.74.0) ─────────────────────────────────── */
   // The five-minute Cookie Run: Kingdom morning routine: login and mail,
   // spend energy below the cap, daily quests, free shop pulls, friend
-  // gifts, guild check-in, arena tickets, guild battle and event dailies.
-  // Cookie Run: Kingdom resets at 00:00 KST (15:00 UTC), so the checklist
-  // day and the reset time follow the game, not the PC clock. Local only:
-  // saved in localStorage with the game day, so a new day starts fresh.
+  // gifts, guild check-in, arena tickets, guild battle, event dailies,
+  // fountain reward and balloon expedition. Cookie Run: Kingdom resets at
+  // 00:00 KST (15:00 UTC), so the checklist day and the reset time follow
+  // the game, not the PC clock. Local only: saved in localStorage with the
+  // game day, so a new day starts fresh.
   const DAILY_KEY = 'crk-daily-v1';
   const CRK_RESET_UTC_HOUR = 15;
   const DAILY_ITEMS = [
@@ -4331,6 +4380,8 @@
     ['arena', 'arena tickets'],
     ['battle', 'guild battle'],
     ['event', 'event dailies'],
+    ['fountain', 'fountain reward'],
+    ['balloon', 'balloon expedition'],
   ];
   let dailyShownDay = '';
 
@@ -4346,6 +4397,21 @@
     const d = new Date(dailyResetAt(nowMs));
     const p = (n) => String(n).padStart(2, '0');
     return `${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
+  function dailyResetIn(nowMs) {
+    const raw = Number(nowMs);
+    const now = Number.isFinite(raw) && raw > 0 ? raw : Date.now();
+    return Math.max(0, dailyResetAt(now) - now);
+  }
+
+  function dailyResetInText(nowMs) {
+    const total = Math.floor(dailyResetIn(nowMs) / 60000);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    if (h > 0) return `reset in ${h}h ${m}m`;
+    if (m > 0) return `reset in ${m}m`;
+    return 'reset in <1m';
   }
 
   function dailyDay(nowMs) {
@@ -4387,6 +4453,13 @@
     return day;
   }
 
+  function paintDailyReset(nowMs) {
+    const el = $('#dailyReset');
+    if (!el) return;
+    el.textContent = dailyResetInText(nowMs);
+    el.title = 'time until the game resets (00:00 KST / 15:00 UTC)';
+  }
+
   function paintDaily(nowMs) {
     const list = $('#dailyList');
     if (!list) return;
@@ -4409,11 +4482,13 @@
     if (bar) bar.style.width = `${Math.round((day.done.length / DAILY_ITEMS.length) * 100)}%`;
     const card = $('#dailyCard');
     if (card) card.dataset.done = String(day.done.length);
+    paintDailyReset(nowMs);
   }
 
   function refreshDaily() {
     const today = dailyDay();
     if (today !== dailyShownDay) paintDaily();
+    else paintDailyReset();
   }
 
   if ($('#dailyList')) {
@@ -4438,6 +4513,7 @@
     ['r', 'run the routine once'],
     ['s', 'stop all actions'],
     ['u', 'toggle the update panel'],
+    ['/', 'search the log'],
     ['?', 'toggle this list'],
     ['esc', 'close panels, cancel crop / roi draw'],
   ];

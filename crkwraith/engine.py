@@ -33,6 +33,7 @@ STOP_KIND_RULES: tuple[tuple[str, str], ...] = (
     ("max runtime reached", "max_runtime"),
     ("stuck recovery exhausted", "stuck_exhausted"),
     ("failure limit reached", "failure_limit"),
+    ("daily tap goal reached", "daily_goal"),
 )
 
 
@@ -183,6 +184,7 @@ class Engine:
         on_event: Callable[[str, str, int, float, bool], None] | None = None,
         on_stop_frame: Callable[[np.ndarray, str], None] | None = None,
         history_path: Path | None = None,
+        taps_today: Callable[[], int] | None = None,
     ) -> None:
         self._hub = hub
         self._store = store
@@ -191,6 +193,7 @@ class Engine:
         self._rng = rng or random.Random()
         self._on_event = on_event              # (event, reason, taps, runtime_s, dry) for webhooks
         self._on_stop_frame = on_stop_frame    # (frame, reason) when a run stops on its own
+        self._taps_today = taps_today          # today's taps (history + live run) for stop_at_daily_goal
         self.stats = EngineStats()
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -372,6 +375,55 @@ class Engine:
                 target.pop("note", None)
             public = {**target, "action_counts": dict(target.get("action_counts", {}))}
             self._annotate_history_file(started, ended, target)
+            return public
+
+    def _delete_history_file(self, started: float, ended: float) -> None:
+        """Rewrite reports/runs.jsonl without the deleted run, preserving older file-only rows."""
+        path = self._history_path
+        if path is None:
+            return
+        try:
+            existing = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+            lines: list[str] = []
+            for line in existing:
+                text = line.strip()
+                if not text:
+                    continue
+                try:
+                    item = json.loads(text)
+                except ValueError:
+                    lines.append(line)
+                    continue
+                if isinstance(item, dict) and self._same_run(item, started, ended):
+                    continue
+                if isinstance(item, dict):
+                    lines.append(json.dumps(item, separators=(",", ":")))
+                else:
+                    lines.append(line)
+            tmp = path.with_suffix(".jsonl.tmp")
+            tmp.write_text(("\n".join(lines) + "\n") if lines else "", encoding="utf-8")
+            tmp.replace(path)
+        except OSError as exc:
+            self._log.warn(f"run not deleted from history ({exc})")
+
+    def delete_run(self, started_at: object, ended_at: object) -> dict | None:
+        """Remove one finished run from memory and reports/runs.jsonl; None when no run matches."""
+        try:
+            started = float(started_at)
+            ended = float(ended_at)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("run key must carry numeric started_at and ended_at") from exc
+        with self._lock:
+            target = None
+            for item in self._history:
+                if isinstance(item, dict) and self._same_run(item, started, ended):
+                    target = item
+                    break
+            if target is None:
+                return None
+            self._history.remove(target)
+            public = {**target, "action_counts": dict(target.get("action_counts", {}))}
+            self._delete_history_file(started, ended)
             return public
 
     def merge_history(self, rows: list[dict]) -> int:
@@ -1028,4 +1080,11 @@ class Engine:
             return f"max runtime reached ({cfg.max_runtime_s}s)"
         if cfg.idle_limit_ticks and idle_streak >= cfg.idle_limit_ticks:
             return f"idle limit reached ({cfg.idle_limit_ticks} ticks with nothing to fire)"
+        if cfg.stop_at_daily_goal and cfg.daily_tap_goal and self._taps_today is not None:
+            try:
+                taps_today = int(self._taps_today() or 0)
+            except Exception:
+                taps_today = 0
+            if taps_today >= cfg.daily_tap_goal:
+                return f"daily tap goal reached ({taps_today}/{cfg.daily_tap_goal} taps)"
         return ""

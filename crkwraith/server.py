@@ -109,6 +109,11 @@ class AnnotateRunBody(BaseModel):
     note: str = ""
 
 
+class RunKeyBody(BaseModel):
+    started_at: float
+    ended_at: float
+
+
 def encode_jpeg(frame, quality: int = 72) -> bytes:
     ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
     if not ok:
@@ -600,6 +605,16 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
             missing = "no finished run matches" in str(exc)
             raise HTTPException(status_code=404 if missing else 400, detail=str(exc)) from exc
         return JSONResponse(content={"run": row}, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/history/delete")
+    def api_history_delete(body: RunKeyBody) -> Response:
+        """Delete one finished run from the history and reports/runs.jsonl."""
+        try:
+            removed = state.delete_run(body.started_at, body.ended_at)
+        except StateError as exc:
+            missing = "no finished run matches" in str(exc)
+            raise HTTPException(status_code=404 if missing else 400, detail=str(exc)) from exc
+        return JSONResponse(content={"deleted": removed}, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/report/frames")
     def api_report_frames() -> Response:

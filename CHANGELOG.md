@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.92.0 — 2026-12-23
+
+### Added
+
+- **Stop at daily goal** — new config field `stop_at_daily_goal` (default off) and a `stop at goal` toggle under the daily tap goal field in the Actions view. `Engine` takes an optional `taps_today` callable and `AppState` passes `_taps_today()` (today's finished runs plus the live run). When the toggle is on, `daily_tap_goal > 0` and today's taps reach the goal, `Engine._stop_reason` ends the run with `daily tap goal reached (N/M taps)`; `stop_kind` maps it to `daily_goal`, the stop frame is saved and the `stopped` webhook fires like any natural stop.
+- **Delete one run** — `Engine.delete_run(started_at, ended_at)` removes one finished run from memory and rewrites `reports/runs.jsonl` without it, keeping the other rows and older file-only rows. `AppState.delete_run` logs `run deleted — N taps`; `POST /api/history/delete` with `{started_at, ended_at}` returns `{"deleted": row}`, 404 when no run matches and 422 for a bad body. The run detail panel has a `delete run` button; deleting also unpins the run and closes the panel.
+- **Live reset countdown** — `dailyResetIn()` / `dailyResetInText()` print `reset in 2h 10m`, `reset in 45m` or `reset in <1m` in `#dailyReset` in the daily card head, with a title explaining the 00:00 KST / 15:00 UTC reset. `refreshDaily()` updates the countdown every minute and repaints the list when the game day flips.
+- **Fountain and balloon on the daily checklist** — the checklist has eleven items now: login reward + mail, spend energy below cap, daily quests, free shop pulls, friend gifts, guild check-in, arena tickets, guild battle, event dailies, fountain reward and balloon expedition. The pill starts at `0/11`.
+- **`/` focuses the log search** — pressing `/` focuses and selects `#logSearch` when the Log card is visible; Esc clears the search, a second Esc leaves the box. The shortcut list shows `/ search the log`.
+
+### Fixed
+
+- **Daily goal webhook without the dashboard** — `AppState._scheduler_loop` now calls `_goal_tick()` every tick; when a webhook URL is set, `daily_goal` is subscribed and `daily_tap_goal > 0`, it calls `_maybe_goal_webhook` with today's summary. The `daily_goal` ping now fires even when no browser is polling `/api/state`, and both paths share the once-per-day marker in `reports/goal_day.json`.
+
+### Tests
+
+- `tests/test_round192.py` (16 tests): `stop_at_daily_goal` config round-trip and defaults, `stop_kind` mapping, engine stops at the goal with the `stopped` event, toggle off / below goal / broken taps callable keep running, state wires `taps_today`, engine delete one run keeps the others and the journal, state delete route 200/404/422 and log line, delete UI hooks, reset countdown hooks, eleven items with fountain and balloon, `/` shortcut and Esc clear, `_goal_tick` sends once without the dashboard, stop at goal UI hooks, ui_check coverage, research note, version and docs.
+- `tools/ui_check.py` adds checks for the reset countdown, the `stop at goal` toggle save/reset, deleting one run from the run detail (other runs and the journaled run stay), and `/` focusing the log search with Esc clearing it.
+- Version pins move to 1.92.0; the bundled changelog drops 1.84.2 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.91.0 — 2026-12-22
 
 ### Added

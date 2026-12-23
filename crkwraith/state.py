@@ -157,7 +157,11 @@ class AppState:
     def _make_engine(self, hub: FrameHub | None) -> Engine:
         return Engine(hub, self.store, self.log, lambda: self.config,
                       on_event=self._on_engine_event, on_stop_frame=self._on_stop_frame,
-                      history_path=self.reports_dir / "runs.jsonl")
+                      history_path=self.reports_dir / "runs.jsonl", taps_today=self._taps_today)
+
+    def _taps_today(self) -> int:
+        """Today's taps (finished runs plus the live run) for the stop_at_daily_goal check."""
+        return int(self._today_summary().get("taps") or 0)
 
     def _on_engine_event(self, event: str, reason: str, taps: int, runtime_s: float, dry: bool) -> bool:
         with self._lock:
@@ -683,6 +687,21 @@ class AppState:
         self.log.info("run journal updated — " + (" · ".join(bits) if bits else "cleared"))
         return row
 
+    def delete_run(self, started_at: object, ended_at: object) -> dict:
+        """Delete one finished run from the history and reports/runs.jsonl."""
+        with self._lock:
+            engine = self.engine
+        if engine is None:
+            raise StateError("no device connected")
+        try:
+            removed = engine.delete_run(started_at, ended_at)
+        except ValueError as exc:
+            raise StateError(str(exc)) from exc
+        if removed is None:
+            raise StateError("no finished run matches that start and end")
+        self.log.info(f"run deleted — {int(removed.get('taps') or 0)} taps")
+        return removed
+
     def engine_reset(self) -> dict:
         """Replace the engine's counters with a fresh EngineStats (running/dry kept)."""
         with self._lock:
@@ -838,8 +857,17 @@ class AppState:
                 self.schedule_tick()
                 if self.fullauto is not None:
                     self.fullauto.tick()
+                self._goal_tick()
             except Exception as exc:            # a bad clock/config must never kill the timer thread
                 self.log.warn(f"schedule tick failed: {type(exc).__name__}: {exc}")
+
+    def _goal_tick(self) -> None:
+        """Send the daily_goal webhook even when no dashboard is polling the snapshot."""
+        with self._lock:
+            cfg = self.config
+        if not cfg.daily_tap_goal or not cfg.webhook_url or "daily_goal" not in cfg.webhook_events:
+            return
+        self._maybe_goal_webhook(self._today_summary())
 
     def scheduler_stop(self) -> None:
         self._schedule_stop.set()
