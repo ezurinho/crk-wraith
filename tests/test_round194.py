@@ -104,8 +104,9 @@ class _FakeTray:
         self.applied = []
         _FakeTray.instances.append(self)
 
-    def set_handlers(self, on_open=None, on_toggle=None, on_pause=None, on_quit=None):
-        self.handlers = {"open": on_open, "toggle": on_toggle, "pause": on_pause, "quit": on_quit}
+    def set_handlers(self, on_open=None, on_toggle=None, on_pause=None, on_quit=None, on_routine=None):
+        self.handlers = {"open": on_open, "toggle": on_toggle, "pause": on_pause, "quit": on_quit,
+                         "routine": on_routine}
 
     def set_state_fn(self, fn):
         self.state_fn = fn
@@ -177,12 +178,14 @@ def test_app_settings_defaults_normalise_and_round_trip(tmp_path):
 def test_tray_pure_helpers():
     assert tray.supported() == (os.name == "nt")
     labels = [item["label"] for item in tray.menu_items(False, False)]
-    assert labels == ["open CRK Wraith", "", "start engine", "pause", "", "quit"]
+    assert labels == ["open CRK Wraith", "", "run routine once", "start engine", "pause", "", "quit"]
     running = {item["id"]: item for item in tray.menu_items(True, True) if item["id"]}
     assert running[tray.MENU_TOGGLE]["label"] == "stop engine"
+    assert running[tray.MENU_ROUTINE]["enabled"] is False
     assert running[tray.MENU_PAUSE]["label"] == "resume" and running[tray.MENU_PAUSE]["enabled"] is True
     idle = {item["id"]: item for item in tray.menu_items(False, False) if item["id"]}
     assert idle[tray.MENU_PAUSE]["enabled"] is False
+    assert idle[tray.MENU_ROUTINE]["enabled"] is True
     assert tray.tooltip_text(False, False) == "CRK Wraith — idle"
     assert tray.tooltip_text(True, False, 12) == "CRK Wraith — running · 12 taps"
     assert tray.tooltip_text(True, True, 12) == "CRK Wraith — paused"
@@ -560,17 +563,17 @@ def test_research_note_exists():
 
 
 def test_version_and_docs_for_1_94_0():
-    assert __version__ == "1.94.0"
-    assert 'version = "1.94.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.95.0"
+    assert 'version = "1.95.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.94.0" in changelog and "Tray icon" in changelog and "Global hotkeys" in changelog
     assert "Arena and guild presets" in changelog
-    assert BUNDLED[0]["version"] == "1.94.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.94.0", "1.93.1", "1.93.0", "1.92.0"]
+    assert BUNDLED[0]["version"] == "1.95.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.95.0", "1.94.0", "1.93.1", "1.93.0"]
     assert len(BUNDLED) == 12
     assert any(e["version"] == "1.77.0" for e in BUNDLED) and any(e["version"] == "1.74.0" for e in BUNDLED)
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.94.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.95.0.exe" in readme
     assert "What 1.94.0 changes" in readme
     assert "docs/research/round-1.94.0.md" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")

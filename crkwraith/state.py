@@ -476,6 +476,28 @@ class AppState:
         self.log.add("tap", line)
         return {"ok": True, "x": tx, "y": ty, "hold_ms": hold}
 
+    def device_launch_game(self) -> dict:
+        """Open Cookie Run: Kingdom on the emulator with the launcher intent (adb monkey)."""
+        with self._lock:
+            device = self.device
+            cfg = self.config
+        if device is None or not getattr(device, "connected", False):
+            raise StateError("no device connected")
+        package = (getattr(cfg, "require_package", "") or "com.devsisters.ck").strip() or "com.devsisters.ck"
+        launcher = getattr(device, "launch_game", None)
+        try:
+            if callable(launcher):
+                detail = launcher(package)
+            else:
+                detail = device.shell("monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1")
+        except AdbError as exc:
+            self.log.error(f"open game failed: {exc}")
+            raise
+        except Exception as exc:
+            raise StateError(f"could not open the game: {exc}") from exc
+        self.log.info(f"game launched ({package})")
+        return {"ok": True, "package": package, "detail": str(detail or "").strip()[:200]}
+
     def device_swipe(self, x1: int, y1: int, x2: int, y2: int, ms: int = 300) -> dict:
         """One manual swipe (drag) from the dashboard. Refused while the engine is tapping."""
         with self._lock:

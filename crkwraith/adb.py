@@ -169,6 +169,10 @@ class Device:
                     return match.group(1)
         return None
 
+    def launch_game(self, package: str = "com.devsisters.ck") -> str:
+        """Bring the game to the front with the launcher intent (adb monkey)."""
+        return self.shell("monkey", "-p", package, "-c", "android.intent.category.LAUNCHER", "1", timeout=10.0)
+
     def tap(self, x: int, y: int) -> None:
         tx, ty = int(x), int(y)
         if self.size:
