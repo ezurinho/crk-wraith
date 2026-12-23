@@ -574,6 +574,13 @@ class FullAutoDriver:
                     plan.count_round(moment)
                     self._save_day()
                 self._say(f"full auto: pass {plan.passes} done ({ended})")
+                if getattr(engine, "finishing", False):
+                    # finish this run: the pass is over and full auto stays off
+                    plan.stop("finish after this pass")
+                    self._save_day()
+                    plan.note("stopped", plan.reason, moment)
+                    self._say(f"full auto: {plan.reason}")
+                    return self._status()
                 if not plan.active:
                     self._save_day()
                     plan.note("stopped", plan.reason, moment)

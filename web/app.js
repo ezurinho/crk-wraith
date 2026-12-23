@@ -19,6 +19,7 @@
     view: 'control',
     logCursor: 0,
     streamOn: false,
+    streamPaused: false,     // window is hidden: preview sleep, polls off
     cropMode: false,
     crop: null,
     cropSource: null,
@@ -41,6 +42,7 @@
     probeBusy: false,
     resetBusy: false,
     pauseBusy: false,
+    finishBusy: false,
     routineBusy: false,
     routineKey: '',
     scheduleBusy: false,
@@ -179,6 +181,7 @@
       if (!dev.connected) text = 'no device — connect MuMu to start';
       else if (paused) text = 'paused — press resume to keep going';
       else if (starting) text = `starting in ${Number(eng.starting_in)} s — bring the game to the front`;
+      else if (running && eng.finishing) text = 'finishing after this run — it stops on its own';
       else if (running && dry) text = 'dry run — matching and logging, no taps';
       else if (running) text = eng.last_action ? `running — last match ${eng.last_action} at ${Number(eng.last_score || 0).toFixed(2)}` : 'running — waiting for a match';
       else if (eng && eng.stop_reason) text = `stopped — ${eng.stop_reason}`;
@@ -198,6 +201,7 @@
       if (!eng) line = 'idle — waiting for a start';
       else if (paused) line = `paused — ${eng.paused_manual ? 'you pressed pause' : 'the game lost focus'}`;
       else if (running && Number(eng.starting_in || 0) > 0) line = `starting in ${Number(eng.starting_in)} s — the first tick is on its way`;
+      else if (running && eng.finishing) line = 'finishing after this run — it stops on its own';
       else if (running) line = eng.dry ? 'dry run — matching only, no taps' : (eng.last_action ? `running — last match ${eng.last_action} at ${Number(eng.last_score || 0).toFixed(2)}` : 'running — waiting for a match');
       else if (eng.stop_reason) line = `stopped — ${eng.stop_reason}`;
       else if (eng.ended_at) line = 'stopped by hand';
@@ -257,6 +261,9 @@
       } else if (eng.running && Number(eng.starting_in || 0) > 0) {
         pill.textContent = `starting ${Number(eng.starting_in)}s`;
         pill.className = 'pill run';
+      } else if (eng.running && eng.finishing) {
+        pill.textContent = 'finishing';
+        pill.className = 'pill warn';
       } else if (eng.running) {
         pill.textContent = eng.dry ? 'dry run' : 'running';
         pill.className = 'pill run';
@@ -315,6 +322,17 @@
     // pause only applies to a live engine; the label flips to Resume while held
     $('#btnPause').disabled = !(eng && eng.running) || state.pauseBusy;
     $('#btnPause').textContent = eng && eng.paused_manual ? 'Resume' : 'Pause';
+    // finish lets the current run end on its own, then stays stopped instead of auto-restarting
+    const finBtn = $('#btnFinish');
+    if (finBtn) {
+      finBtn.disabled = !(eng && eng.running) || state.finishBusy;
+      finBtn.textContent = eng && eng.finishing ? 'Cancel finish' : 'Finish';
+      finBtn.classList.toggle('fin', !!(eng && eng.running && eng.finishing));
+      finBtn.title = eng && eng.finishing
+        ? 'auto-restart stays on when this run ends'
+        : 'let this run end on its own, then stop';
+      finBtn.setAttribute('aria-pressed', eng && eng.running && eng.finishing ? 'true' : 'false');
+    }
     // reset works whenever a device exists — the engine may be idle or running
     $('#btnResetStats').disabled = !dev.connected || state.resetBusy;
     // Keep the user's dry toggle when the engine is idle; only mirror it while running.
@@ -327,7 +345,7 @@
       $('#previewEmpty').hidden = true;
       if (previewBox) previewBox.classList.add('has-stream');
       if (liveBadge) liveBadge.hidden = false;
-      if (!state.streamOn) {
+      if (!state.streamOn && !state.streamPaused && !document.hidden) {
         stream.src = `/api/stream?t=${Date.now()}`;
         state.streamOn = true;
       }
@@ -374,6 +392,21 @@
     $('#verLine').textContent = `CRK Wraith v${snap.version}${dev.demo ? ' · demo' : ''}`;
     $('#verChip').textContent = `v${snap.version}`;
     $('#captureState').textContent = cropStateText();
+  }
+
+  // 1.97.0: a hidden window (tray or minimized) sleeps: close the preview stream and stop the polls
+  function sleepPreview() {
+    state.streamPaused = true;
+    if (state.streamOn) {
+      stream.removeAttribute('src');
+      state.streamOn = false;
+    }
+  }
+
+  function wakePreview() {
+    state.streamPaused = false;
+    pollState();
+    pollEvents();
   }
 
   async function pollState() {
@@ -2314,6 +2347,26 @@
     }
   });
 
+  $('#btnFinish').addEventListener('click', async () => {
+    if (state.finishBusy) return;
+    const btn = $('#btnFinish');
+    const eng = state.snapshot && state.snapshot.engine;
+    const next = !(eng && eng.finishing);
+    state.finishBusy = true;
+    btn.disabled = true;
+    try {
+      const res = await api('/api/engine/finish', { method: 'POST', body: { on: next } });
+      toast(res.finishing ? 'engine will stop after this run' : 'finish cancelled — auto-restart stays on', 'ok');
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      state.finishBusy = false;
+      if (state.snapshot) renderSnapshot();
+      else btn.disabled = true;
+    }
+  });
+
   $('#btnResetStats').addEventListener('click', async () => {
     if (state.resetBusy) return;
     state.resetBusy = true;
@@ -4014,10 +4067,19 @@
           <div class="tpl-name" title="${esc(tpl.name)}">${esc(tpl.name)}.png</div>
           <span class="tpl-dims">${tpl.width}×${tpl.height}</span>
           <div class="tpl-actions">
+            <button class="btn sm icon ghost tpl-rec" title="Recapture this template from the live screen" aria-label="Recapture ${esc(tpl.name)}">↻</button>
             <button class="btn sm icon ghost tpl-ren" title="Rename template" aria-label="Rename ${esc(tpl.name)}">✎</button>
             <button class="btn sm icon ghost danger tpl-del" title="Delete template" aria-label="Delete ${esc(tpl.name)}">✕</button>
           </div>
         </div>`;
+      card.querySelector('.tpl-rec').addEventListener('click', () => {
+        const nameField = $('#tplName');
+        if (nameField) nameField.value = tpl.name;
+        setView('control');
+        const pv = $('#preview');
+        if (pv && pv.scrollIntoView) pv.scrollIntoView({ block: 'center' });
+        startCapture();
+      });
       card.querySelector('.tpl-ren').addEventListener('click', async () => {
         const answer = window.prompt(`New name for ${tpl.name}`, tpl.name);
         if (answer === null) return;
@@ -4918,12 +4980,17 @@
   autoCheckUpdate(true);
   pollState();
   pollEvents();
-  setInterval(pollState, 600);
-  setInterval(pollEvents, 800);
-  setInterval(() => autoCheckUpdate(false), UPDATE_EVERY_MS);
+  setInterval(() => { if (!document.hidden) pollState(); }, 600);
+  setInterval(() => { if (!document.hidden) pollEvents(); }, 800);
+  setInterval(() => { if (!document.hidden) autoCheckUpdate(false); }, UPDATE_EVERY_MS);
   setInterval(refreshDaily, 60000);
   window.addEventListener('focus', () => autoCheckUpdate(false));
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) autoCheckUpdate(false);
+    if (document.hidden) {
+      sleepPreview();
+      return;
+    }
+    wakePreview();
+    autoCheckUpdate(false);
   });
 })();

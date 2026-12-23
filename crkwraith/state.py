@@ -727,6 +727,17 @@ class AppState:
                 engine.resume()
         return self.snapshot()["engine"]
 
+    def engine_finish(self, on: bool = True) -> dict:
+        """Let this run end on its own, then stay stopped instead of auto-restarting (on=False cancels)."""
+        with self._lock:
+            engine = self.engine
+            if engine is None:
+                raise StateError("no device connected")
+            if not engine.running:
+                raise StateError("engine is not running")
+            engine.finish(bool(on))
+        return self.snapshot()["engine"]
+
     def clear_run_history(self) -> int:
         """Drop the finished-run history from memory and from reports/runs.jsonl."""
         engine = self.engine
@@ -1536,6 +1547,7 @@ class AppState:
                 engine_json["running"] = False
             if engine_json is not None:
                 engine_json["paused_manual"] = bool(engine is not None and engine.running and engine.paused)
+                engine_json["finishing"] = bool(engine is not None and engine.running and engine.finishing)
                 engine_json["history"] = engine.history() if engine is not None else []
                 engine_json["breakdown"] = breakdown_history(engine_json["history"])
                 engine_json["journal"] = {

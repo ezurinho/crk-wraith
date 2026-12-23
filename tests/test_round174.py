@@ -32,16 +32,20 @@ def test_auto_update_check_runs_on_open_interval_and_focus():
         "if (!force && now - updateAutoAt < UPDATE_FOCUS_GAP_MS) return null;",
         "toast(`update v${info.latest} is out · open update`, 'ok');",
         "autoCheckUpdate(true);",
-        "setInterval(() => autoCheckUpdate(false), UPDATE_EVERY_MS);",
+        "setInterval(() => { if (!document.hidden) autoCheckUpdate(false); }, UPDATE_EVERY_MS);",
         "window.addEventListener('focus', () => autoCheckUpdate(false));",
         "document.addEventListener('visibilitychange', () => {",
-        "if (!document.hidden) autoCheckUpdate(false);",
+        "if (document.hidden) {",
+        "sleepPreview();",
+        "wakePreview();",
+        "autoCheckUpdate(false);",
         "if (info && info.update_available && info.latest && info.latest !== updateAnnounced) {",
         "document.title = fresh ? `update v${info.latest} · CRK Wraith` : 'CRK Wraith';",
     ):
         assert hook in js, hook
     boot = js[js.index("/* ── boot ──"):]
-    assert boot.index("autoCheckUpdate(true);") < boot.index("setInterval(() => autoCheckUpdate(false), UPDATE_EVERY_MS);")
+    assert boot.index("autoCheckUpdate(true);") < boot.index(
+        "setInterval(() => { if (!document.hidden) autoCheckUpdate(false); }, UPDATE_EVERY_MS);")
     assert "if (state.updateBusy) return null;" in js
 
 
@@ -176,7 +180,7 @@ def test_daily_checklist_has_accessible_buttons_and_motion_contract():
 def test_bundled_changelog_includes_1_74_0():
     assert any(entry["version"] == "1.74.0" for entry in BUNDLED)
     assert len(BUNDLED) >= 4
-    assert [e["version"] for e in BUNDLED][:4] == ["1.96.0", "1.95.0", "1.94.0", "1.93.1"]
+    assert [e["version"] for e in BUNDLED][:4] == ["1.97.0", "1.96.0", "1.95.0", "1.94.0"]
     text = " ".join(next(e for e in BUNDLED if e["version"] == "1.74.0")["bullets"]).lower()
     assert "automatic update check" in text and "daily checklist" in text
     assert any(e["version"] == "1.74.0" for e in BUNDLED)

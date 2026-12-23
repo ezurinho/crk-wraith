@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.97.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "hidden window sleeps: the live preview and the polls stop in the tray, so the bot uses less CPU",
+            "finish button: let this run end on its own, then stay stopped instead of auto-restarting",
+            "recapture button on each template card replaces a crop from the live screen",
+        ],
+    },
+    {
         "version": "1.96.0",
         "date": "2026-12-23",
         "bullets": [
@@ -80,15 +89,6 @@ BUNDLED: list[dict] = [
             "daily checklist follows the game reset (00:00 KST / 15:00 UTC), adds friend gifts and reset time",
             "log search: type a word to keep only matching lines, with a clear empty state",
             "webhook daily goal event: one ping when today's tap goal is reached, plus a toast",
-        ],
-    },
-    {
-        "version": "1.90.0",
-        "date": "2026-12-22",
-        "bullets": [
-            "dashboard polish: bigger page title, calmer cards, flat routine sections, clearer buttons and states",
-            "laptop and phone layouts: two-column stats on narrow columns, full-width transport buttons on phones",
-            "fixed missing css variables for day chips, full auto state, frame chips and thumbs; renders show the top",
         ],
     },
     {
