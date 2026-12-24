@@ -352,6 +352,21 @@ class AppState:
             raise StateError(f"no profile named {clean}")
         return self._apply_saved_config(target, "profile", clean)
 
+    def restore_profile(self, name: str, raw: object) -> str:
+        """Write one profile file from a backup after checking it is a valid config."""
+        clean = self.profile_name(name)
+        try:
+            cfg = Config.from_json(raw)
+        except (ValueError, TypeError, KeyError) as exc:
+            raise StateError(f"profile {clean} is invalid: {exc}") from exc
+        directory = self._profiles_dir()
+        directory.mkdir(parents=True, exist_ok=True)
+        target = directory / f"{clean}.json"
+        tmp = target.with_suffix(f".{uuid4().hex[:8]}.tmp")
+        tmp.write_text(json.dumps(cfg.to_json(), indent=2), encoding="utf-8")
+        tmp.replace(target)
+        return clean
+
     def _load_schedule_profile(self, name: str) -> None:
         """Load a saved profile for a scheduled run; the live schedule settings stay as they are."""
         clean = self.profile_name(name)
@@ -590,6 +605,21 @@ class AppState:
         self.log.info(f"mumu: starting instance {key}")
         return {"ok": True, "index": key}
 
+    def mumu_start_all(self) -> dict:
+        """Start every MuMu instance through MuMuManager."""
+        if self.demo:
+            for key in ("0", "1", "2"):
+                self._demo_mumu_closed.discard(key)
+                self._demo_mumu_started.add(key)
+            self.log.info("mumu: starting all instances")
+            return {"ok": True, "demo": True}
+        ok, detail = mumu.launch_all()
+        if not ok:
+            self.log.warn(f"mumu: could not start all instances \u2014 {detail}")
+            raise StateError(f"could not start all MuMu instances: {detail}")
+        self.log.info("mumu: starting all instances")
+        return {"ok": True}
+
     def mumu_restart(self, index: int) -> dict:
         """Restart one MuMu instance through MuMuManager."""
         key = self._mumu_index(index)
@@ -677,6 +707,7 @@ class AppState:
                 applied.append(name)
                 self.log.info(f"mumu: turned on {name} for instance {key}")
             else:
+                detail = mumu.setting_error(detail)
                 failed.append({"key": name, "error": detail})
                 self.log.warn(f"mumu: could not turn on {name} for instance {key} — {detail}")
         if not applied and failed:
@@ -834,6 +865,7 @@ class AppState:
             return {"ok": True, "index": idx, "key": name, "value": val, "demo": True}
         ok, detail = mumu.set_setting(idx, name, val)
         if not ok:
+            detail = mumu.setting_error(detail)
             self.log.warn(f"mumu: could not set {name} for instance {idx} — {detail}")
             raise StateError(f"could not set {name} for MuMu instance {idx}: {detail}")
         self.log.info(f"mumu: set {name} to {val} for instance {idx}")
@@ -2127,6 +2159,24 @@ class AppState:
                 self.log.info(f"update v{value} skipped" if value else "skipped update cleared")
             else:
                 self.log.info(f"{app_settings.LABELS[key]} {'on' if value else 'off'}")
+        return self.app_info()
+
+    def restore_app_settings(self, raw: dict) -> dict:
+        """Replace the desktop app settings from a backup and apply them to the window and the tray."""
+        clean = app_settings.normalise(raw)
+        with self._lock:
+            self.app_settings = clean
+        if not app_settings.save_app_settings(self.home, clean):
+            raise StateError("could not save app settings")
+        if self.window_ctl is not None:
+            self.window_ctl.set_on_top(clean["on_top"])
+        if self.tray_ctl is not None:
+            try:
+                self.tray_ctl.apply(clean)
+                self.hotkeys_failed = list(getattr(self.tray_ctl, "hotkeys_failed", []) or [])
+            except Exception as exc:
+                self.log.warn(f"tray settings failed: {exc}")
+        self.log.info("app settings restored")
         return self.app_info()
 
     def open_data_folder(self) -> dict:

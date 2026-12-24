@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.108.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "find newer MuMu installs: mumu-cli.exe, MuMu Player 12 and the registry path",
+            "settings only save while the instance is stopped: clear hint and stopped-instance low CPU rows",
+            "backup zip now carries macros, profiles and app settings; start all MuMu instances in one click",
+        ],
+    },
+    {
         "version": "1.107.0",
         "date": "2026-12-23",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "low CPU check: read each running MuMu instance's settings and see which tips are on or off",
             "back and home keys in the live screen tools, plus kingdom pass missions in the daily checklist",
             "the daily checklist now has seventeen items",
-        ],
-    },
-    {
-        "version": "1.101.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "restart or close a running MuMu instance from its row in the Device card, then start it again",
-            "weekly checklist in the Daily card: four weeklies, resets Monday 00:00 KST (Sunday 15:00 UTC)",
-            "doctor checks MuMuManager: shows the path or tells you how to set it",
         ],
     },
     {

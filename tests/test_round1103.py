@@ -391,13 +391,13 @@ def test_ui_check_covers_round_1103():
 
 
 def test_research_note_and_docs_for_1_103_0():
-    assert __version__ == "1.107.0"
-    assert 'version = "1.107.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.108.0"
+    assert 'version = "1.108.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.103.0" in changelog and "Turn on low CPU tips" in changelog
     assert "CPU cap" in changelog and "Restart game" in changelog
-    assert BUNDLED[0]["version"] == "1.107.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.107.0", "1.106.0", "1.105.0", "1.104.0"]
+    assert BUNDLED[0]["version"] == "1.108.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.108.0", "1.107.0", "1.106.0", "1.105.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.97.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -407,9 +407,9 @@ def test_research_note_and_docs_for_1_103_0():
     for source in ("mumu.163.com", "pymumu", "developer.android.com"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.107.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.108.0.exe" in readme
     assert "What 1.103.0 changes" in readme
     assert "docs/research/round-1.103.0.md" in readme
-    assert "1.107.0" in readme
+    assert "1.108.0" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "1.107.0" in agents
+    assert "1.108.0" in agents

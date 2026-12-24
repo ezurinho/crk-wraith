@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
-from . import __version__
+from . import __version__, app_settings
 from .adb import AdbError, detect_adb
 from .changelog import update_info
 from .report import (breakdown_history, build_diagnostics, build_report, compare_latest_runs, compare_latest_vs_average,
@@ -436,6 +436,13 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @app.post("/api/mumu/start-all")
+    def api_mumu_start_all() -> dict:
+        try:
+            return state.mumu_start_all()
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.post("/api/mumu/restart")
     def api_mumu_restart(body: MumuLaunchBody) -> dict:
         try:
@@ -779,16 +786,28 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
 
     @app.get("/api/backup")
     def api_backup() -> Response:
-        """One zip with config, templates, run history and schedule counter: enough to rebuild this home."""
+        """One zip with config, templates, macros, profiles, app settings, run history and schedule counter."""
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("config/crk_config.json",
                              json.dumps(state.config_json(), indent=2, ensure_ascii=False))
+            app_path = app_settings.settings_path(state.home)
+            if app_path.is_file():
+                archive.write(app_path, "config/app.json")
             for info in state.store.list():
                 try:
                     archive.write(state.store.png_path(info.name), f"templates/{info.name}.png")
                 except OSError:
                     continue
+            for row in state.list_macros():
+                path = state.macros.folder / f"{row['name']}.json"
+                if path.is_file():
+                    archive.write(path, f"macros/{row['name']}.json")
+            profiles_dir = state._profiles_dir()
+            for name in state.list_profiles():
+                path = profiles_dir / f"{name}.json"
+                if path.is_file():
+                    archive.write(path, f"profiles/{name}.json")
             for name in ("runs.jsonl", "schedule.json"):
                 path = state.reports_dir / name
                 if path.is_file():
@@ -801,7 +820,8 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
 
     @app.post("/api/restore")
     async def api_restore(request: Request) -> JSONResponse:
-        """Apply a backup zip: templates, config, schedule counter; history rows are merged, never dropped."""
+        """Apply a backup zip: templates, config, macros, profiles, app settings and schedule counter.
+        History rows are merged, never dropped."""
         raw = await request.body()
         if not raw:
             raise HTTPException(status_code=400, detail="empty body")
@@ -810,16 +830,29 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         except zipfile.BadZipFile:
             raise HTTPException(status_code=400, detail="body is not a zip archive") from None
         names = archive.namelist()
-        if not names or not all(name.split("/", 1)[0] in ("config", "templates", "reports") for name in names):
+        allowed = ("config", "templates", "reports", "macros", "profiles")
+        if not names or not all(name.split("/", 1)[0] in allowed for name in names):
             raise HTTPException(status_code=400, detail="not a CRK Wraith backup zip")
 
-        restored: dict = {"config": False, "templates": [], "history_added": 0, "schedule": False}
+        restored: dict = {"config": False, "templates": [], "macros": [], "profiles": [],
+                          "app_settings": False, "history_added": 0, "schedule": False}
         if "config/crk_config.json" in names:
             try:
                 state.set_config(json.loads(archive.read("config/crk_config.json")))
                 restored["config"] = True
             except (ValueError, StateError, zipfile.BadZipFile, OSError) as err:
                 raise HTTPException(status_code=400, detail=f"config in the backup is invalid: {err}") from None
+        if "config/app.json" in names:
+            try:
+                saved_app = json.loads(archive.read("config/app.json"))
+            except (ValueError, zipfile.BadZipFile, OSError):
+                saved_app = None
+            if isinstance(saved_app, dict):
+                try:
+                    state.restore_app_settings(saved_app)
+                    restored["app_settings"] = True
+                except StateError:
+                    pass
         for info in archive.infolist():
             if not info.filename.startswith("templates/") or not info.filename.endswith(".png"):
                 continue
@@ -831,6 +864,36 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
             except (ValueError, zipfile.BadZipFile, OSError):
                 continue
             restored["templates"].append(name)
+        for info in archive.infolist():
+            if not info.filename.startswith("macros/") or not info.filename.endswith(".json"):
+                continue
+            name = Path(info.filename).name[:-5]
+            if not name:
+                continue
+            try:
+                payload = json.loads(archive.read(info))
+            except (ValueError, zipfile.BadZipFile, OSError):
+                continue
+            steps = payload.get("steps") if isinstance(payload, dict) else payload
+            try:
+                saved_macro = state.macros.save(name, steps)
+            except (ValueError, OSError):
+                continue
+            restored["macros"].append(saved_macro["name"])
+        for info in archive.infolist():
+            if not info.filename.startswith("profiles/") or not info.filename.endswith(".json"):
+                continue
+            name = Path(info.filename).name[:-5]
+            if not name:
+                continue
+            try:
+                payload = json.loads(archive.read(info))
+            except (ValueError, zipfile.BadZipFile, OSError):
+                continue
+            try:
+                restored["profiles"].append(state.restore_profile(name, payload))
+            except (StateError, OSError):
+                continue
         if "reports/runs.jsonl" in names:
             rows = []
             try:
@@ -854,6 +917,7 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
             except (ValueError, zipfile.BadZipFile, OSError):
                 pass
         state.log.info(f"backup restored — {len(restored['templates'])} templates, "
+                       f"{len(restored['macros'])} macros, {len(restored['profiles'])} profiles, "
                        f"{restored['history_added']} new runs")
         return JSONResponse(restored)
 

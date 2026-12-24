@@ -926,6 +926,12 @@ def main() -> int:
                       "MuMu rows show the port and connect for running instances")
                 check(labels[2] == "guild alt · start",
                       "MuMu rows show start for stopped instances")
+                # ── 1.108.0: start all MuMu instances ──
+                check(page.locator("#btnMumuStartAll").count() == 1
+                      and page.inner_text("#btnMumuStartAll") == "start all"
+                      and page.get_attribute("#btnMumuStartAll", "title")
+                      == "start every MuMu instance with MuMuManager",
+                      "device card has a start all button")
                 # ── 1.104.0: show or hide one MuMu window from its row ──
                 check(page.locator("#mumuList .mumu-window").count() == 2
                       and page.inner_text('#mumuList .mumu-window[data-index="0"]') == "hide"
@@ -999,6 +1005,26 @@ def main() -> int:
                 check("✓ dynamic frame rate" in cpu_rows.nth(1).inner_text()
                       and "✓ system sound off" in cpu_rows.nth(1).inner_text(),
                       "an instance with every tip on shows three checks")
+                # ── 1.108.0: settings only save while the instance is stopped ──
+                check(page.locator("#mumuCpu .mumu-cpu-note").count() == 1
+                      and page.inner_text("#mumuCpu .mumu-cpu-note")
+                      == "MuMu only saves settings while the instance is stopped — close it, turn on the tips, then start it again.",
+                      "low CPU panel says MuMu only saves settings while the instance is stopped")
+                check(page.evaluate("() => !document.querySelector('#mumuCpuStopped').hidden")
+                      and page.locator("#mumuCpuStopped .mumu-cpu-row").count() == 1
+                      and page.inner_text("#mumuCpuStopped .mumu-cpu-note")
+                      == "stopped instances — settings can be changed now"
+                      and "guild alt" in page.inner_text("#mumuCpuStopped")
+                      and "1/3 tips" in page.inner_text("#mumuCpuStopped")
+                      and page.locator("#mumuCpuStopped .mumu-cap").count() == 0,
+                      "stopped instances show their low CPU tips")
+                page.click('#mumuCpuStopped .mumu-fix[data-key="dynamic_adjust_frame_rate"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('turned on 1 tip(s) for guild alt'))"
+                                 " && document.querySelector('#mumuCpuStopped .mumu-cpu-row').textContent.includes('2/3 tips')")
+                check(any("mumu: turned on dynamic_adjust_frame_rate for instance 2" in ev["text"]
+                          for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "turn on works on a stopped instance")
                 # ── 1.106.0: background keep-alive warning and keep PC awake toggle ──
                 check(page.locator("#mumuCpu .mumu-cpu-warn").count() == 1
                       and "background keep-alive is on — screenshot scripts can fail" in cpu_rows.nth(0).inner_text()
@@ -1225,6 +1251,18 @@ def main() -> int:
                       and any("mumu: showing all instances" in ev["text"]
                               for ev in get_json(base, "/api/events?since=0")["events"]),
                       "show all shows every MuMu window again")
+                # ── 1.108.0: start all MuMu instances ──
+                page.click('#mumuList .mumu-close[data-index="2"]')
+                wait_until(page, "() => [...document.querySelectorAll('#mumuList .mumu-pick')]"
+                                 ".some(b => b.dataset.index === '2' && b.dataset.state === 'stopped')")
+                page.click("#btnMumuStartAll")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('starting all MuMu instances'))"
+                                 " && document.querySelectorAll('#mumuList .mumu-pick[data-state=\"running\"]').length === 3")
+                check(page.inner_text("#mumuHint") == "starting all MuMu instances"
+                      and any("mumu: starting all instances" in ev["text"]
+                              for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "start all calls MuMuManager and logs it")
 
                 # ── routine card: clear error when the setup is not a routine ──
                 check(page.locator("#btnRunRoutine").count() == 1 and page.locator("#routineTimeline").count() == 1
@@ -2190,6 +2228,8 @@ def main() -> int:
                 exported = json.loads(Path(exported_path).read_text(encoding="utf-8"))
                 check(config_download.value.suggested_filename == "crk-wraith-config.json" and len(exported["actions"]) == 5,
                       "export json downloads the current config")
+                post_json(base, "/api/macros", {"name": "backup-macro", "steps": [{"kind": "tap", "x": 5, "y": 6}]})
+                post_json(base, "/api/profiles/backup-profile", {})
                 with page.expect_download() as backup_download:
                     page.click("#btnBackup")
                 backup_zip = zipfile.ZipFile(backup_download.value.path())
@@ -2198,16 +2238,34 @@ def main() -> int:
                       and "config/crk_config.json" in backup_names
                       and any(n.startswith("templates/") for n in backup_names),
                       f"backup zip carries config and templates ({sorted(backup_names)[:4]})")
+                check("macros/backup-macro.json" in backup_names and "profiles/backup-profile.json" in backup_names
+                      and "config/app.json" in backup_names,
+                      "backup zip carries macros, profiles and app settings")
                 request = urllib.request.Request(f"{base}/api/templates/play", method="DELETE")
                 urllib.request.urlopen(request, timeout=10).read()
+                request = urllib.request.Request(f"{base}/api/macros/backup-macro", method="DELETE")
+                urllib.request.urlopen(request, timeout=10).read()
+                request = urllib.request.Request(f"{base}/api/profiles/backup-profile", method="DELETE")
+                urllib.request.urlopen(request, timeout=10).read()
+                post_json(base, "/api/app/settings", {"close_to_tray": False})
                 remaining = get_json(base, "/api/templates")
                 check(isinstance(remaining, list) and all(t["name"] != "play" for t in remaining),
                       "template deleted before restore")
                 page.set_input_files("#fileRestoreBackup", backup_download.value.path())
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
-                                 ".some(t => t.textContent.includes('restored'))")
+                                 ".some(t => t.textContent.includes('restored')"
+                                 " && t.textContent.includes('1 macro') && t.textContent.includes('1 profile')"
+                                 " && t.textContent.includes('app settings'))")
                 check(any(t["name"] == "play" for t in get_json(base, "/api/templates")),
                       "restore zip puts the deleted template back")
+                check(any(m["name"] == "backup-macro" for m in get_json(base, "/api/macros")["macros"])
+                      and "backup-profile" in get_json(base, "/api/profiles")["profiles"]
+                      and get_json(base, "/api/app")["desktop"]["close_to_tray"] is True,
+                      "restore brings back macros, profiles and app settings")
+                request = urllib.request.Request(f"{base}/api/macros/backup-macro", method="DELETE")
+                urllib.request.urlopen(request, timeout=10).read()
+                request = urllib.request.Request(f"{base}/api/profiles/backup-profile", method="DELETE")
+                urllib.request.urlopen(request, timeout=10).read()
 
                 exported["tick_ms"] = 555
                 exported["actions"][-1]["name"] = "bonus-imported"

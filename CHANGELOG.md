@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.108.0 — 2026-12-23
+
+### Added
+
+- **Find newer MuMu installs** — `mumu.find_manager()` now finds `mumu-cli.exe` (the new MuMu CLI name) and `MuMuManager.exe` in `MuMu Player 12`, `MuMuPlayer-12.0` and `MuMu` folders under the Netease roots on C:, D: and E:, and reads the install folder from the registry `UninstallString` (`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\MuMuPlayer`, also WOW6432Node) with `mumu.uninstall_dir(raw)` and `mumu.registry_dirs()`; `mumu.manager_in(folder)` prefers `mumu-cli.exe` in `nx_main`, then `MuMuManager.exe` in `nx_main`, then `shell`. `adb.ADB_CANDIDATES` adds the `nx_main\adb.exe` paths and D:/E: drives, and `adb.detect_adb()` looks for `adb.exe` next to the MuMu CLI it found. The doctor row reads `MuMu CLI at <path>`.
+- **Settings only save while the instance is stopped** — MuMu answers `key not writable` when a setting is written while the instance runs. `mumu.SETTING_LOCKED` is `MuMu only saves settings while the instance is stopped — close it first`; `mumu.setting_error(detail)` maps `key not writable` and `"errcode": -101` to it; `mumu.set_setting` returns it (also when the exit code is 0 but the output says `key not writable`); `AppState.mumu_fix_cpu` and `AppState.mumu_setting` map the detail too. The low CPU panel shows `.mumu-cpu-note` (`MuMu only saves settings while the instance is stopped — close it, turn on the tips, then start it again.`), the MuMu tips list adds the same rule, and the low CPU check reads stopped instances into `#mumuCpuStopped` (`stopped instances — settings can be changed now`) with their tips and `turn on` buttons (no cpu cap select); `mumuCpuRowHtml(row, stopped)` builds both rows and `updateMumuCpuRow(index, patch)` updates both lists.
+- **Backup with macros, profiles and app settings** — `GET /api/backup` adds `macros/<name>.json`, `profiles/<name>.json` and `config/app.json` when they exist; `POST /api/restore` accepts the `macros` and `profiles` top-level folders, restores macros through `state.macros.save`, profiles through `AppState.restore_profile` (`Config.from_json` first, atomic write) and app settings through `AppState.restore_app_settings` (`app_settings.normalise`, save, apply to the window and the tray, log `app settings restored`), skips bad files and returns `{config, templates, macros, profiles, app_settings, history_added, schedule}`; the restore log line reads `backup restored — N templates, N macros, N profiles, N new runs` and the toast adds `N macros`, `N profiles` and `app settings`.
+- **Start all MuMu instances** — `start all` (`#btnMumuStartAll`) in the Device card runs `MuMuManager.exe control -v all launch` hidden: `mumu.launch_all(manager=None, timeout=30.0)`, `AppState.mumu_start_all()` logs `mumu: starting all instances` and raises `StateError` with `could not start all MuMu instances: ...` (log `mumu: could not start all instances — ...`), demo marks every fake instance started, `POST /api/mumu/start-all`; the toast and hint read `starting all MuMu instances` and the instance list reloads.
+
+### Changed
+
+- **Dashboard** — `.mumu-cpu-note`, `#mumuCpuStopped`; `#btnMumuStartAll`; the backup button title; the restore toast.
+- **Docs** — `docs/research/round-1.108.0.md` (official MuMu control skill: mumu-cli.exe, MuMu Player 12 path, registry detection, settings only save while stopped, `control -v all launch`), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round1108.py` adds 18 tests (1034 tests across sixty-six files): uninstall_dir, manager_in, find_manager with registry and default folders, registry_dirs with a fake winreg, adb candidates and adb beside the manager, the doctor row, setting_error, set_setting and launch_all, demo and real mumu_start_all, the locked setting message in mumu_fix_cpu and mumu_setting, the backup zip with macros, profiles and app.json, restore of macros, profiles and app settings, restore skipping bad files, the start-all route, UI hooks, ui_check coverage, research note and docs.
+- Version pins move to 1.108.0; the bundled changelog adds 1.108.0 and drops 1.101.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.107.0 — 2026-12-23
 
 ### Added
