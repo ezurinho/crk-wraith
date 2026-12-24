@@ -21,6 +21,7 @@ from .macros import MacroStore, run_macro
 from . import mumu
 from .quality import template_quality
 from .config import Config, default_config, sanitize_name
+from .desktop import screen_size
 from .doctor import has_failures, run_checks
 from .engine import Engine, FrameHub
 from .events import EventLog
@@ -76,6 +77,7 @@ class AppState:
         self._demo_mumu_closed: set[str] = set()
         self._demo_mumu_names: dict[str, str] = {}
         self._demo_mumu_settings: dict[str, dict] = {}
+        self._demo_app_states: dict[str, str] = {}
         self._mumu_caps: dict[str, int] = {}
         self.log = EventLog()
         self.store = TemplateStore(self.home / "templates")
@@ -595,6 +597,8 @@ class AppState:
         if self.demo:
             self._demo_mumu_closed.discard(key)
             self._demo_mumu_started.add(key)
+            if self._demo_app_state(key) != "not_installed":
+                self._demo_app_states[key] = "stopped"
             self.log.info(f"mumu: restarting instance {key}")
             return {"ok": True, "index": key, "demo": True}
         ok, detail = mumu.control_instance(key, "restart")
@@ -611,6 +615,8 @@ class AppState:
         if self.demo:
             self._demo_mumu_started.discard(key)
             self._demo_mumu_closed.add(key)
+            if self._demo_app_state(key) != "not_installed":
+                self._demo_app_states[key] = "stopped"
             self.log.info(f"mumu: closing instance {key}")
             return {"ok": True, "index": key, "demo": True}
         ok, detail = mumu.control_instance(key, "shutdown")
@@ -723,6 +729,60 @@ class AppState:
         self.log.info(f"mumu: {line} instance {key}")
         return {"ok": True, "index": key, "action": act}
 
+    def mumu_window_all(self, action: str) -> dict:
+        """Show or hide every MuMu instance window through MuMuManager."""
+        act = str(action or "").strip().lower()
+        if act not in mumu.WINDOW_ACTIONS:
+            raise StateError("action must be show or hide")
+        line = "hiding" if act == "hide" else "showing"
+        if self.demo:
+            self.log.info(f"mumu: {line} all instances")
+            return {"ok": True, "action": act, "demo": True}
+        ok, detail = mumu.window_all(act)
+        if not ok:
+            self.log.warn(f"mumu: could not {act} all instances — {detail}")
+            raise StateError(f"could not {act} all MuMu instances: {detail}")
+        self.log.info(f"mumu: {line} all instances")
+        return {"ok": True, "action": act}
+
+    def mumu_tile(self) -> dict:
+        """Move every running MuMu window into a grid on the screen."""
+        if self.demo:
+            rows = mumu.demo_instances(self._demo_mumu_started, self._demo_mumu_closed, self._demo_mumu_names)
+            running = [row for row in rows if row.get("state") == "running"]
+            if not running:
+                raise StateError("no running MuMu instance to tile")
+            screen_w, screen_h = 1920, 1080
+            rects = mumu.tile_rects(len(running), screen_w, screen_h)
+            placed = [{"index": row["index"], "name": row["name"], **rect}
+                      for row, rect in zip(running, rects, strict=True)]
+            self.log.info(f"mumu: tiled {len(placed)} window(s)")
+            return {"ok": True, "tiled": len(placed), "screen": [screen_w, screen_h],
+                    "windows": placed, "demo": True}
+        info = mumu.list_instances()
+        if info.get("error"):
+            self.log.warn(f"mumu: {info['error']}")
+            raise StateError(info["error"])
+        running = [row for row in (info.get("instances") or []) if row.get("state") == "running"]
+        if not running:
+            raise StateError("no running MuMu instance to tile")
+        screen_w, screen_h = screen_size()
+        rects = mumu.tile_rects(len(running), screen_w, screen_h)
+        placed: list[dict] = []
+        failed: list[dict] = []
+        for row, rect in zip(running, rects, strict=True):
+            ok, detail = mumu.layout_window(row["index"], rect["x"], rect["y"], rect["w"], rect["h"])
+            if ok:
+                placed.append({"index": row["index"], "name": row["name"], **rect})
+            else:
+                failed.append({"index": row["index"], "name": row["name"], "error": detail})
+        if not placed and failed:
+            self.log.warn(f"mumu: could not tile windows — {failed[0]['error']}")
+            raise StateError(f"could not tile MuMu windows: {failed[0]['error']}")
+        self.log.info(f"mumu: tiled {len(placed)} window(s)")
+        return {"ok": True, "tiled": len(placed), "screen": [screen_w, screen_h],
+                "windows": placed, "failed": failed}
+
     def mumu_tool(self, index: int, name: str) -> dict:
         """Trigger one MuMu window tool (top_most, fullscreen, volume_mute) through MuMuManager."""
         key = self._mumu_index(index)
@@ -779,6 +839,11 @@ class AppState:
         self.log.info(f"mumu: set {name} to {val} for instance {idx}")
         return {"ok": True, "index": idx, "key": name, "value": val}
 
+    def _demo_app_state(self, key: str) -> str:
+        if key in self._demo_app_states:
+            return self._demo_app_states[key]
+        return {"0": "running", "1": "stopped", "2": "not_installed"}.get(key, "stopped")
+
     def mumu_app_state(self, index: int) -> dict:
         """Check whether the game is running, stopped or not installed on one MuMu instance."""
         key = self._mumu_index(index)
@@ -786,7 +851,7 @@ class AppState:
             package = (getattr(self.config, "require_package", "") or "com.devsisters.ck").strip()
         package = package or "com.devsisters.ck"
         if self.demo:
-            state = {"0": "running", "1": "stopped", "2": "not_installed"}.get(key, "stopped")
+            state = self._demo_app_state(key)
             return {"ok": True, "index": key, "package": package, "state": state, "error": "", "demo": True}
         result = mumu.app_state(key, package)
         out = {"ok": not result.get("error"), "index": key, "package": package,
@@ -794,6 +859,35 @@ class AppState:
         if out["error"]:
             self.log.warn(f"mumu: app state for instance {key} — {out['error']}")
         return out
+
+    def mumu_app(self, index: int, action: str) -> dict:
+        """Launch or close the game on one MuMu instance through MuMuManager."""
+        key = self._mumu_index(index)
+        act = str(action or "").strip().lower()
+        if act not in mumu.APP_ACTIONS:
+            raise StateError("action must be launch or close")
+        with self._lock:
+            package = (getattr(self.config, "require_package", "") or "com.devsisters.ck").strip()
+        package = package or "com.devsisters.ck"
+        line = "launched" if act == "launch" else "closed"
+        expected = "running" if act == "launch" else "stopped"
+        if self.demo:
+            if self._demo_app_state(key) == "not_installed":
+                raise StateError(f"Cookie Run: Kingdom is not installed on instance {key}")
+            self._demo_app_states[key] = expected
+            self.log.info(f"mumu: {line} {package} on instance {key}")
+            return {"ok": True, "index": key, "action": act, "package": package,
+                    "state": expected, "demo": True}
+        ok, detail = mumu.app_control(key, act, package)
+        if not ok:
+            self.log.warn(f"mumu: could not {act} {package} on instance {key} — {detail}")
+            raise StateError(f"could not {act} Cookie Run: Kingdom on instance {key}: {detail}")
+        self.log.info(f"mumu: {line} {package} on instance {key}")
+        state = expected
+        check = mumu.app_state(key, package)
+        if check.get("state"):
+            state = check["state"]
+        return {"ok": True, "index": key, "action": act, "package": package, "state": state}
 
     def last_port(self) -> int | None:
         """The MuMu port that last connected on this home folder, or None."""

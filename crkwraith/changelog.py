@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.107.0",
+        "date": "2026-12-23",
+        "bullets": [
+            "tile MuMu windows in a grid and hide or show every MuMu window from the Device card",
+            "start or close Cookie Run: Kingdom on each MuMu row",
+            "webhook for Slack, ntfy and Discord embeds; the engine wakes a sleeping screen mid-run",
+        ],
+    },
+    {
         "version": "1.106.0",
         "date": "2026-12-23",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "restart or close a running MuMu instance from its row in the Device card, then start it again",
             "weekly checklist in the Daily card: four weeklies, resets Monday 00:00 KST (Sunday 15:00 UTC)",
             "doctor checks MuMuManager: shows the path or tells you how to set it",
-        ],
-    },
-    {
-        "version": "1.100.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "command palette: Ctrl+K searches every action and view, arrow keys move, enter runs",
-            "tray icon shows the engine state: green dot running, amber dot paused; the window title says it too",
-            "fixed: the taskbar progress and wake find the real window, not the hidden tray window; 16 dailies",
         ],
     },
     {

@@ -36,6 +36,7 @@ TRAY_CLASS = "CRKWraithTray"
 WINDOW_SIZE = (1360, 860)
 MIN_SIZE = (960, 640)
 BG = "#0b0e13"
+FALLBACK_SCREEN = (1920, 1080)
 
 
 def frozen() -> bool:
@@ -102,6 +103,31 @@ def wait_for_port(port: int, timeout: float = 15.0) -> bool:
         except OSError:
             time.sleep(0.05)
     return False
+
+
+def screen_size() -> tuple[int, int]:
+    """Primary screen size in pixels (1920x1080 when it cannot be read)."""
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        width = int(user32.GetSystemMetrics(0))
+        height = int(user32.GetSystemMetrics(1))
+        if width < 640 or height < 360:
+            return FALLBACK_SCREEN
+        try:
+            shcore = ctypes.windll.shcore
+            awareness = ctypes.c_int(0)
+            shcore.GetProcessDpiAwareness(None, ctypes.byref(awareness))
+            dpi = int(shcore.GetDpiForSystem())
+            if awareness.value == 0 and dpi > 96:
+                width = width * dpi // 96
+                height = height * dpi // 96
+        except Exception:
+            pass
+        return (width, height)
+    except Exception:
+        return FALLBACK_SCREEN
 
 
 class LocalServer:

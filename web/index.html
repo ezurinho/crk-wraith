@@ -286,6 +286,8 @@
                 <button class="btn sm ghost" id="btnMumuInstances" title="find MuMu instances with MuMuManager">find MuMu</button>
                 <button class="btn sm ghost" id="btnMumuCpu" title="read each running instance's settings and check the low CPU tips">low CPU check</button>
                 <button class="btn sm ghost" id="btnMumuGame" title="check whether Cookie Run: Kingdom is running on each MuMu instance">check game</button>
+                <button class="btn sm ghost" id="btnMumuTile" title="move every running MuMu window into a grid on this screen">tile windows</button>
+                <button class="btn sm ghost" id="btnMumuWindows" title="hide every MuMu window with MuMuManager">hide all</button>
                 <span class="muted" id="mumuHint">find MuMu instances and their ADB ports</span>
               </div>
               <div class="scan-list" id="mumuList" hidden></div>
@@ -873,7 +875,7 @@
               <label class="field">
                 <span>Webhook url (blank = off)</span>
                 <input class="input sm" id="cfgWebhookUrl" type="text" placeholder="https://discord.com/api/webhooks/…" spellcheck="false" autocomplete="off">
-                <span class="muted">compact JSON post on run events</span>
+                <span class="muted">works with Discord, Slack and ntfy webhooks</span>
               </label>
               <div class="field">
                 <span>Webhook events</span>

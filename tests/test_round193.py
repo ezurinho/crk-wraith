@@ -298,7 +298,7 @@ def test_state_app_info_and_autostart_route(tmp_path):
     client = TestClient(create_app(state))
     try:
         info = client.get("/api/app").json()
-        assert info["version"] == __version__ == "1.106.0"
+        assert info["version"] == __version__ == "1.107.0"
         assert info["mode"] == "demo" and info["home"] == str(tmp_path)
         assert info["autostart"]["enabled"] is False and info["autostart"]["supported"] is True
         assert "--background" in info["autostart"]["command"]
@@ -444,18 +444,18 @@ def test_research_note_exists():
 
 
 def test_version_and_docs_for_1_93_0():
-    assert __version__ == "1.106.0"
-    assert 'version = "1.106.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.107.0"
+    assert 'version = "1.107.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.93.0" in changelog and "Desktop app" in changelog and "Start with Windows" in changelog
     assert "Collect preset" in changelog
     assert "## 1.93.1" in changelog and "Today goal bar" in changelog
-    assert BUNDLED[0]["version"] == "1.106.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.106.0", "1.105.0", "1.104.0", "1.103.0"]
+    assert BUNDLED[0]["version"] == "1.107.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.107.0", "1.106.0", "1.105.0", "1.104.0"]
     assert len(BUNDLED) == 12
     assert any(e["version"] == "1.77.0" for e in BUNDLED) and any(e["version"] == "1.74.0" for e in BUNDLED)
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.106.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.107.0.exe" in readme
     assert "What 1.93.0 changes" in readme and "What 1.93.1 changes" in readme
     assert "docs/research/round-1.93.0.md" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")

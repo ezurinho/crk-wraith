@@ -74,7 +74,8 @@ def test_payload_is_discord_friendly_and_compact():
     assert "tickets-empty" in body["content"]
     assert body["event"] == "stopped"
     assert body["taps"] == 19 and body["runtime_s"] == 4.2 and body["dry"] is False
-    assert set(body) == {"content", "event", "reason", "taps", "runtime_s", "dry"}
+    assert set(body) == {"content", "text", "title", "message", "embeds", "event", "reason", "taps",
+                         "runtime_s", "dry"}
     dry = webhook_payload("auto_restart", "idle limit reached", dry=True)
     assert "dry run" in dry["content"] and dry["dry"] is True
     long = webhook_payload("stopped", "x" * 5000)

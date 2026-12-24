@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.107.0 — 2026-12-23
+
+### Added
+
+- **Tile MuMu windows** — `tile windows` (`#btnMumuTile`) in the Device card moves every running MuMu window into a grid on the screen: `POST /api/mumu/tile` lists the running instances, asks `desktop.screen_size()` for the screen and runs `MuMuManager.exe control -v N layout_window -px X -py Y -sw W -sh H` hidden for each one. `mumu.tile_rects(count, screen_w=1920, screen_h=1080)` builds the grid: `cols = ceil(sqrt(count))`, `rows = ceil(count / cols)`, 16:9 tiles with room for a title bar per row (`TILE_TITLE_BAR = 32`), each row and the grid centred, tiles capped at 1280x720 (`TILE_MAX_W`); `mumu.layout_window(index, x, y, w, h, manager=None, timeout=8.0)` returns `(ok, detail)`; `desktop.screen_size()` reads the primary screen with `GetSystemMetrics(0/1)` (scaled by `GetDpiForSystem()` when the process is DPI-unaware) and falls back to 1920x1080; `AppState.mumu_tile()` returns `{ok, tiled, screen, windows, failed}`, logs `mumu: tiled N window(s)` and raises `StateError` when no instance is running or every layout fails; demo uses 1920x1080 and the fake rows. The hint reads `tiled N window(s) on 1920×1080` and the toast says `tiled N window(s)`.
+- **Hide or show all MuMu windows** — `hide all` (`#btnMumuWindows`) hides every MuMu window at once and turns into `show all`: `POST /api/mumu/windows` with `{action}` runs `MuMuManager.exe control -v all hide_window` or `show_window` hidden (`mumu.window_all(action, manager=None, timeout=8.0)`), logs `mumu: hiding all instances` / `mumu: showing all instances`, toasts `hiding all MuMu windows` / `showing all MuMu windows` and marks every running row hidden or clears the set; 400 on a bad action, 422 on a bad body.
+- **Start or close the game on one instance** — a `game stopped` pill gets a `▶` button (`.mumu-game-start`) and `game running` gets `■` (`.mumu-game-close`): `POST /api/mumu/app` with `{index, action}` runs `MuMuManager.exe control -v N app launch -pkg PKG` or `app close -pkg PKG` hidden (`mumu.app_control(index, action, package, manager=None, timeout=15.0)`), logs `mumu: launched <pkg> on instance N` / `mumu: closed <pkg> on instance N`, re-reads the app state for the reply and toasts `game started on NAME` / `game closed on NAME`; demo keeps `_demo_app_states` (launch on `not_installed` fails, closing or restarting an instance stops the game); 400 on a bad index or action, 422 on a bad body.
+- **Webhook for Slack, ntfy and Discord embeds** — `webhook_payload` keeps `content` (Discord) and adds `text` (Slack), `title` (`crk-wraith · <event>`, with `dry run · ` when dry), `message` and `embeds` (one Discord card with title, description, a colour per event and `taps` / `runtime` fields); `webhook.runtime_text(seconds)` formats `4.2s`, `1m 5s`, `1h 2m`; `webhook.is_ntfy_url(url)` matches `ntfy.sh`, `*.ntfy.sh` and `ntfy.*` hosts; `webhook.webhook_request(url, payload)` sends a plain text body with an RFC 2047 `Title` header to ntfy and JSON to everything else; `post_webhook` uses it. The settings hint reads `works with Discord, Slack and ntfy webhooks`.
+- **Wake the screen mid-run** — when the screen sleeps during a run, the engine wakes it instead of tapping a black screen: `FrameHub.wake_if_asleep()` asks the device `screen_on()` and calls `wake()` (or `input keyevent 224` when the device has no `wake`), never raising; `Engine._wake_if_asleep(cfg, dry)` skips dry runs and `wake_on_start` off and logs `screen was off — waking it`; the idle branch checks every `WAKE_CHECK_TICKS = 5` idle ticks and right before a blind recovery tap, then resets the idle and stuck streaks.
+
+### Changed
+
+- **Dashboard** — `.mumu-item .mumu-game-start, .mumu-item .mumu-game-close`; `#btnMumuTile`, `#btnMumuWindows`; the webhook hint text.
+- **Docs** — `docs/research/round-1.107.0.md` (MuMuManager layout_window / hide_window / app launch, Slack incoming webhooks, ntfy publish, Discord webhook embeds, KEYCODE_WAKEUP), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round1107.py` adds 18 tests (1016 tests across sixty-five files): tile_rects grids and centering, layout_window / window_all / app_control args and errors, screen_size fallback and DPI scaling, demo and real mumu_tile with logs and failures, demo and real mumu_window_all, demo and real mumu_app with logs and failures, the webhook payload fields and embed colours, runtime_text, is_ntfy_url and webhook_request, FrameHub.wake_if_asleep, the engine waking a sleeping screen, wake_on_start off and dry runs not waking, waking before a blind recovery tap, the tile / windows / app routes with 400 and 422, UI hooks, ui_check coverage, research note and docs.
+- Version pins move to 1.107.0; the bundled changelog adds 1.107.0 and drops 1.100.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.106.0 — 2026-12-23
 
 ### Added

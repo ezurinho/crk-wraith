@@ -2212,10 +2212,19 @@
   /* ── 1.104.0: show or hide one MuMu window from its row ──────── */
   /* ── 1.105.0: MuMu window tools (on top, fullscreen, mute) ───── */
   /* ── 1.106.0: rename an instance and check the game on each row ─ */
+  /* ── 1.107.0: tile windows, hide or show all, start or close the game ─ */
   let mumuListData = null;
   const mumuHidden = new Set();
   const mumuToolsOpen = new Set();
   let mumuGameStates = {};
+  let mumuAllHidden = false;
+
+  function updateMumuWindowsBtn() {
+    const btn = $('#btnMumuWindows');
+    if (!btn) return;
+    btn.textContent = mumuAllHidden ? 'show all' : 'hide all';
+    btn.title = mumuAllHidden ? 'show every MuMu window with MuMuManager' : 'hide every MuMu window with MuMuManager';
+  }
 
   function renderMumuList(data) {
     mumuListData = data || null;
@@ -2251,6 +2260,11 @@
       const game = gs
         ? `<span class="pill mumu-game ${gameCls[gs.state] || ''}" title="${esc(gs.error || gameTitles[gs.state] || '')}">${gameLabels[gs.state] || 'game ?'}</span>`
         : '';
+      const gameBtn = gs && gs.state === 'stopped'
+        ? `<button class="btn sm ghost mumu-game-start" type="button" data-index="${esc(row.index)}" data-name="${name}" title="start Cookie Run: Kingdom on ${name} with MuMuManager">▶</button>`
+        : gs && gs.state === 'running'
+          ? `<button class="btn sm ghost mumu-game-close" type="button" data-index="${esc(row.index)}" data-name="${name}" title="close Cookie Run: Kingdom on ${name} with MuMuManager">■</button>`
+          : '';
       const rename = `<button class="btn sm icon ghost mumu-rename" type="button" data-index="${esc(row.index)}" data-name="${name}" title="rename ${name} with MuMuManager">✎</button>`;
       const win = live
         ? `<button class="btn sm ghost mumu-window" type="button" data-index="${esc(row.index)}" data-name="${name}" data-action="${hidden ? 'show' : 'hide'}" title="${hidden ? 'show' : 'hide'} ${name} with MuMuManager">${hidden ? 'show' : 'hide'}</button>`
@@ -2270,7 +2284,7 @@
           + `<button class="btn sm ghost mumu-tool" type="button" data-index="${esc(row.index)}" data-name="${name}" data-tool="volume_mute" title="mute ${name} with MuMuManager">mute</button>`
           + `</span>`
         : '';
-      return `<span class="mumu-item"><button class="btn sm ghost scan-pick mumu-pick${cls}" type="button" data-index="${esc(row.index)}" data-port="${port}" data-state="${esc(st)}" data-name="${name}" title="${title}">${label}</button>${game}${rename}${tools}</span>${toolRow}`;
+      return `<span class="mumu-item"><button class="btn sm ghost scan-pick mumu-pick${cls}" type="button" data-index="${esc(row.index)}" data-port="${port}" data-state="${esc(st)}" data-name="${name}" title="${title}">${label}</button>${game}${gameBtn}${rename}${tools}</span>${toolRow}`;
     }).join('');
   }
 
@@ -2462,6 +2476,63 @@
     }
   });
 
+  if ($('#btnMumuTile')) $('#btnMumuTile').addEventListener('click', async () => {
+    const btn = $('#btnMumuTile');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    const hint = $('#mumuHint');
+    hint.hidden = false;
+    hint.textContent = 'tiling MuMu windows…';
+    try {
+      const res = await api('/api/mumu/tile', { method: 'POST', body: {} });
+      const n = Number(res.tiled || 0);
+      const screen = res.screen || [1920, 1080];
+      const line = `tiled ${n} window(s)`;
+      hint.textContent = `${line} on ${screen[0]}×${screen[1]}`;
+      toast(line, 'ok');
+    } catch (err) {
+      hint.textContent = `could not tile MuMu windows: ${err.message}`;
+      toast(`could not tile MuMu windows: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+      btn.disabled = false;
+    }
+  });
+
+  if ($('#btnMumuWindows')) $('#btnMumuWindows').addEventListener('click', async () => {
+    const btn = $('#btnMumuWindows');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    const action = mumuAllHidden ? 'show' : 'hide';
+    const hint = $('#mumuHint');
+    hint.hidden = false;
+    hint.textContent = `${action === 'hide' ? 'hiding' : 'showing'} all MuMu windows…`;
+    try {
+      await api('/api/mumu/windows', { method: 'POST', body: { action } });
+      mumuAllHidden = action === 'hide';
+      if (action === 'hide') {
+        ((mumuListData && mumuListData.instances) || []).forEach((row) => {
+          if (row.state === 'running') mumuHidden.add(String(row.index));
+        });
+      } else {
+        mumuHidden.clear();
+      }
+      updateMumuWindowsBtn();
+      renderMumuList(mumuListData);
+      const line = action === 'hide' ? 'hiding all MuMu windows' : 'showing all MuMu windows';
+      hint.textContent = line;
+      toast(line, 'ok');
+    } catch (err) {
+      hint.textContent = `could not ${action} all MuMu windows: ${err.message}`;
+      toast(`could not ${action} all MuMu windows: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+      btn.disabled = false;
+    }
+  });
+
   if ($('#mumuCpu')) $('#mumuCpu').addEventListener('click', async (ev) => {
     const kept = ev.target.closest('.mumu-keptlive-off');
     if (kept && !kept.disabled) {
@@ -2561,6 +2632,29 @@
   });
 
   if ($('#mumuList')) $('#mumuList').addEventListener('click', async (ev) => {
+    const gameBtn = ev.target.closest('.mumu-game-start, .mumu-game-close');
+    if (gameBtn && !gameBtn.disabled) {
+      const index = gameBtn.dataset.index;
+      const name = gameBtn.dataset.name || `instance ${index}`;
+      const action = gameBtn.classList.contains('mumu-game-start') ? 'launch' : 'close';
+      const hint = $('#mumuHint');
+      gameBtn.disabled = true;
+      hint.textContent = `${action === 'launch' ? 'starting' : 'closing'} the game on ${name}…`;
+      try {
+        const res = await api('/api/mumu/app', { method: 'POST', body: { index: Number(index), action } });
+        mumuGameStates[String(index)] = { state: res.state || (action === 'launch' ? 'running' : 'stopped'), error: '' };
+        renderMumuList(mumuListData);
+        const line = action === 'launch' ? `game started on ${name}` : `game closed on ${name}`;
+        hint.textContent = line;
+        toast(line, 'ok');
+      } catch (err) {
+        hint.textContent = `could not ${action === 'launch' ? 'start' : 'close'} the game on ${name}: ${err.message}`;
+        toast(`could not ${action === 'launch' ? 'start' : 'close'} the game on ${name}: ${err.message}`, 'err');
+      } finally {
+        gameBtn.disabled = false;
+      }
+      return;
+    }
     const rename = ev.target.closest('.mumu-rename');
     if (rename && !rename.disabled) {
       const index = rename.dataset.index;

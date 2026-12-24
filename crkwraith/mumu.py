@@ -4,19 +4,23 @@ MuMuManager ships with MuMu Player 12 (V4.0.0.3179 and up) and knows every
 instance: its index, name, state and ADB port. ``info -v all`` prints JSON,
 ``control -v N launch`` starts an instance (optionally with an app package),
 ``control -v N restart`` and ``control -v N shutdown`` restart or close it,
-``control -v N show_window`` and ``hide_window`` show or hide its window,
-``control -v N tool func -n NAME`` triggers a window tool (top_most, fullscreen,
-volume_mute), ``control -v N tool downcpu -c N`` limits its CPU, ``control -v N app info
--pkg PKG`` says whether an app is running, stopped or not installed, ``rename -v N -n
-NAME`` renames an instance, ``setting -v N -a`` prints the instance settings
-(performance, display, disk, sound), ``setting -v N -k KEY -val VALUE`` writes one
-setting and ``adb -v N`` prints the ADB port.
+``control -v N show_window`` and ``hide_window`` show or hide its window
+(``-v all`` does every instance), ``control -v N layout_window -px X -py Y -sw W
+-sh H`` moves and resizes its window, ``control -v N tool func -n NAME`` triggers
+a window tool (top_most, fullscreen, volume_mute), ``control -v N tool downcpu -c
+N`` limits its CPU, ``control -v N app info -pkg PKG`` says whether an app is
+running, stopped or not installed, ``control -v N app launch|close -pkg PKG``
+starts or closes an app, ``rename -v N -n NAME`` renames an instance, ``setting
+-v N -a`` prints the instance settings (performance, display, disk, sound),
+``setting -v N -k KEY -val VALUE`` writes one setting and ``adb -v N`` prints the
+ADB port.
 Every call runs hidden (no console window) and never raises: a missing tool or
 a bad answer comes back as an error string the dashboard can show.
 """
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -30,7 +34,11 @@ REL_PATHS = (
 DRIVES = ("C:", "D:", "E:")
 CONTROL_ACTIONS = ("restart", "shutdown")
 WINDOW_ACTIONS = ("show", "hide")
+APP_ACTIONS = ("launch", "close")
 TOOL_FUNCS = ("top_most", "fullscreen", "volume_mute")
+TILE_TITLE_BAR = 32
+TILE_MAX_W = 1280
+TILE_MIN_CELL_H = 180
 LOW_CPU_TIPS = (
     ("system_disk_readonly", "read-only system disk", "disk sharing → read-only system disk"),
     ("dynamic_adjust_frame_rate", "dynamic frame rate", "display → dynamic frame rate"),
@@ -194,6 +202,86 @@ def window_action(index: int | str, action: str, manager: str | None = None,
     if not path:
         return False, "MuMuManager not found"
     code, text = _run([path, "control", "-v", str(index), f"{action}_window"], timeout=timeout)
+    if code != 0:
+        detail = text.splitlines()[-1] if text else f"exit code {code}"
+        return False, detail
+    return True, text
+
+
+def window_all(action: str, manager: str | None = None, timeout: float = 8.0) -> tuple[bool, str]:
+    """Show or hide every MuMu instance window through MuMuManager."""
+    if action not in WINDOW_ACTIONS:
+        return False, f"unknown action: {action}"
+    path = manager if manager is not None else find_manager()
+    if not path:
+        return False, "MuMuManager not found"
+    code, text = _run([path, "control", "-v", "all", f"{action}_window"], timeout=timeout)
+    if code != 0:
+        detail = text.splitlines()[-1] if text else f"exit code {code}"
+        return False, detail
+    return True, text
+
+
+def tile_rects(count: int, screen_w: int = 1920, screen_h: int = 1080) -> list[dict]:
+    """Grid of 16:9 window rects for `count` MuMu windows on a screen, centred, with room for title bars."""
+    try:
+        n = int(count)
+    except (TypeError, ValueError):
+        return []
+    if n <= 0:
+        return []
+    try:
+        sw = max(640, int(screen_w or 1920))
+        sh = max(360, int(screen_h or 1080))
+    except (TypeError, ValueError):
+        sw, sh = 1920, 1080
+    cols = math.ceil(math.sqrt(n))
+    rows = math.ceil(n / cols)
+    cell_w = sw // cols
+    cell_h = max(TILE_MIN_CELL_H, (sh - rows * TILE_TITLE_BAR) // rows)
+    w = min(cell_w, cell_h * 16 // 9, TILE_MAX_W)
+    h = w * 9 // 16
+    grid_h = rows * (h + TILE_TITLE_BAR)
+    top = max(0, (sh - grid_h) // 2)
+    rects: list[dict] = []
+    for i in range(n):
+        row = i // cols
+        col = i % cols
+        in_row = min(cols, n - row * cols)
+        row_w = in_row * w
+        x = max(0, (sw - row_w) // 2) + col * w
+        y = top + row * (h + TILE_TITLE_BAR)
+        rects.append({"col": col, "row": row, "x": x, "y": y, "w": w, "h": h})
+    return rects
+
+
+def layout_window(index: int | str, x: int, y: int, w: int, h: int, manager: str | None = None,
+                  timeout: float = 8.0) -> tuple[bool, str]:
+    """Move and resize one MuMu instance window through MuMuManager."""
+    path = manager if manager is not None else find_manager()
+    if not path:
+        return False, "MuMuManager not found"
+    args = [path, "control", "-v", str(index), "layout_window",
+            "-px", str(int(x)), "-py", str(int(y)), "-sw", str(int(w)), "-sh", str(int(h))]
+    code, text = _run(args, timeout=timeout)
+    if code != 0:
+        detail = text.splitlines()[-1] if text else f"exit code {code}"
+        return False, detail
+    return True, text
+
+
+def app_control(index: int | str, action: str, package: str, manager: str | None = None,
+                timeout: float = 15.0) -> tuple[bool, str]:
+    """Launch or close one app package on a MuMu instance through MuMuManager."""
+    if action not in APP_ACTIONS:
+        return False, f"unknown action: {action}"
+    pkg = str(package or "").strip()
+    if not pkg:
+        return False, "package is empty"
+    path = manager if manager is not None else find_manager()
+    if not path:
+        return False, "MuMuManager not found"
+    code, text = _run([path, "control", "-v", str(index), "app", action, "-pkg", pkg], timeout=timeout)
     if code != 0:
         detail = text.splitlines()[-1] if text else f"exit code {code}"
         return False, detail
