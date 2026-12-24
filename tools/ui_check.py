@@ -218,6 +218,9 @@ def main() -> int:
                       "what's new names the new version after an update")
                 check(page.locator("#whatsNewList li").count() >= 1,
                       "what's new lists the changes of the new version")
+                check(page.evaluate("() => [...document.querySelectorAll('#whatsNewList li')]"
+                                    ".every(li => li.textContent.length > 20 && !li.textContent.endsWith('…'))"),
+                      "what's new shows full plain sentences")
                 check(page.evaluate("() => window.scrollY === 0"),
                       "what's new keeps the page at the top")
                 page.click("#btnWhatsNew")
@@ -271,6 +274,26 @@ def main() -> int:
                       "simple mode hides the auto fine settings")
                 check(page.evaluate("() => getComputedStyle(document.querySelector('#btnResetStats')).display") == "none",
                       "simple mode hides the reset counters button")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.engine-card .kv-grid')).display") == "none",
+                      "simple mode hides the engine detail rows")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.device-card .mumu-row')).display") == "none",
+                      "simple mode hides the MuMu tools row")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#routineTiming')).display") == "none",
+                      "simple mode hides the routine timing bars")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#runsBody')).display") == "none",
+                      "simple mode hides the run list")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#btnThemes')).display") == "none",
+                      "simple mode hides the theme buttons")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#appConnect').closest('label')).display") == "none",
+                      "simple mode hides the fine app toggles")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#navSimpleHint')).display") != "none",
+                      "simple mode shows the sidebar hint")
+                page.click("#btnMoreMode")
+                wait_until(page, "() => document.documentElement.dataset.mode === 'advanced'")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.device-card .mumu-row')).display") != "none",
+                      "show advanced opens advanced mode from the sidebar")
+                page.click("#btnMode")
+                wait_until(page, "() => document.documentElement.dataset.mode === 'simple'")
                 page.click("#btnMode")
                 wait_until(page, "() => document.documentElement.dataset.mode === 'advanced'")
                 check(page.inner_text("#btnMode") == "advanced" and page.get_attribute("#btnMode", "aria-pressed") == "true",
@@ -281,6 +304,12 @@ def main() -> int:
                       "advanced mode shows the auto fine settings")
                 check(page.evaluate("() => getComputedStyle(document.querySelector('#btnResetStats')).display") != "none",
                       "advanced mode shows the reset counters button")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.engine-card .kv-grid')).display") != "none",
+                      "advanced mode shows the engine detail rows")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.device-card .mumu-row')).display") != "none",
+                      "advanced mode shows the MuMu tools row")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#navSimpleHint')).display") == "none",
+                      "advanced mode hides the sidebar hint")
                 check(page.evaluate("() => localStorage.getItem('crk-mode')") == "advanced", "advanced choice saved")
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
@@ -363,6 +392,21 @@ def main() -> int:
                 check("url(" in polish["chevron"], "select inputs draw a chevron")
                 check("255, 179, 71" in polish["modeDot"],
                       f"mode toggle shows an accent dot in advanced ({polish['modeDot']})")
+                check(page.evaluate("""() => {
+                  const root = getComputedStyle(document.documentElement);
+                  const hex = (v) => v.trim().replace("#", "");
+                  const lum = (h) => {
+                    const c = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+                      .map(x => x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
+                    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+                  };
+                  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+                  return ratio(hex(root.getPropertyValue("--dim")), hex(root.getPropertyValue("--panel-2"))) >= 4.5;
+                }"""), "dim text passes 4.5:1 on cards")
+                check(page.evaluate("""() => {
+                  const px = (sel) => parseFloat(getComputedStyle(document.querySelector(sel)).fontSize);
+                  return px(".stat span") >= 11.5 && px(".today-cell span") >= 11 && px(".pill") >= 11.5 && px(".topbar p") >= 13;
+                }"""), "small labels are at least 11 px and body copy 13 px")
                 idle_border = page.evaluate("() => getComputedStyle(document.querySelector('#transport')).borderColor")
                 page.evaluate("() => { document.querySelector('#transport').dataset.state = 'offline'; }")
                 offline_border = page.evaluate("() => getComputedStyle(document.querySelector('#transport')).borderColor")

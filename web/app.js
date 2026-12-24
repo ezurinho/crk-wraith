@@ -151,6 +151,7 @@
     applyMode(saved, false);
   }
   $('#btnMode').addEventListener('click', () => applyMode(state.mode === 'advanced' ? 'simple' : 'advanced', true));
+  if ($('#btnMoreMode')) $('#btnMoreMode').addEventListener('click', () => applyMode('advanced', true));
 
   /* ── snapshot rendering ──────────────────────────────────────── */
   function setNum(sel, value) {
@@ -1231,7 +1232,7 @@
       ? (routineShown.length
         ? routineShown.map((run, index) => runRowHtml(run, index)).join('')
         : '<div class="routine-empty">no runs match this filter</div>')
-      : '<div class="routine-empty">no finished runs yet</div>';
+      : '<div class="routine-empty">no finished runs yet — press start engine or run routine once</div>';
     paintBreakdown(eng && eng.breakdown, history.length);
     paintRunDetail(history);
     const summaryEl = $('#historySummary');
@@ -1441,7 +1442,7 @@
     if (hist) {
       const rows = Array.isArray(f.history) ? f.history.slice().reverse() : [];
       if (!rows.length) {
-        hist.innerHTML = '<div class="auto-empty">no decisions yet</div>';
+        hist.innerHTML = '<div class="auto-empty">no decisions yet — turn on full auto</div>';
       } else {
         hist.innerHTML = rows.map((item) => `<div class="auto-history-row"><time>${esc(hhmmss(item.at))}</time><b>${esc(String(item.state || '').replace(/_/g, ' '))}</b><span>${esc(String(item.detail || ''))}</span></div>`).join('');
       }
@@ -2317,21 +2318,21 @@
         ? `<span class="pill mumu-game ${gameCls[gs.state] || ''}" title="${esc(gs.error || gameTitles[gs.state] || '')}">${gameLabels[gs.state] || 'game ?'}</span>`
         : '';
       const gameBtn = gs && gs.state === 'stopped'
-        ? `<button class="btn sm ghost mumu-game-start" type="button" data-index="${esc(row.index)}" data-name="${name}" title="start Cookie Run: Kingdom on ${name} with MuMuManager">▶</button>`
+        ? `<button class="btn sm ghost mumu-game-start" type="button" data-index="${esc(row.index)}" data-name="${name}" aria-label="start Cookie Run: Kingdom on ${name}" title="start Cookie Run: Kingdom on ${name} with MuMuManager">▶</button>`
         : gs && gs.state === 'running'
-          ? `<button class="btn sm ghost mumu-game-close" type="button" data-index="${esc(row.index)}" data-name="${name}" title="close Cookie Run: Kingdom on ${name} with MuMuManager">■</button>`
+          ? `<button class="btn sm ghost mumu-game-close" type="button" data-index="${esc(row.index)}" data-name="${name}" aria-label="close Cookie Run: Kingdom on ${name}" title="close Cookie Run: Kingdom on ${name} with MuMuManager">■</button>`
           : '';
-      const rename = `<button class="btn sm icon ghost mumu-rename" type="button" data-index="${esc(row.index)}" data-name="${name}" title="rename ${name} with MuMuManager">✎</button>`;
+      const rename = `<button class="btn sm icon ghost mumu-rename" type="button" data-index="${esc(row.index)}" data-name="${name}" aria-label="rename ${name}" title="rename ${name} with MuMuManager">✎</button>`;
       const win = live
         ? `<button class="btn sm ghost mumu-window" type="button" data-index="${esc(row.index)}" data-name="${name}" data-action="${hidden ? 'show' : 'hide'}" title="${hidden ? 'show' : 'hide'} ${name} with MuMuManager">${hidden ? 'show' : 'hide'}</button>`
         : '';
       const more = live
-        ? `<button class="btn sm icon ghost mumu-tools-toggle" type="button" data-index="${esc(row.index)}" data-name="${name}" aria-expanded="${toolsOpen ? 'true' : 'false'}" title="window tools for ${name} with MuMuManager">⋯</button>`
+        ? `<button class="btn sm icon ghost mumu-tools-toggle" type="button" data-index="${esc(row.index)}" data-name="${name}" aria-expanded="${toolsOpen ? 'true' : 'false'}" aria-label="window tools for ${name}" title="window tools for ${name} with MuMuManager">⋯</button>`
         : '';
       const tools = live
         ? win + more
-          + `<button class="btn sm icon ghost mumu-restart" type="button" data-index="${esc(row.index)}" data-name="${name}" title="restart ${name} with MuMuManager">↻</button>`
-          + `<button class="btn sm icon ghost danger mumu-close" type="button" data-index="${esc(row.index)}" data-name="${name}" title="close ${name} with MuMuManager">✕</button>`
+          + `<button class="btn sm icon ghost mumu-restart" type="button" data-index="${esc(row.index)}" data-name="${name}" aria-label="restart ${name}" title="restart ${name} with MuMuManager">↻</button>`
+          + `<button class="btn sm icon ghost danger mumu-close" type="button" data-index="${esc(row.index)}" data-name="${name}" aria-label="close ${name}" title="close ${name} with MuMuManager">✕</button>`
         : '';
       const toolRow = live && toolsOpen
         ? `<span class="mumu-tools" data-index="${esc(row.index)}">`
@@ -5464,8 +5465,10 @@
 
   function shortBullet(text) {
     const raw = String(text || '').trim();
-    if (raw.length <= 110) return raw;
-    const cut = raw.slice(0, 110);
+    if (raw.length <= 160) return raw;
+    const cut = raw.slice(0, 160);
+    const stop = cut.search(/[.!?](\s|$)/);
+    if (stop >= 40) return cut.slice(0, stop + 1);
     const space = cut.lastIndexOf(' ');
     return (space > 60 ? cut.slice(0, space) : cut).replace(/[.,;:—-]+$/, '') + '…';
   }

@@ -115,6 +115,18 @@ def main() -> int:
                         "() => document.querySelector('#routineAll').textContent.includes('all instances: 2 of 2 done')",
                         timeout=8000)
                     page.wait_for_timeout(350)
+                    if tag in ("1920x1080", "390x844"):
+                        page.click("#btnMode")
+                        page.wait_for_function("() => document.documentElement.dataset.mode === 'simple'")
+                        page.wait_for_timeout(200)
+                        page.evaluate("() => window.scrollTo(0, 0)")
+                        page.wait_for_timeout(120)
+                        if page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth"):
+                            raise SystemExit(f"horizontal overflow on simple at {tag}")
+                        page.screenshot(path=str(OUT / f"simple-{tag}.png"))
+                        page.click("#btnMode")
+                        page.wait_for_function("() => document.documentElement.dataset.mode === 'advanced'")
+                        page.wait_for_timeout(200)
                     page.evaluate("() => window.scrollTo(0, 0)")
                     page.wait_for_timeout(120)
                     overflow = page.evaluate("() => document.documentElement.scrollWidth > window.innerWidth")
@@ -224,7 +236,7 @@ def main() -> int:
                         page.wait_for_timeout(150)
                         page.screenshot(path=str(OUT / f"palette-{tag}.png"))
                         page.keyboard.press("Escape")
-                    print(f"rendered {tag}: control, routine, auto, journal, actions" + (", daily, app" if tag in ("1920x1080", "1440x900", "390x844") else "") + (", mumu" if tag in ("1920x1080", "390x844") else "") + (", rgb" if tag == "1920x1080" else "") + (", palette" if tag == "1920x1080" else ""))
+                    print(f"rendered {tag}: control, routine, auto, journal, actions" + (", simple" if tag in ("1920x1080", "390x844") else "") + (", daily, app" if tag in ("1920x1080", "1440x900", "390x844") else "") + (", mumu" if tag in ("1920x1080", "390x844") else "") + (", rgb" if tag == "1920x1080" else "") + (", palette" if tag == "1920x1080" else ""))
                     context.close()
                 browser.close()
     return 0

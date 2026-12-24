@@ -115,3 +115,53 @@ What I looked at on the web before building this round, and what came out of it.
   A "run at daily reset" schedule option would arm the routine right after
   15:00 UTC. Not shipped this round; the schedule already accepts clock
   times (`schedule_times`), so `15:05` works today.
+
+
+## 6. UI/UX pass (design skills)
+
+Read and followed the design skills in the captain drive:
+`better-interface`, `better-layout`, `better-typography`, `better-colors`,
+`better-ui`, `better-motion`, `better-writing`, `anti-slop-ui`,
+`frontend-design`, `ui-ux-pro-max`, `critique-ui-screen`, `impeccable`
+and `polish`.
+
+What the audit found on the real screens (renders + source):
+
+- **Simple was not simple.** Simple still showed the engine detail rows,
+  the whole MuMu tools row and tips, the routine timing bars, the stop
+  frame, the run list, the theme buttons and the fine app toggles. That is
+  about ten screens of scrolling for a mode called simple.
+- **Dim text failed contrast.** `--dim: #617085` measured 3.63:1 on
+  `--panel`, 3.40:1 on `--panel-2` and 3.93:1 on `--bg` — below the 4.5:1
+  body text bar (WCAG 1.4.3). Small labels (10.5–11.5 px) used it.
+- **What's new cut its own sentences.** `shortBullet` cut every note at
+  110 characters with `…`, and the 1.109.0 changelog notes started with
+  code names (`#btnRunAllRoutine`, `AppState.buildBackupZip()`), so the
+  card read like a commit log.
+- **Empty states stopped at "no".** "no finished runs yet" and "no
+  decisions yet" did not say what to do next.
+- **Icon-only MuMu buttons had only `title`.** `▶`, `■`, `✎`, `⋯`, `↻`,
+  `✕` had no `aria-label`.
+- **Tiny type.** Stat labels, today labels, pills and the version line sat
+  at 10–11 px; the type skill asks for 11–13 px captions and 13 px+ body.
+
+What shipped:
+
+- Simple hides the extra controls through `data-adv` (engine detail rows,
+  MuMu tools row, MuMu tips, scan ports, restart game, routine timing
+  bars, stop frame, frame list, run list, run detail, data folder row,
+  connect on start, sound, global hotkeys, always on top, app hints) and
+  CSS (`#btnThemes`, `#btnTheme`). A sidebar hint `#navSimpleHint` says
+  "simple mode shows the basics." with a `show advanced` button
+  (`#btnMoreMode`).
+- `--dim` is `#7c8ba1`: 5.29:1 on `--panel`, 4.95:1 on `--panel-2`,
+  5.72:1 on `--bg`, 5.58:1 on `--bg-soft`.
+- `shortBullet` keeps the first plain sentence (up to 160 chars); the
+  1.109.0 changelog notes and `BUNDLED` start with a short plain sentence.
+- Empty states point forward: "no finished runs yet — press start engine
+  or run routine once", "no decisions yet — turn on full auto".
+- `aria-label` on the icon-only MuMu buttons.
+- Small labels 11–13 px; the redundant `font-feature-settings: "tnum" 1`
+  is gone (`font-variant-numeric: tabular-nums` stays).
+- `tools/render_dashboard.py` also renders `simple-1920x1080.png` and
+  `simple-390x844.png` so Simple mode is checked with real data.

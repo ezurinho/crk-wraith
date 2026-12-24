@@ -25,9 +25,9 @@ BUNDLED: list[dict] = [
         "version": "1.109.0",
         "date": "2026-12-24",
         "bullets": [
+            "simple mode shows only the essentials; advanced shows every control and stat",
             "run the routine on all running MuMu instances, one by one, from the Routine card",
             "auto backup: save a backup zip on close and once a day, keep the last 5, save backup button",
-            "home, back and rotate window tools; tile windows warns when the window size is not fixed",
         ],
     },
     {

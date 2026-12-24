@@ -624,3 +624,127 @@ def test_research_note_and_docs_for_1_109_0():
     assert "1.109.0" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "1.109.0" in agents
+
+
+# -- UI/UX pass ------------------------------------------------------------
+
+
+def test_ui_pass_simple_mode_hides_the_extra_controls():
+    html = _html()
+    for hook in (
+        '<div class="kv-grid" data-adv>',
+        '<div class="mumu-row" data-adv>',
+        '<details class="mumu-tips" id="mumuTips" data-adv>',
+        '<div class="routine-timing" id="routineTiming" data-adv></div>',
+        '<div class="routine-frame" id="routineFrame" data-adv hidden>',
+        '<div class="routine-history" id="runsBody" data-adv>',
+        '<div class="run-detail" id="runDetail" data-adv hidden></div>',
+        '<button class="btn sm ghost" id="btnScanPorts" data-adv',
+        '<button class="btn sm ghost" id="btnRestartGame" data-adv',
+        'id="navSimpleHint"',
+        'id="btnMoreMode"',
+    ):
+        assert hook in html, hook
+    assert html.count('data-adv title="') >= 4
+    css = _css()
+    tail = css[css.index("1.109.0: UI/UX pass"):]
+    for hook in (
+        ".nav-simple-hint {",
+        ':root[data-mode="advanced"] .nav-simple-hint { display: none; }',
+        ':root[data-mode="simple"] #btnThemes,',
+        ':root[data-mode="simple"] #btnTheme { display: none !important; }',
+        ".preview-card { border-color: var(--line-2); }",
+        ".device-card .mumu-row { padding-top: 10px; border-top: 1px solid var(--line); }",
+    ):
+        assert hook in tail, hook
+    js = _js()
+    assert "if ($('#btnMoreMode')) $('#btnMoreMode').addEventListener('click', () => applyMode('advanced', true));" in js
+
+
+def test_ui_pass_dim_text_contrast_and_type_floor():
+    css = _css()
+    assert "--dim: #7c8ba1;" in css
+    assert 'font-feature-settings: "tnum" 1;' not in css
+
+    def lum(h):
+        h = h.lstrip("#")
+        c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+    def ratio(a, b):
+        x, y = lum(a), lum(b)
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+
+    for surface in ("#10151c", "#151c25", "#080a0e", "#0b0e13"):
+        assert ratio("#7c8ba1", surface) >= 4.5, surface
+    tail = css[css.index("1.109.0: UI/UX pass"):]
+    for hook in (
+        ".stat span { font-size: 11.5px; }",
+        ".today-cell span { font-size: 11px; }",
+        ".tf i { font-size: 11px; }",
+        ".ver { font-size: 11px; }",
+        ".pill { font-size: 11.5px; }",
+        ".card-title .muted { font-size: 12.5px; }",
+        ".topbar p { font-size: 13px; }",
+        ".kv span, .kv code { font-size: 12px; }",
+        ".whatsnew-list { font-size: 13px; }",
+    ):
+        assert hook in tail, hook
+
+
+def test_ui_pass_whats_new_bullets_are_plain_and_not_cut():
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    section = changelog[changelog.index("## 1.109.0"):changelog.index("## 1.108.0")]
+    bullets = [line[2:] for line in section.splitlines() if line.startswith("- ")]
+    assert bullets[0].startswith("**Simple and Advanced modes, cleaner screens** — Simple now shows only the essentials; Advanced shows every control and stat.")
+    for bullet in bullets[:5]:
+        first = bullet.split(". ")[0]
+        assert len(first) <= 160, first
+    assert BUNDLED[0]["bullets"][0] == "simple mode shows only the essentials; advanced shows every control and stat"
+    js = _js()
+    assert "if (raw.length <= 160) return raw;" in js
+    assert "const stop = cut.search(/[.!?](\\s|$)/);" in js
+    assert "if (stop >= 40) return cut.slice(0, stop + 1);" in js
+
+
+def test_ui_pass_icon_buttons_have_names_and_empty_states_point_forward():
+    js = _js()
+    for hook in (
+        'aria-label="start Cookie Run: Kingdom on ${name}"',
+        'aria-label="close Cookie Run: Kingdom on ${name}"',
+        'aria-label="rename ${name}"',
+        'aria-label="window tools for ${name}"',
+        'aria-label="restart ${name}"',
+        'aria-label="close ${name}"',
+    ):
+        assert hook in js, hook
+    html = _html()
+    assert "no finished runs yet — press start engine or run routine once" in html
+    assert "no decisions yet — turn on full auto" in html
+    assert "no finished runs yet — press start engine or run routine once" in js
+    assert "no decisions yet — turn on full auto" in js
+
+
+def test_ui_pass_ui_check_and_renders_cover_simple_mode():
+    ui = _ui()
+    for hook in (
+        "simple mode hides the engine detail rows",
+        "simple mode hides the MuMu tools row",
+        "simple mode hides the routine timing bars",
+        "simple mode hides the run list",
+        "simple mode hides the theme buttons",
+        "simple mode hides the fine app toggles",
+        "simple mode shows the sidebar hint",
+        "show advanced opens advanced mode from the sidebar",
+        "advanced mode shows the engine detail rows",
+        "advanced mode shows the MuMu tools row",
+        "advanced mode hides the sidebar hint",
+        "dim text passes 4.5:1 on cards",
+        "small labels are at least 11 px and body copy 13 px",
+        "what's new shows full plain sentences",
+    ):
+        assert hook in ui, hook
+    script = (ROOT / "tools" / "render_dashboard.py").read_text(encoding="utf-8")
+    assert "simple-{tag}.png" in script
+    assert "horizontal overflow on simple at {tag}" in script
