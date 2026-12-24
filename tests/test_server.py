@@ -479,7 +479,8 @@ def test_restore_applies_backup_templates_config_history_and_schedule(client):
     res = client.post("/api/restore", content=backup, headers={"Content-Type": "application/zip"})
     assert res.status_code == 200
     body = res.json()
-    assert body == {"config": True, "templates": ["play"], "history_added": 2, "schedule": True}
+    assert body == {"config": True, "templates": ["play"], "macros": [], "profiles": [],
+                    "app_settings": False, "history_added": 2, "schedule": True}
     assert state.store.info("play") is not None
     assert state.config_json()["tick_ms"] == 432
     assert state.snapshot()["schedule"]["runs_done"] == 3

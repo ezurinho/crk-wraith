@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.107.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-1016%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.108.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-1034%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.107.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.108.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current desktop app (1.107.0: tile MuMu windows, hide or show all MuMu windows, start or close the game on each MuMu row, webhook for Slack / ntfy / Discord embeds, wake the screen mid-run, game update notice in the Device card, MuMu instance rename, game state on each MuMu row, keep PC awake toggle, background keep-alive warning, wake screen and keep screen on in the Device card, wake screen on start, MuMu window tools on top / fullscreen / mute, show or hide a MuMu window, game version in the Device card, cookie alliance daily, turn on low CPU tips and cpu cap in the low CPU panel, restart game button, low CPU check for MuMu instances, back and home keys, kingdom pass daily, restart and close MuMu instances from the Device card, weekly checklist in the Daily card, command palette with Ctrl+K, tray icon dots for running and paused, window title state, MuMu tips in the Device card, find MuMu instances in the Device card, taskbar progress for the daily goal, next run in the tray tooltip, Ctrl+S saves the config, finish from the tray or Ctrl+Alt+F, schedule profile select, connect on start toggle, p pause and f finish keys, finish button in the transport bar, recapture button on template cards, hidden window sleeps the preview and the polls, start delay countdown, launch game on start, sound when a run ends, skip this version in the update panel, Ctrl+Alt+R run routine hotkey, today's taps in the tray tooltip, what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with seven toggles, arena and guild presets, eighteen dailies with cookie alliance tickets and kingdom pass missions, wafflephone daily gifts, gift workshop crafts, daily bounties, super bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause / Finish, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
+*Renders are from the current desktop app (1.108.0: start all MuMu instances, stopped-instance low CPU rows, find newer MuMu installs, backup with macros and profiles, tile MuMu windows, hide or show all MuMu windows, start or close the game on each MuMu row, webhook for Slack / ntfy / Discord embeds, wake the screen mid-run, game update notice in the Device card, MuMu instance rename, game state on each MuMu row, keep PC awake toggle, background keep-alive warning, wake screen and keep screen on in the Device card, wake screen on start, MuMu window tools on top / fullscreen / mute, show or hide a MuMu window, game version in the Device card, cookie alliance daily, turn on low CPU tips and cpu cap in the low CPU panel, restart game button, low CPU check for MuMu instances, back and home keys, kingdom pass daily, restart and close MuMu instances from the Device card, weekly checklist in the Daily card, command palette with Ctrl+K, tray icon dots for running and paused, window title state, MuMu tips in the Device card, find MuMu instances in the Device card, taskbar progress for the daily goal, next run in the tray tooltip, Ctrl+S saves the config, finish from the tray or Ctrl+Alt+F, schedule profile select, connect on start toggle, p pause and f finish keys, finish button in the transport bar, recapture button on template cards, hidden window sleeps the preview and the polls, start delay countdown, launch game on start, sound when a run ends, skip this version in the update panel, Ctrl+Alt+R run routine hotkey, today's taps in the tray tooltip, what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with seven toggles, arena and guild presets, eighteen dailies with cookie alliance tickets and kingdom pass missions, wafflephone daily gifts, gift workshop crafts, daily bounties, super bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause / Finish, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -58,6 +58,10 @@ cropped PNGs need refreshing, never the engine.
 - **Game state on each MuMu row** — a `check game` button (`#btnMumuGame`) asks `MuMuManager.exe control -v N app info -pkg PKG` for every instance (`GET /api/mumu/app?index=N`) and puts a pill on each row: `game running`, `game stopped` or `no game`; the hint and toast read `game running on 1 of 3 instance(s)`; the palette has `check the game on MuMu`.
 - **Keep PC awake** — every low CPU row has a `keep PC awake` toggle (`.mumu-sleep`) that writes MuMu's `prevent_sleep` setting (`POST /api/mumu/setting` with `{index, key, value}`), logs `mumu: set prevent_sleep to true for instance N` and toasts `keep PC awake: on for NAME` / `keep PC awake: off for NAME`.
 - **Background keep-alive warning** — MuMu's `app_keptlive` setting keeps apps running in the background, but with it on screenshot scripts can fail. A low CPU row with it on shows `background keep-alive is on — screenshot scripts can fail` with a `turn off` button that writes `app_keptlive=false` and toasts `background keep-alive off for NAME`; the MuMu tips list adds `other: turn off background keep-alive — it can break screenshot scripts`.
+- **Find newer MuMu installs** — `mumu.find_manager()` now finds `mumu-cli.exe` (the new MuMu CLI name) and `MuMuManager.exe` in `MuMu Player 12`, `MuMuPlayer-12.0` and `MuMu` folders under the Netease roots on C:, D: and E:, and reads the install folder from the registry `UninstallString` (`HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\MuMuPlayer`, also WOW6432Node); `mumu.manager_in(folder)` prefers `mumu-cli.exe` in `nx_main`, then `MuMuManager.exe` in `nx_main`, then `shell`. `adb.detect_adb()` also checks the `nx_main\adb.exe` paths and looks for `adb.exe` next to the MuMu CLI it found. The doctor row reads `MuMu CLI at <path>`.
+- **Settings only save while the instance is stopped** — MuMu answers `key not writable` when a setting is written while the instance runs. `mumu.setting_error(detail)` maps that answer (and `"errcode": -101`) to `MuMu only saves settings while the instance is stopped — close it first`, and `mumu.set_setting`, `AppState.mumu_fix_cpu` and `AppState.mumu_setting` return it. The low CPU panel shows `.mumu-cpu-note` (`MuMu only saves settings while the instance is stopped — close it, turn on the tips, then start it again.`), the MuMu tips list adds the same rule, and the low CPU check reads stopped instances into `#mumuCpuStopped` (`stopped instances — settings can be changed now`) with their tips and `turn on` buttons, so the tips can be turned on while the instance is stopped.
+- **Backup with macros, profiles and app settings** — `GET /api/backup` adds `macros/<name>.json`, `profiles/<name>.json` and `config/app.json` when they exist; `POST /api/restore` accepts the `macros` and `profiles` top-level folders, restores macros (`state.macros.save`), profiles (`AppState.restore_profile`) and app settings (`AppState.restore_app_settings`), skips bad files and returns `{config, templates, macros, profiles, app_settings, history_added, schedule}`; the toast adds `N macros`, `N profiles` and `app settings`.
+- **Start all MuMu instances** — `start all` (`#btnMumuStartAll`) in the Device card runs `MuMuManager.exe control -v all launch` hidden (`mumu.launch_all`, `AppState.mumu_start_all`, `POST /api/mumu/start-all`), logs `mumu: starting all instances`, toasts `starting all MuMu instances` and reloads the instance list.
 - **Tile MuMu windows** — `tile windows` (`#btnMumuTile`) in the Device card moves every running MuMu window into a grid on the screen: `POST /api/mumu/tile` runs `MuMuManager.exe control -v N layout_window -px X -py Y -sw W -sh H` hidden for each running instance (`mumu.tile_rects` builds the 16:9 grid, centred, with room for a title bar per row and tiles capped at 1280x720; `desktop.screen_size()` reads the primary screen and falls back to 1920x1080), logs `mumu: tiled N window(s)` and toasts `tiled N window(s)`; the hint reads `tiled N window(s) on 1920×1080`; 400 when no instance is running or every layout fails.
 - **Hide or show all MuMu windows** — `hide all` (`#btnMumuWindows`) runs `MuMuManager.exe control -v all hide_window` and turns into `show all` (`control -v all show_window`): `POST /api/mumu/windows` with `{action}`, logs `mumu: hiding all instances` / `mumu: showing all instances`, toasts `hiding all MuMu windows` / `showing all MuMu windows` and flips every running row; 400 on a bad action, 422 on a bad body.
 - **Start or close the game on one instance** — a `game stopped` pill gets a `▶` button (`.mumu-game-start`) and `game running` gets `■` (`.mumu-game-close`): `POST /api/mumu/app` with `{index, action}` runs `MuMuManager.exe control -v N app launch -pkg PKG` or `app close -pkg PKG` hidden, logs `mumu: launched <pkg> on instance N` / `mumu: closed <pkg> on instance N` and toasts `game started on NAME` / `game closed on NAME`; 400 on a bad index or action, 422 on a bad body.
@@ -161,7 +165,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.107.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.108.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts with the cookie icon, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The app opens in its own native window (WebView2). No browser tab and no fixed port. One window per PC: opening it again brings the open window back. The window size and position are remembered.
 4. Open the **App** card in Control: `start with Windows` starts the app in the tray with Windows (one HKCU Run value, no admin rights), `close to tray` keeps the bot running when you click the X, `notify when a run ends` shows a tray message, `global hotkeys` turns on `Ctrl+Alt+S` / `Ctrl+Alt+P` / `Ctrl+Alt+O`, `always on top` pins the window and `open data folder` opens `%LOCALAPPDATA%\crk-wraith`.
@@ -342,17 +346,14 @@ Named profiles live beside it in `<home>/profiles/<name>.json` — the same JSON
 
 **backup zip** beside it downloads `crk-wraith-backup-YYYYMMDD-HHMMSS.zip`
 (`GET /api/backup`): `config/crk_config.json` built from the live config, every
-template PNG under `templates/`, plus `reports/runs.jsonl` and
-`reports/schedule.json` when they exist — enough to rebuild the home folder.
-
-**backup zip** beside it downloads `crk-wraith-backup-YYYYMMDD-HHMMSS.zip`
-(`GET /api/backup`): `config/crk_config.json` built from the live config, every
-template PNG under `templates/`, plus `reports/runs.jsonl` and
-`reports/schedule.json` when they exist — enough to rebuild the home folder.
+template PNG under `templates/`, `macros/<name>.json`, `profiles/<name>.json` and
+`config/app.json` when they exist, plus `reports/runs.jsonl` and
+`reports/schedule.json` — enough to rebuild the home folder.
 
 **restore zip** posts a backup back to `POST /api/restore`: config (validated),
-templates, merged history rows and the schedule counter; anything else in the
-zip or a non-zip body is rejected with 400.
+templates, macros, profiles, app settings, merged history rows and the schedule
+counter; bad macros, profiles or app settings are skipped, and anything else in
+the zip or a non-zip body is rejected with 400.
 
 **export json** in the save bar downloads the current config as
 `crk-wraith-config.json`; **import json** parses a file and PUTs it to
@@ -660,11 +661,12 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | POST | `/api/mumu/window` | Show or hide one MuMu instance window (`control -v N show_window` / `hide_window`) with `{index, action}` → `{ok, index, action}`; logs `mumu: hiding instance N` / `mumu: showing instance N`; 400 on a bad index or action, 422 on a bad body |
 | POST | `/api/mumu/tool` | Trigger one MuMu window tool (`control -v N tool func -n NAME`: `top_most`, `fullscreen`, `volume_mute`) with `{index, name}` → `{ok, index, tool}`; logs `mumu: tool <name> on instance N`; 400 on a bad index or tool, 422 on a bad body |
 | POST | `/api/mumu/rename` | Rename one MuMu instance (`rename -v N -n NAME`) with `{index, name}` → `{ok, index, name}`; logs `mumu: renamed instance N to NAME`; 400 on a bad index or name, 422 on a bad body |
-| POST | `/api/mumu/setting` | Write one safe MuMu setting (`setting -v N -k KEY -val VALUE`: `app_keptlive` or `prevent_sleep`, `true` or `false`) with `{index, key, value}` → `{ok, index, key, value}`; logs `mumu: set <key> to <value> for instance N`; 400 on a bad index, key or value, 422 on a bad body |
+| POST | `/api/mumu/setting` | Write one safe MuMu setting (`setting -v N -k KEY -val VALUE`: `app_keptlive` or `prevent_sleep`, `true` or `false`) with `{index, key, value}` → `{ok, index, key, value}`; logs `mumu: set <key> to <value> for instance N`; 400 on a bad index, key or value (MuMu only saves settings while the instance is stopped — `key not writable` becomes `MuMu only saves settings while the instance is stopped — close it first`), 422 on a bad body |
 | GET | `/api/mumu/app?index=N` | Check whether the game is running on one MuMu instance (`control -v N app info -pkg PKG`) → `{ok, index, package, state, error}` (`running`, `stopped`, `not_installed`); 400 on a bad index, 422 on a bad query |
 | POST | `/api/mumu/app` | Launch or close the game on one MuMu instance (`control -v N app launch` / `app close -pkg PKG`) with `{index, action}` → `{ok, index, action, package, state}`; logs `mumu: launched <pkg> on instance N` / `mumu: closed <pkg> on instance N`; 400 on a bad index or action, 422 on a bad body |
 | POST | `/api/mumu/windows` | Show or hide every MuMu window (`control -v all show_window` / `hide_window`) with `{action}` → `{ok, action}`; logs `mumu: hiding all instances` / `mumu: showing all instances`; 400 on a bad action, 422 on a bad body |
 | POST | `/api/mumu/tile` | Move every running MuMu window into a grid (`control -v N layout_window -px X -py Y -sw W -sh H`) → `{ok, tiled, screen, windows[{index, name, col, row, x, y, w, h}], failed}`; logs `mumu: tiled N window(s)`; 400 when no instance is running or every layout fails |
+| POST | `/api/mumu/start-all` | Start every MuMu instance (`control -v all launch`) → `{ok}`; logs `mumu: starting all instances`; 400 when MuMu refuses it |
 | POST | `/api/mumu/launch` | Start one MuMu instance (`control -v N launch -pkg <require_package>`) with `{index}` → `{ok, index}`; 400 on a bad index or a failed start |
 | POST | `/api/mumu/restart` | Restart one MuMu instance (`control -v N restart`) with `{index}` → `{ok, index}`; 400 on a bad index or a failed call |
 | POST | `/api/mumu/shutdown` | Close one MuMu instance (`control -v N shutdown`) with `{index}` → `{ok, index}`; 400 on a bad index or a failed call |
@@ -759,12 +761,13 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 1016 tests
+python -m pytest -q   # 1034 tests
 ```
 
-1016 tests across sixty-five files:
+1034 tests across sixty-six files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round1108.py` | 18 | uninstall_dir, manager_in, find_manager with registry and default folders, registry_dirs with a fake winreg, adb candidates and adb beside the manager, the doctor row, setting_error, set_setting and launch_all, demo and real mumu_start_all, the locked setting message in mumu_fix_cpu and mumu_setting, the backup zip with macros, profiles and app.json, restore of macros, profiles and app settings, restore skipping bad files, the start-all route, UI hooks, ui_check coverage, research note and docs |
 | `tests/test_round1107.py` | 18 | tile_rects grids and centering, layout_window / window_all / app_control args and errors, screen_size fallback and DPI scaling, demo and real mumu_tile with logs and failures, demo and real mumu_window_all, demo and real mumu_app with logs and failures, the webhook payload fields and embed colours, runtime_text, is_ntfy_url and webhook_request, FrameHub.wake_if_asleep, the engine waking a sleeping screen, wake_on_start off and dry runs not waking, waking before a blind recovery tap, the tile / windows / app routes with 400 and 422, UI hooks, ui_check coverage, research note and docs |
 | `tests/test_round1106.py` | 16 | clean_name and rename_instance args and errors, demo and real mumu_rename with logs and failures, parse_app_state and app_state args and errors, demo and real mumu_app_state, keptlive and prevent_sleep helpers and low_cpu_report, demo settings and demo instance names, demo and real mumu_setting with logs and failures, the rename / setting / app routes with 400 and 422, the game update notice with snapshot and repeat reads, demo connect with and without a previous version, UI hooks, ui_check coverage, research note and docs |
 | `tests/test_round1105.py` | 20 | wake args and errors, wakefulness and screen_on parsing, stay_on read and write, the demo device screen methods, demo and real device_wake and device_stay_on with logs and failures, the wake and stayon routes with 400 and 422, the wake_on_start config round trip, engine start waking an asleep screen, skipping when awake or off, a wake failure not blocking the start, tool_func args and errors, demo and real mumu_tool with logs and failures, the tool route, the doctor screen and game rows, UI hooks, ui_check coverage, research note and docs |
@@ -955,6 +958,14 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.108.0 changes
+
+- **Find newer MuMu installs** — `mumu.find_manager()` finds `mumu-cli.exe` and `MuMuManager.exe` in `MuMu Player 12`, `MuMuPlayer-12.0` and `MuMu` on C:, D: and E:, plus the registry `UninstallString` folder; `adb.detect_adb()` checks `nx_main\adb.exe` and the folder of the MuMu CLI.
+- **Settings only save while the instance is stopped** — `key not writable` becomes `MuMu only saves settings while the instance is stopped — close it first`; the low CPU panel explains the rule and lists stopped instances in `#mumuCpuStopped` so their tips can be turned on.
+- **Backup with macros, profiles and app settings** — the backup zip adds `macros/`, `profiles/` and `config/app.json`; restore brings them back and skips bad files.
+- **Start all MuMu instances** — `start all` (`POST /api/mumu/start-all`, `control -v all launch`) starts every MuMu instance in one click.
+- **Tests** — `tests/test_round1108.py` (18 tests); 1034 tests across sixty-six files. Research note: [docs/research/round-1.108.0.md](docs/research/round-1.108.0.md).
 
 ## What 1.107.0 changes
 

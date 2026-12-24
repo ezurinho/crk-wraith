@@ -284,6 +284,7 @@
               <div class="scan-list" id="scanList" hidden></div>
               <div class="mumu-row">
                 <button class="btn sm ghost" id="btnMumuInstances" title="find MuMu instances with MuMuManager">find MuMu</button>
+                <button class="btn sm ghost" id="btnMumuStartAll" title="start every MuMu instance with MuMuManager">start all</button>
                 <button class="btn sm ghost" id="btnMumuCpu" title="read each running instance's settings and check the low CPU tips">low CPU check</button>
                 <button class="btn sm ghost" id="btnMumuGame" title="check whether Cookie Run: Kingdom is running on each MuMu instance">check game</button>
                 <button class="btn sm ghost" id="btnMumuTile" title="move every running MuMu window into a grid on this screen">tile windows</button>
@@ -292,6 +293,7 @@
               </div>
               <div class="scan-list" id="mumuList" hidden></div>
               <div class="mumu-cpu" id="mumuCpu" hidden></div>
+              <div class="mumu-cpu" id="mumuCpuStopped" hidden></div>
               <details class="mumu-tips" id="mumuTips">
                 <summary>MuMu tips for low CPU</summary>
                 <ul class="mumu-tips-list">
@@ -300,6 +302,7 @@
                   <li>display: lower resolution and dynamic frame rate</li>
                   <li>audio: turn off system sound</li>
                   <li>other: turn off background keep-alive — it can break screenshot scripts</li>
+                  <li>settings only save while the instance is stopped — close it, change settings, then start it again</li>
                 </ul>
               </details>
             </div>
@@ -954,7 +957,7 @@
           <span class="muted" id="configHint"></span>
           <div class="savebar-btns">
             <button class="btn ghost" id="btnExport" title="download the config as json">export json</button>
-            <button class="btn ghost" id="btnBackup" title="download config, templates, run history and schedule counter as a zip">backup zip</button>
+            <button class="btn ghost" id="btnBackup" title="download config, templates, macros, profiles, app settings, run history and schedule counter as a zip">backup zip</button>
             <button class="btn ghost" id="btnRestore" title="load a backup zip back into this home">restore zip</button>
             <input type="file" id="fileRestoreBackup" accept=".zip,application/zip" hidden>
             <button class="btn ghost" id="btnImport" title="load a config json">import json</button>

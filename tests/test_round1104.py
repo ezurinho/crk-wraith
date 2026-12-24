@@ -280,15 +280,15 @@ def test_ui_check_covers_round_1104():
 
 
 def test_research_note_and_docs_for_1_104_0():
-    assert __version__ == "1.107.0"
-    assert 'version = "1.107.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.108.0"
+    assert 'version = "1.108.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.104.0" in changelog and "Show and hide MuMu window" in changelog
     assert "Game version" in changelog and "Cookie Alliance" in changelog
-    assert BUNDLED[0]["version"] == "1.107.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.107.0", "1.106.0", "1.105.0", "1.104.0"]
+    assert BUNDLED[0]["version"] == "1.108.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.108.0", "1.107.0", "1.106.0", "1.105.0"]
     assert len(BUNDLED) == 12
-    assert not any(e["version"] == "1.100.0" for e in BUNDLED)
+    assert not any(e["version"] == "1.101.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
     note = ROOT / "docs" / "research" / "round-1.104.0.md"
     assert note.is_file()
@@ -296,9 +296,9 @@ def test_research_note_and_docs_for_1_104_0():
     for source in ("mumu.163.com", "cookierun.wiki", "developer.android.com"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.107.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.108.0.exe" in readme
     assert "What 1.104.0 changes" in readme
     assert "docs/research/round-1.104.0.md" in readme
-    assert "1.107.0" in readme
+    assert "1.108.0" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "1.107.0" in agents
+    assert "1.108.0" in agents

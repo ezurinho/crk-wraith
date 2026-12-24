@@ -1,19 +1,22 @@
-"""MuMu Player 12 instances through MuMuManager.exe.
+"""MuMu Player 12 instances through mumu-cli.exe (or the older MuMuManager.exe).
 
-MuMuManager ships with MuMu Player 12 (V4.0.0.3179 and up) and knows every
-instance: its index, name, state and ADB port. ``info -v all`` prints JSON,
-``control -v N launch`` starts an instance (optionally with an app package),
-``control -v N restart`` and ``control -v N shutdown`` restart or close it,
-``control -v N show_window`` and ``hide_window`` show or hide its window
-(``-v all`` does every instance), ``control -v N layout_window -px X -py Y -sw W
--sh H`` moves and resizes its window, ``control -v N tool func -n NAME`` triggers
-a window tool (top_most, fullscreen, volume_mute), ``control -v N tool downcpu -c
-N`` limits its CPU, ``control -v N app info -pkg PKG`` says whether an app is
-running, stopped or not installed, ``control -v N app launch|close -pkg PKG``
-starts or closes an app, ``rename -v N -n NAME`` renames an instance, ``setting
--v N -a`` prints the instance settings (performance, display, disk, sound),
-``setting -v N -k KEY -val VALUE`` writes one setting and ``adb -v N`` prints the
-ADB port.
+The MuMu CLI ships with MuMu Player 12 (V4.0.0.3179 and up) and knows every
+instance: its index, name, state and ADB port. Newer installs call it
+``mumu-cli.exe`` in ``nx_main``; older ones call it ``MuMuManager.exe`` in
+``nx_main`` or ``shell``. ``info -v all`` prints JSON, ``control -v N launch``
+starts an instance (optionally with an app package), ``control -v all launch``
+starts every instance, ``control -v N restart`` and ``control -v N shutdown``
+restart or close it, ``control -v N show_window`` and ``hide_window`` show or
+hide its window (``-v all`` does every instance), ``control -v N layout_window
+-px X -py Y -sw W -sh H`` moves and resizes its window, ``control -v N tool func
+-n NAME`` triggers a window tool (top_most, fullscreen, volume_mute), ``control
+-v N tool downcpu -c N`` limits its CPU, ``control -v N app info -pkg PKG`` says
+whether an app is running, stopped or not installed, ``control -v N app
+launch|close -pkg PKG`` starts or closes an app, ``rename -v N -n NAME`` renames
+an instance, ``setting -v N -a`` prints the instance settings (performance,
+display, disk, sound), ``setting -v N -k KEY -val VALUE`` writes one setting
+(only while the instance is stopped: MuMu answers ``key not writable`` when it
+runs) and ``adb -v N`` prints the ADB port.
 Every call runs hidden (no console window) and never raises: a missing tool or
 a bad answer comes back as an error string the dashboard can show.
 """
@@ -27,11 +30,15 @@ import subprocess
 from pathlib import Path
 
 MUMU_ENV = "CRK_WRAITH_MUMU_MANAGER"
-REL_PATHS = (
-    ("MuMuPlayer-12.0", "shell", "MuMuManager.exe"),
-    ("MuMu", "nx_main", "MuMuManager.exe"),
+CLI_NAMES = ("mumu-cli.exe", "MuMuManager.exe")
+INSTALL_DIRS = ("MuMu Player 12", "MuMuPlayer-12.0", "MuMu")
+SUB_DIRS = ("nx_main", "shell")
+REG_UNINSTALL_KEYS = (
+    r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\MuMuPlayer",
+    r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\MuMuPlayer",
 )
 DRIVES = ("C:", "D:", "E:")
+SETTING_LOCKED = "MuMu only saves settings while the instance is stopped \u2014 close it first"
 CONTROL_ACTIONS = ("restart", "shutdown")
 WINDOW_ACTIONS = ("show", "hide")
 APP_ACTIONS = ("launch", "close")
@@ -63,11 +70,64 @@ def _decode(data: bytes) -> str:
     return data.decode("utf-8", errors="replace")
 
 
+def uninstall_dir(raw: str) -> str:
+    """Install folder from a registry UninstallString like '"C:\\...\\uninstall.exe" /S'."""
+    text = str(raw or "").strip()
+    if text.startswith('"'):
+        end = text.find('"', 1)
+        text = text[1:end] if end > 0 else text[1:]
+    else:
+        text = text.split(" /")[0].strip()
+    low = text.lower()
+    marker = "\\uninstall.exe"
+    pos = low.find(marker)
+    if pos >= 0:
+        return text[:pos]
+    if low.endswith(".exe"):
+        cut = max(text.rfind("\\"), text.rfind("/"))
+        return text[:cut] if cut > 0 else text
+    return text
+
+
+def registry_dirs() -> list[str]:
+    """Install folders listed by the MuMu Player 12 uninstall keys (Windows only, never raises)."""
+    try:
+        import winreg
+    except ImportError:
+        return []
+    out: list[str] = []
+    for key_path in REG_UNINSTALL_KEYS:
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key_path) as key:
+                raw, _kind = winreg.QueryValueEx(key, "UninstallString")
+        except OSError:
+            continue
+        folder = uninstall_dir(str(raw or ""))
+        if folder and folder not in out:
+            out.append(folder)
+    return out
+
+
+def manager_in(folder) -> str:
+    """First MuMu CLI file inside one install folder: mumu-cli.exe first, then MuMuManager.exe."""
+    base = Path(folder)
+    for sub in SUB_DIRS:
+        for name in CLI_NAMES:
+            path = base / sub / name
+            if path.is_file():
+                return str(path)
+    return ""
+
+
 def find_manager() -> str:
-    """Path to MuMuManager.exe: env override first, then the usual install folders."""
+    """Path to mumu-cli.exe or MuMuManager.exe: env override, registry, then the usual install folders."""
     override = os.environ.get(MUMU_ENV, "").strip()
     if override:
         return override if Path(override).is_file() else ""
+    for folder in registry_dirs():
+        found = manager_in(folder)
+        if found:
+            return found
     roots: list[Path] = []
     for env in ("ProgramFiles", "ProgramFiles(x86)"):
         value = os.environ.get(env, "").strip()
@@ -78,14 +138,15 @@ def find_manager() -> str:
         roots.append(Path(f"{drive}\\Program Files (x86)\\Netease"))
     seen: set[str] = set()
     for root in roots:
-        for rel in REL_PATHS:
-            path = root.joinpath(*rel)
-            key = str(path).lower()
+        for folder in INSTALL_DIRS:
+            base = root / folder
+            key = str(base).lower()
             if key in seen:
                 continue
             seen.add(key)
-            if path.is_file():
-                return str(path)
+            found = manager_in(base)
+            if found:
+                return found
     return ""
 
 
@@ -172,6 +233,18 @@ def launch_instance(index: int | str, package: str = "", manager: str | None = N
     if package:
         args += ["-pkg", str(package)]
     code, text = _run(args, timeout=timeout)
+    if code != 0:
+        detail = text.splitlines()[-1] if text else f"exit code {code}"
+        return False, detail
+    return True, text
+
+
+def launch_all(manager: str | None = None, timeout: float = 30.0) -> tuple[bool, str]:
+    """Start every MuMu instance through MuMuManager."""
+    path = manager if manager is not None else find_manager()
+    if not path:
+        return False, "MuMuManager not found"
+    code, text = _run([path, "control", "-v", "all", "launch"], timeout=timeout)
     if code != 0:
         detail = text.splitlines()[-1] if text else f"exit code {code}"
         return False, detail
@@ -374,16 +447,25 @@ def app_state(index: int | str, package: str, manager: str | None = None,
     return {"state": state, "error": ""}
 
 
+def setting_error(detail: str) -> str:
+    """Turn MuMu's 'key not writable' answer into a clear hint: settings only save while stopped."""
+    text = str(detail or "").strip()
+    low = text.lower()
+    if "key not writable" in low or re.search(r'"errcode"\s*:\s*-101\b', low):
+        return SETTING_LOCKED
+    return text
+
+
 def set_setting(index: int | str, key: str, value: str, manager: str | None = None,
                 timeout: float = 8.0) -> tuple[bool, str]:
-    """Write one MuMu instance setting through MuMuManager."""
+    """Write one MuMu instance setting through MuMuManager (only works while the instance is stopped)."""
     path = manager if manager is not None else find_manager()
     if not path:
         return False, "MuMuManager not found"
     code, text = _run([path, "setting", "-v", str(index), "-k", str(key), "-val", str(value)], timeout=timeout)
-    if code != 0:
+    if code != 0 or setting_error(text) != text.strip():
         detail = text.splitlines()[-1] if text else f"exit code {code}"
-        return False, detail
+        return False, setting_error(detail)
     return True, text
 
 

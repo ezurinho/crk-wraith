@@ -15,10 +15,17 @@ import numpy as np
 
 ADB_CANDIDATES: tuple[str, ...] = (
     r"C:\Program Files\Netease\MuMuPlayer-12.0\shell\adb.exe",
+    r"C:\Program Files\Netease\MuMuPlayer-12.0\nx_main\adb.exe",
     r"C:\Program Files\Netease\MuMu Player 12\shell\adb.exe",
+    r"C:\Program Files\Netease\MuMu Player 12\nx_main\adb.exe",
     r"C:\Program Files (x86)\Netease\MuMuPlayer-12.0\shell\adb.exe",
+    r"C:\Program Files (x86)\Netease\MuMu Player 12\nx_main\adb.exe",
     r"C:\Program Files\Netease\MuMuPlayer-12.0\nx_device\12.0\shell\adb.exe",
     r"C:\Program Files\Netease\MuMuPlayer-9.0\shell\adb.exe",
+    r"D:\Program Files\Netease\MuMu Player 12\nx_main\adb.exe",
+    r"D:\Program Files\Netease\MuMuPlayer-12.0\shell\adb.exe",
+    r"E:\Program Files\Netease\MuMu Player 12\nx_main\adb.exe",
+    r"E:\Program Files\Netease\MuMuPlayer-12.0\shell\adb.exe",
 )
 DEFAULT_PORT = 16384                      # instance N listens on 16384 + 32 * N
 KEY_CODES = {"back": 4, "home": 3}        # Android keyevent codes for the manual keys
@@ -40,13 +47,20 @@ class AdbError(RuntimeError):
 
 
 def detect_adb() -> str | None:
-    """First adb that exists: env override, MuMu install paths, then PATH."""
+    """First adb that exists: env override, MuMu install paths, next to the MuMu CLI, then PATH."""
     env = os.environ.get("CRK_WRAITH_ADB")
     if env and Path(env).is_file():
         return env
     for candidate in ADB_CANDIDATES:
         if Path(candidate).is_file():
             return candidate
+    from . import mumu
+
+    manager = mumu.find_manager()
+    if manager:
+        beside = Path(manager).parent / "adb.exe"
+        if beside.is_file():
+            return str(beside)
     return shutil.which("adb")
 
 

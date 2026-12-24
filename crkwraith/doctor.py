@@ -109,7 +109,7 @@ def check_mumu() -> list[Check]:
     if not path:
         return [Check("mumu", "warn", "MuMuManager not found",
                       "find MuMu needs MuMu Player 12 (4.0.0+) or set CRK_WRAITH_MUMU_MANAGER")]
-    return [Check("mumu", "ok", f"MuMuManager at {path}")]
+    return [Check("mumu", "ok", f"MuMu CLI at {path}")]
 
 
 def check_device(adb_path: str, port: int, cfg: Config) -> tuple[list[Check], Device | None]:

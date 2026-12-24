@@ -2213,6 +2213,7 @@
   /* ── 1.105.0: MuMu window tools (on top, fullscreen, mute) ───── */
   /* ── 1.106.0: rename an instance and check the game on each row ─ */
   /* ── 1.107.0: tile windows, hide or show all, start or close the game ─ */
+  /* ── 1.108.0: start all instances, stopped-instance low CPU rows ────── */
   let mumuListData = null;
   const mumuHidden = new Set();
   const mumuToolsOpen = new Set();
@@ -2290,7 +2291,45 @@
 
   /* ── 1.102.0: low CPU check through MuMuManager settings ─────── */
   /* ── 1.103.0: turn on low CPU tips and cap CPU from the panel ── */
+  /* ── 1.108.0: stopped instances can change settings; running ones cannot ─ */
+  const MUMU_CPU_NOTE = 'MuMu only saves settings while the instance is stopped — close it, turn on the tips, then start it again.';
+  const MUMU_STOPPED_NOTE = 'stopped instances — settings can be changed now';
   let mumuCpuRows = [];
+  let mumuCpuStoppedRows = [];
+
+  function mumuCpuRowHtml(row, stopped) {
+    const name = esc(row.name || `MuMu ${row.index}`);
+    const info = row.info || {};
+    const bits = [];
+    if (info.performance) bits.push(`performance ${esc(info.performance)}`);
+    if (info.cpu) bits.push(`cpu ${esc(info.cpu)}`);
+    if (info.memory) bits.push(`mem ${esc(info.memory)} GB`);
+    if (info.fps) bits.push(`fps ${esc(info.fps)}`);
+    if (info.resolution) bits.push(esc(info.resolution));
+    const tips = (row.checks || []).map((c) => {
+      const fix = c.on ? '' : `<button class="btn sm ghost mumu-fix" type="button" data-index="${esc(row.index)}" data-key="${esc(c.key)}" data-name="${name}" title="turn on ${esc(c.label)} for ${name} with MuMuManager">turn on</button>`;
+      return `<span class="mumu-tip${c.on ? ' on' : ''}" title="${c.on ? 'on' : `turn it on in MuMu settings → ${esc(c.where)}`}">${c.on ? '✓' : '✕'} ${esc(c.label)}${fix}</span>`;
+    }).join('');
+    const err = row.error ? `<span class="mumu-cpu-err">${esc(row.error)}</span>` : '';
+    const pill = row.total ? `<span class="pill${row.score === row.total ? ' ok' : ''}">${row.score}/${row.total} tips</span>` : '';
+    const fixAll = row.total && row.score < row.total
+      ? `<button class="btn sm ghost mumu-fix-all" type="button" data-index="${esc(row.index)}" data-name="${name}" title="turn on every low CPU tip for ${name} with MuMuManager">turn on all</button>`
+      : '';
+    const sleep = `<label class="toggle mumu-sleep" data-index="${esc(row.index)}" title="stop the PC from sleeping while ${name} runs (MuMu setting prevent_sleep)"><input type="checkbox" class="mumu-prevent-sleep" data-index="${esc(row.index)}" data-name="${name}"${row.prevent_sleep ? ' checked' : ''}><span class="track"></span><span class="label">keep PC awake</span></label>`;
+    let cap = `<div class="mumu-cpu-cap">${sleep}</div>`;
+    if (!stopped) {
+      const capValue = Number(row.cap || 100);
+      const capOpts = [[100, 'no cap'], [75, '75%'], [50, '50%'], [25, '25%']]
+        .map(([value, label]) => `<option value="${value}"${capValue === value ? ' selected' : ''}>${label}</option>`).join('');
+      cap = `<div class="mumu-cpu-cap"><span class="muted">cpu cap</span><select class="mumu-cap" data-index="${esc(row.index)}" data-name="${name}" title="limit this instance's CPU with MuMuManager until it restarts">${capOpts}</select>${sleep}</div>`;
+    }
+    const kept = row.keptlive
+      ? `<div class="mumu-cpu-warn"><span>background keep-alive is on — screenshot scripts can fail</span><button class="btn sm ghost mumu-keptlive-off" type="button" data-index="${esc(row.index)}" data-name="${name}" title="turn off background keep-alive for ${name} with MuMuManager">turn off</button></div>`
+      : '';
+    return `<div class="mumu-cpu-row"><div class="mumu-cpu-head"><b>${name}</b><span class="mumu-cpu-actions">${pill}${fixAll}</span></div>`
+      + (bits.length ? `<div class="mumu-cpu-info muted">${bits.join(' · ')}</div>` : '')
+      + (tips ? `<div class="mumu-cpu-tips">${tips}</div>` : '') + kept + cap + err + '</div>';
+  }
 
   function renderMumuCpu(rows) {
     mumuCpuRows = Array.isArray(rows) ? rows : [];
@@ -2299,39 +2338,34 @@
     if (!mumuCpuRows.length) {
       box.hidden = true;
       box.innerHTML = '';
+      renderMumuCpuStopped([]);
       return;
     }
     box.hidden = false;
-    box.innerHTML = mumuCpuRows.map((row) => {
-      const name = esc(row.name || `MuMu ${row.index}`);
-      const info = row.info || {};
-      const bits = [];
-      if (info.performance) bits.push(`performance ${esc(info.performance)}`);
-      if (info.cpu) bits.push(`cpu ${esc(info.cpu)}`);
-      if (info.memory) bits.push(`mem ${esc(info.memory)} GB`);
-      if (info.fps) bits.push(`fps ${esc(info.fps)}`);
-      if (info.resolution) bits.push(esc(info.resolution));
-      const tips = (row.checks || []).map((c) => {
-        const fix = c.on ? '' : `<button class="btn sm ghost mumu-fix" type="button" data-index="${esc(row.index)}" data-key="${esc(c.key)}" data-name="${name}" title="turn on ${esc(c.label)} for ${name} with MuMuManager">turn on</button>`;
-        return `<span class="mumu-tip${c.on ? ' on' : ''}" title="${c.on ? 'on' : `turn it on in MuMu settings → ${esc(c.where)}`}">${c.on ? '✓' : '✕'} ${esc(c.label)}${fix}</span>`;
-      }).join('');
-      const err = row.error ? `<span class="mumu-cpu-err">${esc(row.error)}</span>` : '';
-      const pill = row.total ? `<span class="pill${row.score === row.total ? ' ok' : ''}">${row.score}/${row.total} tips</span>` : '';
-      const fixAll = row.total && row.score < row.total
-        ? `<button class="btn sm ghost mumu-fix-all" type="button" data-index="${esc(row.index)}" data-name="${name}" title="turn on every low CPU tip for ${name} with MuMuManager">turn on all</button>`
-        : '';
-      const capValue = Number(row.cap || 100);
-      const capOpts = [[100, 'no cap'], [75, '75%'], [50, '50%'], [25, '25%']]
-        .map(([value, label]) => `<option value="${value}"${capValue === value ? ' selected' : ''}>${label}</option>`).join('');
-      const sleep = `<label class="toggle mumu-sleep" data-index="${esc(row.index)}" title="stop the PC from sleeping while ${name} runs (MuMu setting prevent_sleep)"><input type="checkbox" class="mumu-prevent-sleep" data-index="${esc(row.index)}" data-name="${name}"${row.prevent_sleep ? ' checked' : ''}><span class="track"></span><span class="label">keep PC awake</span></label>`;
-      const cap = `<div class="mumu-cpu-cap"><span class="muted">cpu cap</span><select class="mumu-cap" data-index="${esc(row.index)}" data-name="${name}" title="limit this instance's CPU with MuMuManager until it restarts">${capOpts}</select>${sleep}</div>`;
-      const kept = row.keptlive
-        ? `<div class="mumu-cpu-warn"><span>background keep-alive is on — screenshot scripts can fail</span><button class="btn sm ghost mumu-keptlive-off" type="button" data-index="${esc(row.index)}" data-name="${name}" title="turn off background keep-alive for ${name} with MuMuManager">turn off</button></div>`
-        : '';
-      return `<div class="mumu-cpu-row"><div class="mumu-cpu-head"><b>${name}</b><span class="mumu-cpu-actions">${pill}${fixAll}</span></div>`
-        + (bits.length ? `<div class="mumu-cpu-info muted">${bits.join(' · ')}</div>` : '')
-        + (tips ? `<div class="mumu-cpu-tips">${tips}</div>` : '') + kept + cap + err + '</div>';
-    }).join('');
+    box.innerHTML = `<div class="mumu-cpu-note">${MUMU_CPU_NOTE}</div>`
+      + mumuCpuRows.map((row) => mumuCpuRowHtml(row, false)).join('');
+  }
+
+  function renderMumuCpuStopped(rows) {
+    mumuCpuStoppedRows = Array.isArray(rows) ? rows : [];
+    const box = $('#mumuCpuStopped');
+    if (!box) return;
+    if (!mumuCpuStoppedRows.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = `<div class="mumu-cpu-note">${MUMU_STOPPED_NOTE}</div>`
+      + mumuCpuStoppedRows.map((row) => mumuCpuRowHtml(row, true)).join('');
+  }
+
+  function updateMumuCpuRow(index, patch) {
+    const hit = (r) => String(r.index) === String(index);
+    mumuCpuRows = mumuCpuRows.map((r) => (hit(r) ? { ...r, ...patch } : r));
+    mumuCpuStoppedRows = mumuCpuStoppedRows.map((r) => (hit(r) ? { ...r, ...patch } : r));
+    if (mumuCpuRows.length) renderMumuCpu(mumuCpuRows);
+    if (mumuCpuStoppedRows.length) renderMumuCpuStopped(mumuCpuStoppedRows);
   }
 
   function mumuCpuHint() {
@@ -2396,6 +2430,31 @@
     }
   });
 
+  if ($('#btnMumuStartAll')) $('#btnMumuStartAll').addEventListener('click', async () => {
+    const btn = $('#btnMumuStartAll');
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    const hint = $('#mumuHint');
+    hint.hidden = false;
+    hint.textContent = 'starting all MuMu instances…';
+    try {
+      await api('/api/mumu/start-all', { method: 'POST', body: {} });
+      const line = 'starting all MuMu instances';
+      hint.textContent = line;
+      toast(line, 'ok');
+      mumuGameStates = {};
+      const data = await api('/api/mumu/instances');
+      renderMumuList(data);
+    } catch (err) {
+      hint.textContent = `could not start all MuMu instances: ${err.message}`;
+      toast(`could not start all MuMu instances: ${err.message}`, 'err');
+    } finally {
+      delete btn.dataset.busy;
+      btn.disabled = false;
+    }
+  });
+
   if ($('#btnMumuCpu')) $('#btnMumuCpu').addEventListener('click', async () => {
     const btn = $('#btnMumuCpu');
     if (btn.dataset.busy) return;
@@ -2407,14 +2466,10 @@
     try {
       const data = await api('/api/mumu/instances');
       renderMumuList(data);
-      const running = (data.instances || []).filter((r) => r.state === 'running');
-      if (!running.length) {
-        renderMumuCpu([]);
-        hint.textContent = data.error ? `MuMu instances: ${data.error}` : 'no running MuMu instance to check';
-        toast('no running MuMu instance to check', 'err');
-        return;
-      }
-      const rows = await Promise.all(running.map(async (r) => {
+      const all = data.instances || [];
+      const running = all.filter((r) => r.state === 'running');
+      const stopped = all.filter((r) => r.state !== 'running');
+      const readRows = (list) => Promise.all(list.map(async (r) => {
         const name = r.name || `MuMu ${r.index}`;
         try {
           const res = await api(`/api/mumu/settings?index=${encodeURIComponent(r.index)}`);
@@ -2423,7 +2478,19 @@
           return { index: r.index, name, checks: [], score: 0, total: 0, info: {}, error: err.message };
         }
       }));
+      const stoppedRows = await readRows(stopped);
+      if (!running.length) {
+        renderMumuCpu([]);
+        renderMumuCpuStopped(stoppedRows);
+        hint.textContent = data.error ? `MuMu instances: ${data.error}`
+          : (stoppedRows.length ? 'no running MuMu instance to check — stopped instances are listed below'
+            : 'no running MuMu instance to check');
+        toast('no running MuMu instance to check', 'err');
+        return;
+      }
+      const rows = await readRows(running);
       renderMumuCpu(rows);
+      renderMumuCpuStopped(stoppedRows);
       const { on, total } = mumuCpuHint();
       toast(`low CPU tips: ${on}/${total} on`, on === total ? 'ok' : 'err');
     } catch (err) {
@@ -2533,7 +2600,7 @@
     }
   });
 
-  if ($('#mumuCpu')) $('#mumuCpu').addEventListener('click', async (ev) => {
+  async function onMumuCpuClick(ev) {
     const kept = ev.target.closest('.mumu-keptlive-off');
     if (kept && !kept.disabled) {
       const index = kept.dataset.index;
@@ -2542,8 +2609,7 @@
       kept.disabled = true;
       try {
         await api('/api/mumu/setting', { method: 'POST', body: { index: Number(index), key: 'app_keptlive', value: 'false' } });
-        mumuCpuRows = mumuCpuRows.map((r) => (String(r.index) === String(index) ? { ...r, keptlive: false } : r));
-        renderMumuCpu(mumuCpuRows);
+        updateMumuCpuRow(index, { keptlive: false });
         const line = `background keep-alive off for ${name}`;
         hint.textContent = line;
         toast(line, 'ok');
@@ -2566,15 +2632,15 @@
     try {
       const body = key ? { index: Number(index), keys: [key] } : { index: Number(index) };
       const res = await api('/api/mumu/cpu', { method: 'POST', body });
-      const row = mumuCpuRows.find((r) => String(r.index) === String(index));
+      const row = mumuCpuRows.concat(mumuCpuStoppedRows).find((r) => String(r.index) === String(index));
       const merged = { ...(row || {}), ...res, name: (row && row.name) || name };
-      mumuCpuRows = mumuCpuRows.map((r) => (String(r.index) === String(index) ? merged : r));
-      renderMumuCpu(mumuCpuRows);
+      updateMumuCpuRow(index, merged);
       const { on, total } = mumuCpuHint();
       const applied = (res.applied || []).length;
+      const runningRow = mumuCpuRows.some((r) => String(r.index) === String(index));
       if (res.failed && res.failed.length) {
         toast(`turned on ${applied} tip(s), ${res.failed.length} failed for ${name}`, 'err');
-      } else if (on === total) {
+      } else if (runningRow && on === total) {
         toast(`low CPU tips: ${on}/${total} on`, 'ok');
       } else {
         toast(`turned on ${applied} tip(s) for ${name}`, 'ok');
@@ -2585,9 +2651,9 @@
     } finally {
       btn.disabled = false;
     }
-  });
+  }
 
-  if ($('#mumuCpu')) $('#mumuCpu').addEventListener('change', async (ev) => {
+  async function onMumuCpuChange(ev) {
     const sleep = ev.target.closest('.mumu-prevent-sleep');
     if (sleep) {
       const index = sleep.dataset.index;
@@ -2597,7 +2663,7 @@
       sleep.disabled = true;
       try {
         await api('/api/mumu/setting', { method: 'POST', body: { index: Number(index), key: 'prevent_sleep', value: on ? 'true' : 'false' } });
-        mumuCpuRows = mumuCpuRows.map((r) => (String(r.index) === String(index) ? { ...r, prevent_sleep: on } : r));
+        updateMumuCpuRow(index, { prevent_sleep: on });
         const line = on ? `keep PC awake: on for ${name}` : `keep PC awake: off for ${name}`;
         hint.textContent = line;
         toast(line, 'ok');
@@ -2619,7 +2685,7 @@
     sel.disabled = true;
     try {
       await api('/api/mumu/cap', { method: 'POST', body: { index: Number(index), percent } });
-      mumuCpuRows = mumuCpuRows.map((r) => (String(r.index) === String(index) ? { ...r, cap: percent } : r));
+      updateMumuCpuRow(index, { cap: percent });
       const line = percent >= 100 ? `cpu cap off for ${name}` : `cpu cap ${percent}% for ${name}`;
       hint.textContent = line;
       toast(line, 'ok');
@@ -2629,7 +2695,13 @@
     } finally {
       sel.disabled = false;
     }
-  });
+  }
+
+  for (const box of [$('#mumuCpu'), $('#mumuCpuStopped')]) {
+    if (!box) continue;
+    box.addEventListener('click', onMumuCpuClick);
+    box.addEventListener('change', onMumuCpuChange);
+  }
 
   if ($('#mumuList')) $('#mumuList').addEventListener('click', async (ev) => {
     const gameBtn = ev.target.closest('.mumu-game-start, .mumu-game-close');
@@ -2673,8 +2745,7 @@
         const line = `renamed to ${res.name}`;
         hint.textContent = line;
         toast(line, 'ok');
-        mumuCpuRows = mumuCpuRows.map((r) => (String(r.index) === String(index) ? { ...r, name: res.name } : r));
-        if (mumuCpuRows.length) renderMumuCpu(mumuCpuRows);
+        updateMumuCpuRow(index, { name: res.name });
         const data = await api('/api/mumu/instances');
         renderMumuList(data);
       } catch (err) {
@@ -4688,7 +4759,12 @@
       return;
     }
     state.dirty = false;
+    const macros = payload.macros || [];
+    const profiles = payload.profiles || [];
     toast(`restored ${payload.templates.length} templates${payload.config ? ', config' : ''}`
+      + `${macros.length ? `, ${macros.length} macro${macros.length === 1 ? '' : 's'}` : ''}`
+      + `${profiles.length ? `, ${profiles.length} profile${profiles.length === 1 ? '' : 's'}` : ''}`
+      + `${payload.app_settings ? ', app settings' : ''}`
       + `${payload.history_added ? `, ${payload.history_added} runs` : ''}`, 'ok');
     await pollState();
   });
