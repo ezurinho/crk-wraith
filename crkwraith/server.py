@@ -79,6 +79,15 @@ class MumuWindowBody(BaseModel):
     action: str = "hide"
 
 
+class MumuWindowsBody(BaseModel):
+    action: str = "hide"
+
+
+class MumuAppBody(BaseModel):
+    index: int = 0
+    action: str = "launch"
+
+
 class MumuToolBody(BaseModel):
     index: int = 0
     name: str = "top_most"
@@ -469,6 +478,20 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @app.post("/api/mumu/windows")
+    def api_mumu_windows(body: MumuWindowsBody) -> dict:
+        try:
+            return state.mumu_window_all(body.action)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/mumu/tile")
+    def api_mumu_tile() -> dict:
+        try:
+            return state.mumu_tile()
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.post("/api/mumu/rename")
     def api_mumu_rename(body: MumuRenameBody) -> dict:
         try:
@@ -487,6 +510,13 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
     def api_mumu_app(index: int = 0) -> dict:
         try:
             return state.mumu_app_state(index)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/mumu/app")
+    def api_mumu_app_control(body: MumuAppBody) -> dict:
+        try:
+            return state.mumu_app(body.index, body.action)
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 

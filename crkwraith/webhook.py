@@ -2,27 +2,67 @@
 
 Stdlib only. Delivery runs off the engine thread with a short timeout and
 never raises into the loop; a repeated failure is logged once per event/reason.
+The JSON body carries `content` (Discord), `text` (Slack), `title` / `message`
+(ntfy JSON) and a Discord `embeds` card. ntfy.sh URLs get a plain text body
+with a Title header instead, the way ntfy asks for.
 """
 from __future__ import annotations
 
 import json
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
+from email.header import Header
 
 from .config import WEBHOOK_EVENTS, clean_webhook_events, clean_webhook_url
 
 TIMEOUT_S = 3.0
 MAX_CONTENT = 1800
+EMBED_COLORS = {
+    "started": 0x58A6FF,
+    "stopped": 0x3FB950,
+    "failure_limit": 0xF85149,
+    "auto_restart": 0xD29922,
+    "daily_goal": 0x3FB950,
+    "test": 0x8B949E,
+}
+DEFAULT_COLOR = 0x8B949E
+
+
+def runtime_text(seconds: float) -> str:
+    """Short runtime text for the embed: 4.2s, 1m 5s, 1h 2m."""
+    total = max(0.0, float(seconds or 0.0))
+    if total < 60:
+        return f"{total:.1f}s" if total % 1 else f"{int(total)}s"
+    minutes, secs = divmod(round(total), 60)
+    if minutes < 60:
+        return f"{minutes}m {secs}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes}m"
 
 
 def webhook_payload(event: str, reason: str, taps: int = 0, runtime_s: float = 0.0, dry: bool = False) -> dict:
-    """Compact JSON body: `content` is the text field Discord webhooks read."""
+    """Compact JSON body that works with Discord, Slack and ntfy."""
     label = "dry run · " if dry else ""
     reason_text = str(reason or "no reason")
-    content = f"crk-wraith · {label}{event} — {reason_text}"[:MAX_CONTENT]
+    title = f"crk-wraith · {label}{event}"
+    content = f"{title} — {reason_text}"[:MAX_CONTENT]
+    embed = {
+        "title": title,
+        "description": content,
+        "color": EMBED_COLORS.get(event, DEFAULT_COLOR),
+        "fields": [
+            {"name": "taps", "value": str(int(taps)), "inline": True},
+            {"name": "runtime", "value": runtime_text(runtime_s), "inline": True},
+        ],
+    }
     return {
         "content": content,
+        "text": content,
+        "title": title,
+        "message": content,
+        "embeds": [embed],
         "event": event,
         "reason": str(reason or ""),
         "taps": int(taps),
@@ -31,13 +71,34 @@ def webhook_payload(event: str, reason: str, taps: int = 0, runtime_s: float = 0
     }
 
 
-def post_webhook(url: str, payload: dict, timeout: float = TIMEOUT_S) -> tuple[bool, str]:
-    """POST JSON once. Returns (ok, detail); never raises."""
+def is_ntfy_url(url: str) -> bool:
+    """True for ntfy hosts: ntfy wants a plain text body and a Title header."""
+    try:
+        host = (urllib.parse.urlsplit(str(url or "")).hostname or "").lower()
+    except ValueError:
+        return False
+    return host == "ntfy.sh" or host.endswith(".ntfy.sh") or host.startswith("ntfy.")
+
+
+def webhook_request(url: str, payload: dict) -> tuple[bytes, dict]:
+    """Body bytes and headers for one webhook POST (plain text for ntfy, JSON for the rest)."""
+    if is_ntfy_url(url):
+        title = str(payload.get("title") or payload.get("event") or "crk-wraith")
+        body = str(payload.get("content") or payload.get("message") or "")
+        headers = {
+            "Content-Type": "text/plain; charset=utf-8",
+            "User-Agent": "crk-wraith",
+            "Title": Header(title, "utf-8", maxlinelen=998).encode(),
+        }
+        return body.encode("utf-8"), headers
     data = json.dumps(payload).encode("utf-8")
-    request = urllib.request.Request(
-        url, data=data, method="POST",
-        headers={"Content-Type": "application/json", "User-Agent": "crk-wraith"},
-    )
+    return data, {"Content-Type": "application/json", "User-Agent": "crk-wraith"}
+
+
+def post_webhook(url: str, payload: dict, timeout: float = TIMEOUT_S) -> tuple[bool, str]:
+    """POST once. Returns (ok, detail); never raises."""
+    data, headers = webhook_request(url, payload)
+    request = urllib.request.Request(url, data=data, method="POST", headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             status = int(getattr(response, "status", 200) or 200)

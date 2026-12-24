@@ -13,7 +13,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .adb import AdbError
+from .adb import WAKE_KEY, AdbError
 from .config import ActionSpec, Config
 from .events import EventLog
 from .humanize import human_delay
@@ -21,6 +21,7 @@ from .matcher import all_matches, best_match, best_score, scale_roi
 from .templates import TemplateStore
 
 FOCUS_CHECK_S = 1.0          # how often the focus gate re-reads the foreground package
+WAKE_CHECK_TICKS = 5         # idle ticks between screen-asleep checks (wake_on_start on)
 TAP_ALL_LIMIT = 12           # ceiling on taps per tick for a tap_all action
 RECENT_MAX = 12              # fire entries kept in stats.recent for the step timeline
 HISTORY_MAX = 20             # finished runs kept for the run history card
@@ -112,6 +113,23 @@ class FrameHub:
     def foreground_package(self) -> str | None:
         probe = getattr(self.device, "foreground_package", None)
         return probe() if callable(probe) else None
+
+    def wake_if_asleep(self) -> bool:
+        """Wake the screen when it is asleep. True when a wake was sent."""
+        probe = getattr(self.device, "screen_on", None)
+        if not callable(probe):
+            return False
+        try:
+            if probe() is not False:
+                return False
+            waker = getattr(self.device, "wake", None)
+            if callable(waker):
+                waker()
+            else:
+                self.device.shell("input", "keyevent", str(WAKE_KEY))
+            return True
+        except Exception:
+            return False
 
 
 @dataclass
@@ -572,6 +590,15 @@ class Engine:
                 self._log.warn("engine is mid-capture, it will stop on the next tick")
 
     # -- loop ----------------------------------------------------------
+    def _wake_if_asleep(self, cfg: Config, dry: bool) -> bool:
+        """Wake the screen when it sleeps mid-run (wake_on_start on). True when a wake was sent."""
+        if dry or not getattr(cfg, "wake_on_start", True):
+            return False
+        if not self._hub.wake_if_asleep():
+            return False
+        self._log.info("screen was off — waking it")
+        return True
+
     def _run(self) -> None:
         log = self._log
         dry = self.stats.dry
@@ -864,7 +891,14 @@ class Engine:
                         recovery_pending = 0
                 elif not matched:
                     idle_streak += 1
-                    if quiet_hit:
+                    due = idle_streak % WAKE_CHECK_TICKS == 0
+                    if not due and not quiet_hit and cfg.stuck_after_ticks and recover_points:
+                        due = stuck_streak + 1 >= cfg.stuck_after_ticks   # check before a blind recovery tap
+                    woke = due and self._wake_if_asleep(cfg, dry)
+                    if woke:
+                        idle_streak = 0
+                        stuck_streak = 0
+                    elif quiet_hit:
                         stuck_streak = 0   # an expected idle scene, not stuck
                     elif cfg.stuck_after_ticks and recover_points:
                         stuck_streak += 1

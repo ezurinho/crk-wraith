@@ -1159,6 +1159,72 @@ def main() -> int:
                 check(get_json(base, "/api/mumu/app?index=0").get("state") == "running"
                       and get_json(base, "/api/mumu/app?index=2").get("state") == "not_installed",
                       "check game reads the app state from MuMuManager")
+                # ── 1.107.0: start or close the game on one instance ──
+                check(page.locator("#mumuList .mumu-game-start").count() == 1
+                      and page.locator("#mumuList .mumu-game-close").count() == 1
+                      and page.locator('#mumuList .mumu-item:has(.mumu-pick[data-index="2"]) .mumu-game-start').count() == 0,
+                      "game rows offer start and close buttons")
+                check(page.get_attribute('#mumuList .mumu-game-start[data-index="1"]', "title")
+                      == "start Cookie Run: Kingdom on farm alt with MuMuManager"
+                      and page.get_attribute('#mumuList .mumu-game-close[data-index="0"]', "title")
+                      == "close Cookie Run: Kingdom on MuMu 12 with MuMuManager",
+                      "game buttons name the game and the instance")
+                page.click('#mumuList .mumu-game-start[data-index="1"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('game started on farm alt'))"
+                                 " && !!document.querySelector('#mumuList .mumu-game-close[data-index=\"1\"]')")
+                check(page.locator('#mumuList .mumu-item:has(.mumu-pick[data-index="1"]) .mumu-game').inner_text()
+                      == "game running"
+                      and any("mumu: launched com.devsisters.ck on instance 1" in ev["text"]
+                              for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "start game launches Cookie Run: Kingdom on the instance")
+                page.click('#mumuList .mumu-game-close[data-index="0"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('game closed on MuMu 12'))"
+                                 " && !!document.querySelector('#mumuList .mumu-game-start[data-index=\"0\"]')")
+                check(page.locator('#mumuList .mumu-item:has(.mumu-pick[data-index="0"]) .mumu-game').inner_text()
+                      == "game stopped"
+                      and any("mumu: closed com.devsisters.ck on instance 0" in ev["text"]
+                              for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "close game closes Cookie Run: Kingdom on the instance")
+                # ── 1.107.0: tile MuMu windows ──
+                check(page.locator("#btnMumuTile").count() == 1
+                      and page.get_attribute("#btnMumuTile", "title")
+                      == "move every running MuMu window into a grid on this screen",
+                      "device card has a tile windows button")
+                page.click("#btnMumuTile")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('tiled 3 window(s)'))"
+                                 " && document.querySelector('#mumuHint').textContent"
+                                 ".includes('tiled 3 window(s) on 1920\u00d71080')")
+                check(any("mumu: tiled 3 window(s)" in ev["text"]
+                          for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "tile windows calls MuMuManager and logs it")
+                # ── 1.107.0: hide all and show all MuMu windows ──
+                check(page.locator("#btnMumuWindows").count() == 1
+                      and page.inner_text("#btnMumuWindows") == "hide all"
+                      and page.get_attribute("#btnMumuWindows", "title") == "hide every MuMu window with MuMuManager",
+                      "device card has a hide all button")
+                page.click("#btnMumuWindows")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('hiding all MuMu windows'))"
+                                 " && document.querySelector('#btnMumuWindows').textContent.trim() === 'show all'"
+                                 " && [...document.querySelectorAll('#mumuList .mumu-window')]"
+                                 ".every(b => b.textContent.trim() === 'show')")
+                check(page.get_attribute("#btnMumuWindows", "title") == "show every MuMu window with MuMuManager"
+                      and any("mumu: hiding all instances" in ev["text"]
+                              for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "hide all hides every MuMu window and flips the button")
+                page.click("#btnMumuWindows")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('showing all MuMu windows'))"
+                                 " && document.querySelector('#btnMumuWindows').textContent.trim() === 'hide all'"
+                                 " && [...document.querySelectorAll('#mumuList .mumu-window')]"
+                                 ".every(b => b.textContent.trim() === 'hide')")
+                check(page.get_attribute("#btnMumuWindows", "title") == "hide every MuMu window with MuMuManager"
+                      and any("mumu: showing all instances" in ev["text"]
+                              for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "show all shows every MuMu window again")
 
                 # ── routine card: clear error when the setup is not a routine ──
                 check(page.locator("#btnRunRoutine").count() == 1 and page.locator("#routineTimeline").count() == 1
