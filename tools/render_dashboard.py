@@ -110,6 +110,10 @@ def main() -> int:
                         "() => document.querySelector('#enginePill').textContent.trim() === 'idle'"
                         " && !document.querySelector('#stReason').hidden", timeout=30000)
                     page.wait_for_function("() => document.querySelectorAll('#runsBody .run-row').length >= 1", timeout=5000)
+                    page.click("#btnRunAllRoutine")
+                    page.wait_for_function(
+                        "() => document.querySelector('#routineAll').textContent.includes('all instances: 2 of 2 done')",
+                        timeout=8000)
                     page.wait_for_timeout(350)
                     page.evaluate("() => window.scrollTo(0, 0)")
                     page.wait_for_timeout(120)
@@ -139,6 +143,9 @@ def main() -> int:
                         _hide_chrome(page, False)
                         page.evaluate("() => window.scrollTo(0, 0)")
                         page.wait_for_timeout(120)
+                        page.click("#btnSaveBackup")
+                        page.wait_for_function(
+                            "() => document.querySelector('#appBackup').textContent.includes('last ')", timeout=8000)
                         app_card = page.locator("#appCard")
                         app_card.scroll_into_view_if_needed()
                         page.wait_for_timeout(120)
@@ -158,7 +165,7 @@ def main() -> int:
                         page.wait_for_function("() => document.querySelectorAll('#mumuList .mumu-game').length === 3", timeout=8000)
                         page.click("#mumuTips summary")
                         page.click('#mumuList .mumu-tools-toggle[data-index="0"]')
-                        page.wait_for_function("() => document.querySelectorAll('#mumuList .mumu-tools .mumu-tool').length === 3", timeout=8000)
+                        page.wait_for_function("() => document.querySelectorAll('#mumuList .mumu-tools .mumu-tool').length === 6", timeout=8000)
                         page.wait_for_timeout(150)
                         device_card = page.locator(".device-card")
                         device_card.scroll_into_view_if_needed()

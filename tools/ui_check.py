@@ -44,6 +44,13 @@ def post_json(base: str, path: str, payload: dict) -> dict:
         return json.loads(res.read())
 
 
+def put_json(base: str, path: str, payload: dict) -> dict:
+    req = urllib.request.Request(base + path, data=json.dumps(payload).encode("utf-8"),
+                                 headers={"Content-Type": "application/json"}, method="PUT")
+    with urllib.request.urlopen(req, timeout=10) as res:
+        return json.loads(res.read())
+
+
 def wait_json(base: str, path: str, predicate, timeout: float = 8.0) -> dict:
     deadline = time.time() + timeout
     last: dict = {}
@@ -720,6 +727,29 @@ def main() -> int:
                 check("Ctrl+Alt+R" in page.inner_text("#appHotkeysHint"), "app card lists the routine hotkey")
                 check("Ctrl+Alt+F" in page.inner_text("#appHotkeysHint"), "app card lists the finish hotkey")
                 check(not page.is_checked("#appSound"), "run end sound starts off")
+                # ── 1.109.0: auto backup toggle, save backup button and last backup row ──
+                check(not page.is_checked("#appAutoBackup")
+                      and page.inner_text("#appBackup") == "auto off \u00b7 no backup yet",
+                      "auto backup starts off with no backup yet")
+                page.locator("label:has(#appAutoBackup)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('auto backup on'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["auto_backup"] is True)
+                check(page.is_checked("#appAutoBackup"), "auto backup toggle turns on")
+                page.click("#btnSaveBackup")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('backup saved: crk-wraith-backup-'))")
+                wait_until(page, "() => document.querySelector('#appBackup').textContent"
+                                 ".startsWith('auto on \u00b7 last ')")
+                wait_json(base, "/api/app", lambda d: d["backup"]["count"] >= 1)
+                check(page.inner_text("#appBackup") != "auto on \u00b7 no backup yet"
+                      and "backup zip(s) in" in (page.get_attribute("#appBackup", "title") or ""),
+                      "auto backup toggle saves and shows the last backup")
+                page.locator("label:has(#appAutoBackup)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('auto backup off'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["auto_backup"] is False)
+                check(not page.is_checked("#appAutoBackup"), "auto backup toggle turns off")
                 page.locator("label:has(#appSound)").click()
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('run end sound on'))")
@@ -962,22 +992,35 @@ def main() -> int:
                       == "window tools for MuMu 12 with MuMuManager",
                       "running MuMu rows offer window tools")
                 page.click('#mumuList .mumu-tools-toggle[data-index="0"]')
-                wait_until(page, "() => document.querySelectorAll('#mumuList .mumu-tools .mumu-tool').length === 3")
+                wait_until(page, "() => document.querySelectorAll('#mumuList .mumu-tools .mumu-tool').length === 6")
                 tool_labels = [s.strip() for s in page.locator("#mumuList .mumu-tools .mumu-tool").all_inner_texts()]
-                check(tool_labels == ["on top", "fullscreen", "mute"]
+                check(tool_labels == ["on top", "fullscreen", "mute", "home", "back", "rotate"]
                       and page.get_attribute('#mumuList .mumu-tool[data-tool="top_most"]', "title")
                       == "keep MuMu 12 on top with MuMuManager",
-                      "window tools list on top, fullscreen and mute")
+                      "window tools list on top, fullscreen, mute, home, back and rotate")
                 page.click('#mumuList .mumu-tool[data-tool="top_most"]')
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('on top: MuMu 12'))")
                 page.click('#mumuList .mumu-tool[data-tool="volume_mute"]')
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('mute: MuMu 12'))")
+                page.click('#mumuList .mumu-tool[data-tool="go_home"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('home: MuMu 12'))")
+                page.click('#mumuList .mumu-tool[data-tool="go_back"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('back: MuMu 12'))")
+                page.click('#mumuList .mumu-tool[data-tool="rotate"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('rotate: MuMu 12'))")
                 tool_events = [ev["text"] for ev in get_json(base, "/api/events?since=0")["events"]]
                 check(any("mumu: tool top_most on instance 0" in text for text in tool_events)
                       and any("mumu: tool volume_mute on instance 0" in text for text in tool_events),
                       "window tools call MuMuManager and log it")
+                check(any("mumu: tool go_home on instance 0" in text for text in tool_events)
+                      and any("mumu: tool go_back on instance 0" in text for text in tool_events)
+                      and any("mumu: tool rotate on instance 0" in text for text in tool_events),
+                      "window tools include home, back and rotate")
                 page.click('#mumuList .mumu-tools-toggle[data-index="0"]')
                 wait_until(page, "() => document.querySelectorAll('#mumuList .mumu-tools').length === 0")
                 # ── 1.102.0: low CPU check reads MuMu settings ──
@@ -1219,13 +1262,18 @@ def main() -> int:
                       == "move every running MuMu window into a grid on this screen",
                       "device card has a tile windows button")
                 page.click("#btnMumuTile")
-                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                wait_until(page, "() => [...document.querySelectorAll('.toast.warn')]"
                                  ".some(t => t.textContent.includes('tiled 3 window(s)'))"
                                  " && document.querySelector('#mumuHint').textContent"
                                  ".includes('tiled 3 window(s) on 1920\u00d71080')")
                 check(any("mumu: tiled 3 window(s)" in ev["text"]
                           for ev in get_json(base, "/api/events?since=0")["events"]),
                       "tile windows calls MuMuManager and logs it")
+                check(page.inner_text("#mumuHint").endswith("window size is not fixed on MuMu 12, guild main")
+                      and "fixed window size" in (page.get_attribute("#mumuHint", "title") or "")
+                      and any("mumu: window size is not fixed on MuMu 12, guild main" in ev["text"]
+                              for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "tile windows warns when the window size is not fixed")
                 # ── 1.107.0: hide all and show all MuMu windows ──
                 check(page.locator("#btnMumuWindows").count() == 1
                       and page.inner_text("#btnMumuWindows") == "hide all"
@@ -1279,6 +1327,32 @@ def main() -> int:
                 wait_until(page, "() => !document.querySelector('#btnRunRoutine').disabled")
                 check(True, "run routine once shows the clear error and comes back enabled")
                 page.unroute("**/api/routine/run")
+
+                # ── 1.109.0: run the routine on all running instances ──
+                check(page.locator("#btnRunAllRoutine").count() == 1
+                      and page.inner_text("#btnRunAllRoutine") == "run on all"
+                      and page.evaluate("() => document.querySelector('#routineAll').hidden"),
+                      "routine card has a run on all button")
+                page.click("#btnRunAllRoutine")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.err')]"
+                                 ".some(t => t.textContent.includes('routine is not set up'))")
+                wait_until(page, "() => !document.querySelector('#btnRunAllRoutine').disabled")
+                check(True, "run on all shows the clear setup error")
+                cfg_all = get_json(base, "/api/config")
+                cfg_all["stop_template"] = "claim"
+                put_json(base, "/api/config", cfg_all)
+                page.click("#btnRunAllRoutine")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('running routine on all instances'))")
+                wait_until(page, "() => document.querySelector('#routineAll').textContent"
+                                 ".includes('all instances: 3 of 3 done')")
+                check(not page.evaluate("() => document.querySelector('#routineAll').hidden")
+                      and page.inner_text("#btnRunAllRoutine") == "run on all"
+                      and any("routine all: finished \u2014 3 of 3 instance(s) done" in ev["text"]
+                              for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "run on all runs the routine on every running instance")
+                cfg_all["stop_template"] = ""
+                put_json(base, "/api/config", cfg_all)
 
                 # ── probe + engine start/stop + fires + log export ──
                 page.click("#btnProbe")
@@ -2742,9 +2816,9 @@ def main() -> int:
                       "visible window brings the stream and the polls back")
                 page.unroute("**/api/state", count_state)
                 page.unroute("**/api/events*", count_events)
-                # four intended 400s: duplicate action name, connect error stub, routine-not-set-up stub,
-                # open data folder in demo mode
-                check(len(expected_400) == 4, f"only the four intended 400s hit the console ({len(expected_400)})")
+                # five intended 400s: duplicate action name, connect error stub, routine-not-set-up stub,
+                # run-on-all-not-set-up, open data folder in demo mode
+                check(len(expected_400) == 5, f"only the five intended 400s hit the console ({len(expected_400)})")
                 check(not errors, f"no console or page errors ({errors})")
                 browser.close()
 

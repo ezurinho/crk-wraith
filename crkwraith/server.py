@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
-from . import __version__, app_settings
+from . import __version__
 from .adb import AdbError, detect_adb
 from .changelog import update_info
 from .report import (breakdown_history, build_diagnostics, build_report, compare_latest_runs, compare_latest_vs_average,
@@ -181,6 +181,7 @@ class AppSettingsBody(BaseModel):
     hotkeys: bool | None = None
     on_top: bool | None = None
     connect_on_start: bool | None = None
+    auto_backup: bool | None = None
     skipped_version: str | None = None
 
 
@@ -586,6 +587,19 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         except StateError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @app.post("/api/routine/all")
+    def api_routine_all() -> dict:
+        """Run the routine on every running MuMu instance, one by one."""
+        try:
+            return state.routine_all_start()
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/routine/all/stop")
+    def api_routine_all_stop() -> dict:
+        """Stop the all-instances routine batch."""
+        return state.routine_all_stop()
+
     @app.get("/api/fullauto/state")
     def api_fullauto_state() -> dict:
         """Full auto plan status: active, current phase, round, passes and reason."""
@@ -787,36 +801,20 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
     @app.get("/api/backup")
     def api_backup() -> Response:
         """One zip with config, templates, macros, profiles, app settings, run history and schedule counter."""
-        buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("config/crk_config.json",
-                             json.dumps(state.config_json(), indent=2, ensure_ascii=False))
-            app_path = app_settings.settings_path(state.home)
-            if app_path.is_file():
-                archive.write(app_path, "config/app.json")
-            for info in state.store.list():
-                try:
-                    archive.write(state.store.png_path(info.name), f"templates/{info.name}.png")
-                except OSError:
-                    continue
-            for row in state.list_macros():
-                path = state.macros.folder / f"{row['name']}.json"
-                if path.is_file():
-                    archive.write(path, f"macros/{row['name']}.json")
-            profiles_dir = state._profiles_dir()
-            for name in state.list_profiles():
-                path = profiles_dir / f"{name}.json"
-                if path.is_file():
-                    archive.write(path, f"profiles/{name}.json")
-            for name in ("runs.jsonl", "schedule.json"):
-                path = state.reports_dir / name
-                if path.is_file():
-                    archive.write(path, f"reports/{name}")
+        data = state.build_backup_zip()
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         filename = f"crk-wraith-backup-{stamp}.zip"
-        return Response(content=buffer.getvalue(), media_type="application/zip",
+        return Response(content=data, media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{filename}"',
                                  "Cache-Control": "no-store"})
+
+    @app.post("/api/backup/save")
+    def api_backup_save() -> dict:
+        """Save a backup zip in the backups folder now."""
+        try:
+            return state.save_backup()
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/api/restore")
     async def api_restore(request: Request) -> JSONResponse:

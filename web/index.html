@@ -317,10 +317,12 @@
                     <span class="label">auto</span>
                   </label>
                   <button class="btn sm ghost" id="btnRunRoutine" title="reset to the home scene and run the routine until its stop template" disabled>run routine once</button>
+                  <button class="btn sm ghost" id="btnRunAllRoutine" title="run the routine on every running MuMu instance, one by one" disabled>run on all</button>
                   <span class="pill" id="routinePill">idle</span>
                 </div>
               </div>
               <div class="routine-schedule" id="routineSchedule">auto off</div>
+              <div class="routine-all" id="routineAll" role="status" aria-live="polite" hidden></div>
               <div class="routine-stop" id="routineStop" role="status" aria-live="polite">idle — no stop reason yet</div>
               <div class="routine-steps" id="routineTimeline"><div class="routine-empty">no steps yet — start the engine or run routine once</div></div>
               <div class="routine-timing" id="routineTiming"></div>
@@ -478,6 +480,7 @@
                 <div class="app-row"><span class="app-label">version</span><span class="app-val" id="appVersion">v—</span></div>
                 <div class="app-row"><span class="app-label">data folder</span><span class="app-val" id="appHome">—</span></div>
                 <div class="app-row"><span class="app-label">window</span><span class="app-val" id="appWindow">default</span></div>
+                <div class="app-row"><span class="app-label">backup</span><span class="app-val" id="appBackup">auto off</span></div>
               </div>
               <div class="app-toggles">
                 <label class="toggle field-toggle" title="start CRK Wraith when Windows starts (opens in the tray)">
@@ -489,6 +492,11 @@
                   <input type="checkbox" id="appConnect">
                   <span class="track" aria-hidden="true"></span>
                   <span class="label">connect on start</span>
+                </label>
+                <label class="toggle field-toggle" title="save a backup zip in the backups folder when the app closes and once a day (keeps the last 5)">
+                  <input type="checkbox" id="appAutoBackup">
+                  <span class="track" aria-hidden="true"></span>
+                  <span class="label">auto backup</span>
                 </label>
                 <label class="toggle field-toggle" title="clicking the X hides the window to the tray; the bot keeps running">
                   <input type="checkbox" id="appCloseTray">
@@ -519,6 +527,7 @@
               <div class="app-hint" id="appHotkeysHint">Ctrl+Alt+S start / stop · Ctrl+Alt+P pause · Ctrl+Alt+F finish · Ctrl+Alt+R run routine · Ctrl+Alt+O show window</div>
               <div class="app-hint" id="appTrayHint">tray icon: green dot running · amber dot paused · plain idle</div>
               <div class="app-actions">
+                <button class="btn sm ghost" id="btnSaveBackup" type="button" title="save a backup zip in the backups folder now">save backup</button>
                 <button class="btn sm ghost" id="btnOpenHome" type="button" title="open the data folder in File Explorer">open data folder</button>
               </div>
             </div>

@@ -44,6 +44,7 @@
     pauseBusy: false,
     finishBusy: false,
     routineBusy: false,
+    routineAllBusy: false,
     routineKey: '',
     scheduleBusy: false,
     tplCheckBusy: false,
@@ -1140,6 +1141,36 @@
     pill.textContent = running ? (eng.paused ? 'paused' : 'running') : (eng && eng.taps > 0 ? 'finished' : 'idle');
     pill.className = `pill${running && !eng.paused ? ' run' : eng && eng.taps > 0 && !running ? ' ok' : running ? ' warn' : ''}`;
     runBtn.disabled = !dev.connected || running || state.routineBusy;
+    const all = (state.snapshot && state.snapshot.routine_all) || {};
+    const allBtn = $('#btnRunAllRoutine');
+    const allEl = $('#routineAll');
+    const allRunning = !!all.running;
+    if (allBtn) {
+      allBtn.textContent = allRunning ? 'stop all' : 'run on all';
+      allBtn.title = allRunning
+        ? 'stop the routine on all instances'
+        : 'run the routine on every running MuMu instance, one by one';
+      allBtn.disabled = state.routineAllBusy || (running && !allRunning);
+      allBtn.classList.toggle('danger', allRunning);
+    }
+    if (allEl) {
+      const total = Number(all.total) || 0;
+      const done = Number(all.done) || 0;
+      const results = Array.isArray(all.results) ? all.results : [];
+      const failed = results.filter((row) => !row.ok).length;
+      const stopped = results.some((row) => row.reason === 'stopped');
+      let text = '';
+      if (allRunning) {
+        text = `all instances: ${done} of ${total} done${all.current_name ? ` — ${all.current_name}` : ''}`;
+      } else if (total > 0) {
+        text = stopped
+          ? `all instances: stopped — ${done} of ${total} done`
+          : `all instances: ${done} of ${total} done${failed ? ` — ${failed} failed` : ''}`;
+      }
+      allEl.hidden = !text;
+      allEl.textContent = text;
+      allEl.classList.toggle('running', allRunning);
+    }
     const reason = String((eng && eng.stop_reason) || '').trim();
     stopEl.textContent = running
       ? 'running — waiting for the stop template'
@@ -1726,6 +1757,30 @@
     }
   });
 
+  if ($('#btnRunAllRoutine')) $('#btnRunAllRoutine').addEventListener('click', async () => {
+    if (state.routineAllBusy) return;
+    const btn = $('#btnRunAllRoutine');
+    const stopping = !!(state.snapshot && state.snapshot.routine_all && state.snapshot.routine_all.running);
+    state.routineAllBusy = true;
+    btn.disabled = true;
+    try {
+      if (stopping) {
+        await api('/api/routine/all/stop', { method: 'POST', body: {} });
+        toast('stopping all instances', 'ok');
+      } else {
+        await api('/api/routine/all', { method: 'POST', body: {} });
+        toast('running routine on all instances', 'ok');
+      }
+      await pollState();
+    } catch (err) {
+      toast(err.message, 'err');
+    } finally {
+      state.routineAllBusy = false;
+      if (state.snapshot) renderSnapshot();
+      else btn.disabled = false;
+    }
+  });
+
   /* ── template health: wiring summary without capturing a frame ── */
   async function refreshTemplateHealth(snap) {
     const box = $('#tplHealth');
@@ -2283,6 +2338,9 @@
           + `<button class="btn sm ghost mumu-tool" type="button" data-index="${esc(row.index)}" data-name="${name}" data-tool="top_most" title="keep ${name} on top with MuMuManager">on top</button>`
           + `<button class="btn sm ghost mumu-tool" type="button" data-index="${esc(row.index)}" data-name="${name}" data-tool="fullscreen" title="toggle fullscreen for ${name} with MuMuManager">fullscreen</button>`
           + `<button class="btn sm ghost mumu-tool" type="button" data-index="${esc(row.index)}" data-name="${name}" data-tool="volume_mute" title="mute ${name} with MuMuManager">mute</button>`
+          + `<button class="btn sm ghost mumu-tool" type="button" data-index="${esc(row.index)}" data-name="${name}" data-tool="go_home" title="press Home on ${name} with MuMuManager">home</button>`
+          + `<button class="btn sm ghost mumu-tool" type="button" data-index="${esc(row.index)}" data-name="${name}" data-tool="go_back" title="press Back on ${name} with MuMuManager">back</button>`
+          + `<button class="btn sm ghost mumu-tool" type="button" data-index="${esc(row.index)}" data-name="${name}" data-tool="rotate" title="rotate the screen of ${name} with MuMuManager">rotate</button>`
           + `</span>`
         : '';
       return `<span class="mumu-item"><button class="btn sm ghost scan-pick mumu-pick${cls}" type="button" data-index="${esc(row.index)}" data-port="${port}" data-state="${esc(st)}" data-name="${name}" title="${title}">${label}</button>${game}${gameBtn}${rename}${tools}</span>${toolRow}`;
@@ -2556,8 +2614,17 @@
       const n = Number(res.tiled || 0);
       const screen = res.screen || [1920, 1080];
       const line = `tiled ${n} window(s)`;
-      hint.textContent = `${line} on ${screen[0]}×${screen[1]}`;
-      toast(line, 'ok');
+      const warnings = Array.isArray(res.warnings) ? res.warnings : [];
+      if (warnings.length) {
+        const names = warnings.map((row) => row.name).join(', ');
+        hint.textContent = `${line} on ${screen[0]}×${screen[1]} — window size is not fixed on ${names}`;
+        hint.title = 'turn on fixed window size in MuMu settings: display → window position and size';
+        toast(`${line} — window size is not fixed on ${names}`, 'warn');
+      } else {
+        hint.textContent = `${line} on ${screen[0]}×${screen[1]}`;
+        hint.title = '';
+        toast(line, 'ok');
+      }
     } catch (err) {
       hint.textContent = `could not tile MuMu windows: ${err.message}`;
       toast(`could not tile MuMu windows: ${err.message}`, 'err');
@@ -2769,7 +2836,7 @@
       const index = toolBtn.dataset.index;
       const name = toolBtn.dataset.name || `instance ${index}`;
       const tool = toolBtn.dataset.tool || 'top_most';
-      const labels = { top_most: 'on top', fullscreen: 'fullscreen', volume_mute: 'mute' };
+      const labels = { top_most: 'on top', fullscreen: 'fullscreen', volume_mute: 'mute', go_home: 'home', go_back: 'back', rotate: 'rotate' };
       const label = labels[tool] || tool;
       const hint = $('#mumuHint');
       toolBtn.disabled = true;
@@ -5240,6 +5307,23 @@
   // ends, global hotkeys and always on top. The toggles save to
   // config/app.json through /api/app/settings; in demo mode nothing touches
   // this PC.
+  function backupAgo(seconds) {
+    const s = Math.max(0, Math.round(Number(seconds) || 0));
+    if (s < 60) return 'just now';
+    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+    return `${Math.floor(s / 86400)} d ago`;
+  }
+
+  function paintBackup(bk) {
+    const bkEl = $('#appBackup');
+    if (!bkEl) return;
+    const when = bk.last_at ? backupAgo(Date.now() / 1000 - Number(bk.last_at)) : '';
+    const stateText = bk.auto ? 'auto on' : 'auto off';
+    bkEl.textContent = when ? `${stateText} · last ${when}` : `${stateText} · no backup yet`;
+    bkEl.title = bk.folder ? `${Number(bk.count) || 0} backup zip(s) in ${bk.folder}` : '';
+  }
+
   function paintAppInfo(info) {
     if (!info) return;
     const ver = $('#appVersion');
@@ -5274,10 +5358,12 @@
     }
     for (const [id, key] of [['#appConnect', 'connect_on_start'], ['#appCloseTray', 'close_to_tray'],
                               ['#appNotify', 'notify_run_end'], ['#appSound', 'notify_sound'],
-                              ['#appHotkeys', 'hotkeys'], ['#appOnTop', 'on_top']]) {
+                              ['#appHotkeys', 'hotkeys'], ['#appOnTop', 'on_top'],
+                              ['#appAutoBackup', 'auto_backup']]) {
       const el = $(id);
       if (el) el.checked = !!desk[key];
     }
+    paintBackup(info.backup || {});
     const hint = $('#appHotkeysHint');
     if (hint) {
       const failed = desk.hotkeys_failed || [];
@@ -5320,6 +5406,7 @@
     ['#appSound', 'notify_sound', 'run end sound'],
     ['#appHotkeys', 'hotkeys', 'global hotkeys'],
     ['#appOnTop', 'on_top', 'always on top'],
+    ['#appAutoBackup', 'auto_backup', 'auto backup'],
   ];
   for (const [id, key, label] of APP_TOGGLES) {
     const el = $(id);
@@ -5336,6 +5423,23 @@
         toast(`${label} failed: ` + err.message, 'err');
       } finally {
         ev.target.disabled = false;
+      }
+    });
+  }
+
+  if ($('#btnSaveBackup')) {
+    $('#btnSaveBackup').addEventListener('click', async () => {
+      const btn = $('#btnSaveBackup');
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const res = await api('/api/backup/save', { method: 'POST', body: {} });
+        paintBackup(res.backup || {});
+        toast(`backup saved: ${res.name}`, 'ok');
+      } catch (err) {
+        toast(err.message, 'err');
+      } finally {
+        btn.disabled = false;
       }
     });
   }

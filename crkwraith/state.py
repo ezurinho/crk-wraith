@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
 import sys
 import threading
 import time
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from uuid import uuid4
@@ -41,6 +43,12 @@ SCHEDULE_TICK_S = 0.25             # how often the scheduler thread checks the c
 SCHEDULE_RETRY_S = 30.0            # wait before retrying a routine that could not start
 SCHEDULE_FIELDS = ("schedule_enabled", "schedule_every_min", "schedule_max_runs", "schedule_times",
                    "schedule_window_start", "schedule_window_end", "schedule_days", "schedule_profile")
+ROUTINE_ALL_POLL_S = 0.5           # how often the all-instances batch checks if the engine stopped
+BACKUP_DIR = "backups"             # auto backups live in <home>/backups
+BACKUP_KEEP = 5                    # how many backup zips to keep
+AUTO_BACKUP_EVERY_S = 20 * 3600    # daily auto backup: skip when the last one is newer than this
+AUTO_BACKUP_CLOSE_S = 30 * 60      # on close: skip when the last backup is newer than this
+AUTO_BACKUP_CHECK_S = 300.0        # how often the scheduler loop looks at the backup folder
 
 
 def _stop_frame_key(path: Path) -> tuple[str, int]:
@@ -105,6 +113,14 @@ class AppState:
         self._schedule_stop = threading.Event()
         self._scheduler_thread: threading.Thread | None = None
         self._fullauto_lock = threading.RLock()
+        self._routine_all_lock = threading.Lock()
+        self._routine_all_stop = threading.Event()
+        self._routine_all_thread: threading.Thread | None = None
+        self._routine_all_state = {
+            "running": False, "total": 0, "done": 0, "current": "", "current_name": "",
+            "current_port": 0, "results": [], "error": "", "started_at": 0.0, "finished_at": 0.0,
+        }
+        self._auto_backup_at = 0.0
         self.fullauto = None
         self.device: Device | None = None
         self.hub: FrameHub | None = None
@@ -787,9 +803,14 @@ class AppState:
             rects = mumu.tile_rects(len(running), screen_w, screen_h)
             placed = [{"index": row["index"], "name": row["name"], **rect}
                       for row, rect in zip(running, rects, strict=True)]
+            warnings = [{"index": row["index"], "name": row["name"], "text": mumu.TILE_STRETCH_WARN}
+                        for row in running if mumu.window_fixed(self._demo_settings(row["index"])) is False]
+            if warnings:
+                names = ", ".join(row["name"] for row in warnings)
+                self.log.warn(f"mumu: window size is not fixed on {names} — tiling can change the game resolution")
             self.log.info(f"mumu: tiled {len(placed)} window(s)")
             return {"ok": True, "tiled": len(placed), "screen": [screen_w, screen_h],
-                    "windows": placed, "demo": True}
+                    "windows": placed, "warnings": warnings, "demo": True}
         info = mumu.list_instances()
         if info.get("error"):
             self.log.warn(f"mumu: {info['error']}")
@@ -810,16 +831,31 @@ class AppState:
         if not placed and failed:
             self.log.warn(f"mumu: could not tile windows — {failed[0]['error']}")
             raise StateError(f"could not tile MuMu windows: {failed[0]['error']}")
+        warnings = self._tile_warnings(placed, info.get("manager") or None)
+        if warnings:
+            names = ", ".join(row["name"] for row in warnings)
+            self.log.warn(f"mumu: window size is not fixed on {names} — tiling can change the game resolution")
         self.log.info(f"mumu: tiled {len(placed)} window(s)")
         return {"ok": True, "tiled": len(placed), "screen": [screen_w, screen_h],
-                "windows": placed, "failed": failed}
+                "windows": placed, "failed": failed, "warnings": warnings}
+
+    def _tile_warnings(self, placed: list[dict], manager: str | None = None) -> list[dict]:
+        """Warn when a tiled window is not fixed in size: resizing can change the game resolution."""
+        warnings: list[dict] = []
+        for item in placed:
+            info = mumu.read_settings(item["index"], manager=manager)
+            if info.get("error"):
+                continue
+            if mumu.window_fixed(info.get("settings")) is False:
+                warnings.append({"index": item["index"], "name": item["name"], "text": mumu.TILE_STRETCH_WARN})
+        return warnings
 
     def mumu_tool(self, index: int, name: str) -> dict:
-        """Trigger one MuMu window tool (top_most, fullscreen, volume_mute) through MuMuManager."""
+        """Trigger one MuMu window tool (top_most, fullscreen, volume_mute, go_home, go_back, rotate)."""
         key = self._mumu_index(index)
         tool = str(name or "").strip().lower()
         if tool not in mumu.TOOL_FUNCS:
-            raise StateError("tool must be top_most, fullscreen or volume_mute")
+            raise StateError("tool must be top_most, fullscreen, volume_mute, go_home, go_back or rotate")
         if self.demo:
             self.log.info(f"mumu: tool {tool} on instance {key}")
             return {"ok": True, "index": key, "tool": tool, "demo": True}
@@ -1189,10 +1225,16 @@ class AppState:
         self.updater.stop()
         self.scheduler_stop()
         self.stop_macro()
+        self._routine_all_stop.set()
         with self._lock:
             engine = self.engine
         if engine is not None and engine.running:
             engine.stop()
+        with self._routine_all_lock:
+            thread = self._routine_all_thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(1.0)
+        self._auto_backup_close()
         self.webhook.wait(1.0)
 
     # -- engine --------------------------------------------------------
@@ -1303,6 +1345,24 @@ class AppState:
     def fullauto_status(self) -> dict:
         return self.fullauto.status() if self.fullauto is not None else {}
 
+    def _routine_problem(self) -> str:
+        """Why the routine cannot run right now (empty when it is ready to start)."""
+        with self._lock:
+            cfg = self.config
+        if not cfg.stop_template:
+            return "routine is not set up — set a stop template so the run can end on its own"
+        present = {info.name for info in self.store.list()}
+        needed = {cfg.stop_template} | {a.template for a in cfg.actions if a.enabled}
+        needed |= {a.gate_template for a in cfg.actions if a.enabled and a.gate_template}
+        if cfg.quiet_template:
+            needed.add(cfg.quiet_template)
+        missing = sorted(needed - present)
+        if missing:
+            return "routine is not set up — missing templates: " + ", ".join(missing)
+        if not any(a.enabled for a in cfg.actions):
+            return "routine is not set up — no enabled actions"
+        return ""
+
     def engine_run_routine(self) -> dict:
         """Start one full routine pass: reset the scene when the device supports it and start the engine.
 
@@ -1313,24 +1373,14 @@ class AppState:
         with self._lock:
             engine = self.engine
             device = self.device
-            cfg = self.config
         if engine is None or device is None or not device.connected:
             raise StateError("no device connected")
         # A run whose thread is still unwinding (archiving, stop frame) has already stopped; start() joins it.
         if engine.running and not engine.stopping:
             raise StateError("engine is already running")
-        if not cfg.stop_template:
-            raise StateError("routine is not set up — set a stop template so the run can end on its own")
-        present = {info.name for info in self.store.list()}
-        needed = {cfg.stop_template} | {a.template for a in cfg.actions if a.enabled}
-        needed |= {a.gate_template for a in cfg.actions if a.enabled and a.gate_template}
-        if cfg.quiet_template:
-            needed.add(cfg.quiet_template)
-        missing = sorted(needed - present)
-        if missing:
-            raise StateError("routine is not set up — missing templates: " + ", ".join(missing))
-        if not any(a.enabled for a in cfg.actions):
-            raise StateError("routine is not set up — no enabled actions")
+        problem = self._routine_problem()
+        if problem:
+            raise StateError(problem)
         self._wake_for_start()
         self._launch_for_start()
         reset = getattr(device, "reset_scene", None)
@@ -1341,6 +1391,144 @@ class AppState:
         if not started:
             raise StateError("engine could not start")
         return self.snapshot()["engine"]
+
+    # -- routine on all running instances ---------------------------------
+    def _routine_all_rows(self) -> list[dict]:
+        """Running MuMu instances with an ADB port, in index order."""
+        if self.demo:
+            rows = mumu.demo_instances(self._demo_mumu_started, self._demo_mumu_closed, self._demo_mumu_names)
+        else:
+            info = mumu.list_instances()
+            if info.get("error"):
+                raise StateError(info["error"])
+            rows = info.get("instances") or []
+        out: list[dict] = []
+        for row in rows:
+            if row.get("state") != "running":
+                continue
+            try:
+                port = int(row.get("port") or 0)
+            except (TypeError, ValueError):
+                port = 0
+            if port <= 0:
+                continue
+            index = str(row.get("index", ""))
+            out.append({"index": index, "name": str(row.get("name") or f"MuMu {index}"), "port": port})
+        return out
+
+    def _routine_all_update(self, **patch) -> None:
+        with self._routine_all_lock:
+            self._routine_all_state.update(patch)
+
+    def routine_all_status(self) -> dict:
+        with self._routine_all_lock:
+            out = dict(self._routine_all_state)
+            out["results"] = [dict(row) for row in self._routine_all_state.get("results") or []]
+        return out
+
+    def routine_all_start(self) -> dict:
+        """Run the routine on every running MuMu instance, one by one, in a background thread."""
+        with self._routine_all_lock:
+            thread = self._routine_all_thread
+            if thread is not None and thread.is_alive():
+                raise StateError("routine on all instances is already running")
+        with self._lock:
+            engine = self.engine
+        if engine is not None and engine.running and not engine.stopping:
+            raise StateError("engine is already running")
+        problem = self._routine_problem()
+        if problem:
+            raise StateError(problem)
+        rows = self._routine_all_rows()
+        if not rows:
+            raise StateError("no running MuMu instance to run")
+        self._routine_all_stop.clear()
+        with self._routine_all_lock:
+            self._routine_all_state = {
+                "running": True, "total": len(rows), "done": 0, "current": "", "current_name": "",
+                "current_port": 0, "results": [], "error": "", "started_at": time.time(), "finished_at": 0.0,
+            }
+            thread = threading.Thread(target=self._routine_all_loop, args=(rows,), name="crk-routine-all",
+                                      daemon=True)
+            self._routine_all_thread = thread
+            thread.start()
+        self.log.info(f"routine all: starting {len(rows)} instance(s)")
+        return self.routine_all_status()
+
+    def routine_all_stop(self) -> dict:
+        """Stop the all-instances batch and the routine it is running."""
+        self._routine_all_stop.set()
+        with self._lock:
+            engine = self.engine
+        if engine is not None and engine.running:
+            engine.stop()
+        with self._routine_all_lock:
+            thread = self._routine_all_thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(2.0)
+        self.log.info("routine all: stop asked")
+        return self.routine_all_status()
+
+    def _routine_all_loop(self, rows: list[dict]) -> None:
+        results: list[dict] = []
+        error = ""
+        try:
+            for pos, row in enumerate(rows, start=1):
+                if self._routine_all_stop.is_set():
+                    break
+                self._routine_all_update(current=row["index"], current_name=row["name"],
+                                         current_port=row["port"], done=pos - 1)
+                self.log.info(f"routine all: {row['name']} ({pos}/{len(rows)})")
+                entry = {"index": row["index"], "name": row["name"], "port": row["port"],
+                         "ok": False, "reason": "", "error": ""}
+                try:
+                    entry["reason"] = self._routine_all_one(row)
+                    entry["ok"] = True
+                except Exception as exc:
+                    entry["error"] = str(exc)
+                    self.log.warn(f"routine all: {row['name']} failed — {exc}")
+                results.append(entry)
+                self._routine_all_update(results=list(results), done=len(results))
+                if self._routine_all_stop.is_set():
+                    break
+        except Exception as exc:
+            error = str(exc)
+            self.log.warn(f"routine all: stopped — {exc}")
+        finally:
+            ok = sum(1 for row in results if row["ok"])
+            if self._routine_all_stop.is_set():
+                self.log.info(f"routine all: stopped — {ok} of {len(rows)} instance(s) done")
+            else:
+                self.log.info(f"routine all: finished — {ok} of {len(rows)} instance(s) done")
+            with self._routine_all_lock:
+                self._routine_all_state.update({
+                    "running": False, "done": len(results), "current": "", "current_name": "",
+                    "current_port": 0, "results": list(results), "error": error, "finished_at": time.time(),
+                })
+
+    def _routine_all_one(self, row: dict) -> str:
+        """Connect to one instance, run the routine and wait until the engine stops. Returns the stop reason."""
+        if self.demo:
+            self._routine_all_stop.wait(0.2)
+            return "demo"
+        port = int(row["port"])
+        with self._lock:
+            device = self.device
+            current_port = int(getattr(device, "port", 0) or 0) if device is not None else 0
+            connected = bool(device is not None and getattr(device, "connected", False))
+        if not (connected and current_port == port):
+            self.connect(port=port)
+        self.engine_run_routine()
+        with self._lock:
+            engine = self.engine
+        while engine is not None and engine.running and not self._routine_all_stop.is_set():
+            self._routine_all_stop.wait(ROUTINE_ALL_POLL_S)
+        if self._routine_all_stop.is_set():
+            if engine is not None and engine.running:
+                engine.stop()
+            return "stopped"
+        reason = str(getattr(getattr(engine, "stats", None), "stop_reason", "") or "")
+        return reason or "finished"
 
     def engine_pause(self, paused: bool = True) -> dict:
         """Manual pause/resume. Pausing twice is a no-op; resuming an unpaused engine is a no-op too."""
@@ -1574,6 +1762,7 @@ class AppState:
                 if self.fullauto is not None:
                     self.fullauto.tick()
                 self._goal_tick()
+                self._auto_backup_tick()
             except Exception as exc:            # a bad clock/config must never kill the timer thread
                 self.log.warn(f"schedule tick failed: {type(exc).__name__}: {exc}")
 
@@ -2113,8 +2302,10 @@ class AppState:
                 "hotkeys_text": tray.hotkey_text(),
                 "on_top": bool(self.app_settings["on_top"]),
                 "connect_on_start": bool(self.app_settings.get("connect_on_start", True)),
+                "auto_backup": bool(self.app_settings.get("auto_backup", False)),
                 "window_open": bool(getattr(self.window_ctl, "visible", False)),
             },
+            "backup": self.backup_info(),
         }
 
     def set_autostart(self, enabled: bool) -> dict:
@@ -2179,6 +2370,135 @@ class AppState:
         self.log.info("app settings restored")
         return self.app_info()
 
+    # -- backup --------------------------------------------------------
+    def backups_dir(self) -> Path:
+        return self.home / BACKUP_DIR
+
+    def list_backups(self) -> list[dict]:
+        """Saved backup zips, newest first."""
+        folder = self.backups_dir()
+        rows: list[dict] = []
+        try:
+            paths = list(folder.glob("crk-wraith-backup-*.zip"))
+        except OSError:
+            paths = []
+        for path in paths:
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            rows.append({"name": path.name, "bytes": int(stat.st_size), "mtime": float(stat.st_mtime)})
+        rows.sort(key=lambda row: (row["mtime"], row["name"]), reverse=True)
+        return rows
+
+    def _last_backup_at(self) -> float:
+        rows = self.list_backups()
+        return float(rows[0]["mtime"]) if rows else 0.0
+
+    def backup_info(self) -> dict:
+        rows = self.list_backups()
+        last = rows[0] if rows else None
+        return {
+            "auto": bool(self.app_settings.get("auto_backup", False)),
+            "count": len(rows),
+            "last": last["name"] if last else "",
+            "last_at": last["mtime"] if last else 0.0,
+            "folder": str(self.backups_dir()),
+        }
+
+    def build_backup_zip(self) -> bytes:
+        """One zip with config, templates, macros, profiles, app settings, run history and schedule counter."""
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("config/crk_config.json",
+                             json.dumps(self.config_json(), indent=2, ensure_ascii=False))
+            app_path = app_settings.settings_path(self.home)
+            if app_path.is_file():
+                archive.write(app_path, "config/app.json")
+            for info in self.store.list():
+                try:
+                    archive.write(self.store.png_path(info.name), f"templates/{info.name}.png")
+                except OSError:
+                    continue
+            for row in self.list_macros():
+                path = self.macros.folder / f"{row['name']}.json"
+                if path.is_file():
+                    archive.write(path, f"macros/{row['name']}.json")
+            profiles_dir = self._profiles_dir()
+            for name in self.list_profiles():
+                path = profiles_dir / f"{name}.json"
+                if path.is_file():
+                    archive.write(path, f"profiles/{name}.json")
+            for name in ("runs.jsonl", "schedule.json"):
+                path = self.reports_dir / name
+                if path.is_file():
+                    archive.write(path, f"reports/{name}")
+        return buffer.getvalue()
+
+    def write_backup(self) -> dict:
+        """Save a backup zip in <home>/backups and keep only the newest ones."""
+        data = self.build_backup_zip()
+        folder = self.backups_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        target = folder / f"crk-wraith-backup-{stamp}.zip"
+        bump = 1
+        while target.exists():
+            bump += 1
+            target = folder / f"crk-wraith-backup-{stamp}-{bump}.zip"
+        tmp = target.with_suffix(".zip.tmp")
+        tmp.write_bytes(data)
+        tmp.replace(target)
+        removed = 0
+        others = [row for row in self.list_backups() if row["name"] != target.name]
+        for row in others[BACKUP_KEEP - 1:]:
+            try:
+                (folder / row["name"]).unlink()
+                removed += 1
+            except OSError:
+                continue
+        self.log.info(f"backup saved: {BACKUP_DIR}/{target.name} ({max(1, len(data) // 1024)} KB)")
+        return {"name": target.name, "path": str(target), "bytes": len(data), "removed": removed}
+
+    def save_backup(self) -> dict:
+        """Save a backup zip now (the App card button) and return its name and the backup info."""
+        try:
+            saved = self.write_backup()
+        except OSError as exc:
+            self.log.warn(f"could not save the backup: {exc}")
+            raise StateError(f"could not save the backup: {exc}") from exc
+        return {"ok": True, "name": saved["name"], "bytes": saved["bytes"],
+                "removed": saved["removed"], "backup": self.backup_info()}
+
+    def _auto_backup_tick(self) -> None:
+        """Daily auto backup while the app runs (checked every few minutes)."""
+        if not self.app_settings.get("auto_backup"):
+            return
+        now = time.time()
+        if now < self._auto_backup_at:
+            return
+        self._auto_backup_at = now + AUTO_BACKUP_CHECK_S
+        last = self._last_backup_at()
+        if last and now - last < AUTO_BACKUP_EVERY_S:
+            return
+        try:
+            self.write_backup()
+        except OSError as exc:
+            self.log.warn(f"auto backup failed: {exc}")
+
+    def _auto_backup_close(self) -> None:
+        """Save a backup zip when the app closes and auto backup is on (skipped when one is fresh)."""
+        if not self.app_settings.get("auto_backup"):
+            return
+        now = time.time()
+        last = self._last_backup_at()
+        if last and now - last < AUTO_BACKUP_CLOSE_S:
+            return
+        try:
+            self.write_backup()
+        except OSError as exc:
+            self.log.warn(f"auto backup failed: {exc}")
+
     def open_data_folder(self) -> dict:
         """Open the data folder in File Explorer (Windows desktop only)."""
         if self.demo:
@@ -2240,6 +2560,7 @@ class AppState:
                 "stop_frames": self.list_stop_frames(),
                 "macros": self.list_macros(),
                 "macro": self.macro_status(),
+                "routine_all": self.routine_all_status(),
                 "updater": self.updater.status_dict(),
             }
         self._maybe_goal_webhook(out["today"])
