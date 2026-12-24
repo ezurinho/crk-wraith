@@ -194,7 +194,7 @@ def test_state_mumu_tile_real(monkeypatch, tmp_path):
         assert res == {"ok": True, "tiled": 2, "screen": [1920, 1080], "windows": [
             {"index": "0", "name": "MuMu 12", "col": 0, "row": 0, "x": 0, "y": 254, "w": 960, "h": 540},
             {"index": "1", "name": "farm alt", "col": 1, "row": 0, "x": 960, "y": 254, "w": 960, "h": 540},
-        ], "failed": []}
+        ], "failed": [], "warnings": []}
         assert calls == [("0", 0, 254, 960, 540), ("1", 960, 254, 960, 540)]
         assert any("mumu: tiled 2 window(s)" in ev["text"] for ev in state.log.since(0)[1])
 
@@ -614,16 +614,16 @@ def test_ui_check_covers_round_1107():
 
 
 def test_research_note_and_docs_for_1_107_0():
-    assert __version__ == "1.108.0"
-    assert 'version = "1.108.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.109.0"
+    assert 'version = "1.109.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.107.0" in changelog and "Tile MuMu windows" in changelog
     assert "Hide or show all MuMu windows" in changelog and "Start or close the game" in changelog
     assert "Webhook for Slack, ntfy and Discord embeds" in changelog and "Wake the screen mid-run" in changelog
-    assert BUNDLED[0]["version"] == "1.108.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.108.0", "1.107.0", "1.106.0", "1.105.0"]
+    assert BUNDLED[0]["version"] == "1.109.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.109.0", "1.108.0", "1.107.0", "1.106.0"]
     assert len(BUNDLED) == 12
-    assert not any(e["version"] == "1.101.0" for e in BUNDLED)
+    assert not any(e["version"] == "1.102.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
     note = ROOT / "docs" / "research" / "round-1.107.0.md"
     assert note.is_file()
@@ -634,9 +634,9 @@ def test_research_note_and_docs_for_1_107_0():
                    "discord.com/developers/docs/resources/webhook"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.108.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.109.0.exe" in readme
     assert "What 1.107.0 changes" in readme
     assert "docs/research/round-1.107.0.md" in readme
-    assert "1.108.0" in readme
+    assert "1.109.0" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "1.108.0" in agents
+    assert "1.109.0" in agents

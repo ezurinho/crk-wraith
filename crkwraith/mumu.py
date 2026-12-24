@@ -42,7 +42,8 @@ SETTING_LOCKED = "MuMu only saves settings while the instance is stopped \u2014 
 CONTROL_ACTIONS = ("restart", "shutdown")
 WINDOW_ACTIONS = ("show", "hide")
 APP_ACTIONS = ("launch", "close")
-TOOL_FUNCS = ("top_most", "fullscreen", "volume_mute")
+TOOL_FUNCS = ("top_most", "fullscreen", "volume_mute", "go_home", "go_back", "rotate")
+TILE_STRETCH_WARN = ("window size is not fixed — tiling can change the game resolution and break templates")
 TILE_TITLE_BAR = 32
 TILE_MAX_W = 1280
 TILE_MIN_CELL_H = 180
@@ -363,7 +364,7 @@ def app_control(index: int | str, action: str, package: str, manager: str | None
 
 def tool_func(index: int | str, name: str, manager: str | None = None,
               timeout: float = 8.0) -> tuple[bool, str]:
-    """Trigger one MuMu window tool (top_most, fullscreen, volume_mute) through MuMuManager."""
+    """Trigger one MuMu window tool (top_most, fullscreen, volume_mute, go_home, go_back, rotate)."""
     tool = str(name or "").strip().lower()
     if tool not in TOOL_FUNCS:
         return False, f"unknown tool: {name}"
@@ -582,6 +583,17 @@ def prevent_sleep_on(settings: dict | None) -> bool:
     return str(data.get("prevent_sleep", "")).strip().lower() == "true"
 
 
+def window_fixed(settings: dict | None) -> bool | None:
+    """True when MuMu keeps the window size fixed (no stretch); None when the key is missing."""
+    data = settings if isinstance(settings, dict) else {}
+    value = str(data.get("window_size_fixed", "")).strip().lower()
+    if value == "true":
+        return True
+    if value == "false":
+        return False
+    return None
+
+
 def low_cpu_report(settings: dict | None) -> dict:
     """Check the low CPU tips against one instance's settings and summarize the rest."""
     data = settings if isinstance(settings, dict) else {}
@@ -621,6 +633,7 @@ def demo_settings(index: int | str) -> dict:
         "resolution_mode": "tablet.1",
         "resolution_width.custom": "1600.000000",
         "resolution_height.custom": "900.000000",
+        "window_size_fixed": "false",
     }
     if key == "1":
         base.update({
@@ -632,6 +645,7 @@ def demo_settings(index: int | str) -> dict:
             "dynamic_adjust_frame_rate": "true",
             "system_volume_close": "true",
             "prevent_sleep": "true",
+            "window_size_fixed": "true",
         })
     elif key == "2":
         base.update({"player_name": "guild alt"})

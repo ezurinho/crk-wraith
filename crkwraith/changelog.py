@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.109.0",
+        "date": "2026-12-24",
+        "bullets": [
+            "simple mode shows only the essentials; advanced shows every control and stat",
+            "run the routine on all running MuMu instances, one by one, from the Routine card",
+            "auto backup: save a backup zip on close and once a day, keep the last 5, save backup button",
+        ],
+    },
+    {
         "version": "1.108.0",
         "date": "2026-12-23",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "turn on low CPU tips from the low CPU panel: one tip or all three with MuMuManager",
             "cpu cap per MuMu instance: no cap, 75%, 50% or 25% until it restarts",
             "restart game button: close Cookie Run: Kingdom and open it again in one click",
-        ],
-    },
-    {
-        "version": "1.102.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "low CPU check: read each running MuMu instance's settings and see which tips are on or off",
-            "back and home keys in the live screen tools, plus kingdom pass missions in the daily checklist",
-            "the daily checklist now has seventeen items",
         ],
     },
     {

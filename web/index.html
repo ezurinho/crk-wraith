@@ -52,6 +52,11 @@
       </button>
     </nav>
 
+    <div class="nav-simple-hint" id="navSimpleHint">
+      <span class="muted">simple mode shows the basics.</span>
+      <button class="btn sm ghost" id="btnMoreMode" type="button" title="show every view, card and stat">show advanced</button>
+    </div>
+
     <div class="side-foot">
       <div class="status" id="deviceStatus"><i class="dot off"></i><span id="deviceStatusText">no device</span></div>
       <div class="ver" id="verLine">CRK Wraith</div>
@@ -240,7 +245,7 @@
                 <div class="stat"><b id="stIdle">0</b><span>idle</span></div>
                 <div class="stat"><b id="stFps">0</b><span>fps</span></div>
               </div>
-              <div class="kv-grid">
+              <div class="kv-grid" data-adv>
                 <div class="kv"><span>last action</span><code id="stLast">—</code></div>
                 <div class="kv"><span>target</span><code id="stTarget">—</code></div>
                 <div class="kv"><span>missing</span><code id="stMissing">—</code></div>
@@ -269,10 +274,10 @@
               <div class="row connect-row">
                 <input class="input sm" id="portInput" placeholder="ADB port · 16384" inputmode="numeric" spellcheck="false" autocomplete="off" aria-label="ADB port">
                 <button class="btn sm" id="btnConnect">Connect</button>
-                <button class="btn sm ghost" id="btnScanPorts" title="probe the usual MuMu ADB ports and fill in the first one that answers">scan ports</button>
+                <button class="btn sm ghost" id="btnScanPorts" data-adv title="probe the usual MuMu ADB ports and fill in the first one that answers">scan ports</button>
                 <button class="btn sm ghost" id="btnAutoConnect" title="scan the ports and connect to the first emulator that answers">auto</button>
                 <button class="btn sm ghost" id="btnOpenGame" title="open Cookie Run: Kingdom on the emulator">open game</button>
-                <button class="btn sm ghost" id="btnRestartGame" title="close Cookie Run: Kingdom and open it again">restart game</button>
+                <button class="btn sm ghost" id="btnRestartGame" data-adv title="close Cookie Run: Kingdom and open it again">restart game</button>
                 <button class="btn sm ghost" id="btnWakeScreen" title="wake the emulator screen and dismiss the lock screen">wake screen</button>
                 <label class="toggle" title="keep the emulator screen on while plugged in (svc power stayon)">
                   <input type="checkbox" id="devStayOn">
@@ -282,7 +287,7 @@
               </div>
               <div class="muted scan-hint" id="scanHint" hidden></div>
               <div class="scan-list" id="scanList" hidden></div>
-              <div class="mumu-row">
+              <div class="mumu-row" data-adv>
                 <button class="btn sm ghost" id="btnMumuInstances" title="find MuMu instances with MuMuManager">find MuMu</button>
                 <button class="btn sm ghost" id="btnMumuStartAll" title="start every MuMu instance with MuMuManager">start all</button>
                 <button class="btn sm ghost" id="btnMumuCpu" title="read each running instance's settings and check the low CPU tips">low CPU check</button>
@@ -294,7 +299,7 @@
               <div class="scan-list" id="mumuList" hidden></div>
               <div class="mumu-cpu" id="mumuCpu" hidden></div>
               <div class="mumu-cpu" id="mumuCpuStopped" hidden></div>
-              <details class="mumu-tips" id="mumuTips">
+              <details class="mumu-tips" id="mumuTips" data-adv>
                 <summary>MuMu tips for low CPU</summary>
                 <ul class="mumu-tips-list">
                   <li>batch settings: fewer cores and less RAM per instance</li>
@@ -317,14 +322,16 @@
                     <span class="label">auto</span>
                   </label>
                   <button class="btn sm ghost" id="btnRunRoutine" title="reset to the home scene and run the routine until its stop template" disabled>run routine once</button>
+                  <button class="btn sm ghost" id="btnRunAllRoutine" title="run the routine on every running MuMu instance, one by one" disabled>run on all</button>
                   <span class="pill" id="routinePill">idle</span>
                 </div>
               </div>
               <div class="routine-schedule" id="routineSchedule">auto off</div>
+              <div class="routine-all" id="routineAll" role="status" aria-live="polite" hidden></div>
               <div class="routine-stop" id="routineStop" role="status" aria-live="polite">idle — no stop reason yet</div>
               <div class="routine-steps" id="routineTimeline"><div class="routine-empty">no steps yet — start the engine or run routine once</div></div>
-              <div class="routine-timing" id="routineTiming"></div>
-              <div class="routine-frame" id="routineFrame" hidden>
+              <div class="routine-timing" id="routineTiming" data-adv></div>
+              <div class="routine-frame" id="routineFrame" data-adv hidden>
                 <a id="stopFrameLink" href="/api/report/frames/latest" target="_blank" rel="noopener" title="open the full stop frame">
                   <img id="stopFrameThumb" alt="last stop frame">
                 </a>
@@ -336,7 +343,7 @@
                 <button class="btn sm ghost" id="btnFrameCrop" title="crop a template from this stop frame (type a template name first)">crop template</button>
                 <button class="btn sm ghost" id="btnClearFrames" title="delete every saved stop frame">clear frames</button>
               </div>
-              <div class="frame-list" id="stopFrameList" hidden></div>
+              <div class="frame-list" id="stopFrameList" data-adv hidden></div>
               <div class="routine-history-title">finished runs
                 <span class="routine-history-tools">
                   <button class="btn sm ghost" id="btnHistoryCsv" title="download every finished run as CSV">export csv</button>
@@ -383,8 +390,8 @@
                   <button class="btn sm ghost" id="btnHistoryCopyPlain" type="button" title="copy the runs shown as plain text lines">copy list</button>
                 </span>
               </div>
-              <div class="run-detail" id="runDetail" hidden></div>
-              <div class="routine-history" id="runsBody"><div class="routine-empty">no finished runs yet</div></div>
+              <div class="run-detail" id="runDetail" data-adv hidden></div>
+              <div class="routine-history" id="runsBody" data-adv><div class="routine-empty">no finished runs yet — press start engine or run routine once</div></div>
             </div>
 
             <div class="card auto-card" id="autoCard">
@@ -438,7 +445,7 @@
                   <span class="label">open the game if closed</span>
                 </label>
               </div>
-              <div class="auto-history" id="autoHistory"><div class="auto-empty">no decisions yet</div></div>
+              <div class="auto-history" id="autoHistory"><div class="auto-empty">no decisions yet — turn on full auto</div></div>
             </div>
 
             <div class="card" id="dailyCard">
@@ -476,8 +483,9 @@
               </div>
               <div class="app-rows">
                 <div class="app-row"><span class="app-label">version</span><span class="app-val" id="appVersion">v—</span></div>
-                <div class="app-row"><span class="app-label">data folder</span><span class="app-val" id="appHome">—</span></div>
+                <div class="app-row" data-adv><span class="app-label">data folder</span><span class="app-val" id="appHome">—</span></div>
                 <div class="app-row"><span class="app-label">window</span><span class="app-val" id="appWindow">default</span></div>
+                <div class="app-row"><span class="app-label">backup</span><span class="app-val" id="appBackup">auto off</span></div>
               </div>
               <div class="app-toggles">
                 <label class="toggle field-toggle" title="start CRK Wraith when Windows starts (opens in the tray)">
@@ -485,10 +493,15 @@
                   <span class="track" aria-hidden="true"></span>
                   <span class="label">start with Windows</span>
                 </label>
-                <label class="toggle field-toggle" title="try to connect to MuMu when the app opens (last port or 16384)">
+                <label class="toggle field-toggle" data-adv title="try to connect to MuMu when the app opens (last port or 16384)">
                   <input type="checkbox" id="appConnect">
                   <span class="track" aria-hidden="true"></span>
                   <span class="label">connect on start</span>
+                </label>
+                <label class="toggle field-toggle" title="save a backup zip in the backups folder when the app closes and once a day (keeps the last 5)">
+                  <input type="checkbox" id="appAutoBackup">
+                  <span class="track" aria-hidden="true"></span>
+                  <span class="label">auto backup</span>
                 </label>
                 <label class="toggle field-toggle" title="clicking the X hides the window to the tray; the bot keeps running">
                   <input type="checkbox" id="appCloseTray">
@@ -500,25 +513,26 @@
                   <span class="track" aria-hidden="true"></span>
                   <span class="label">notify when a run ends</span>
                 </label>
-                <label class="toggle field-toggle" title="play a short Windows sound when a run ends while the window is hidden">
+                <label class="toggle field-toggle" data-adv title="play a short Windows sound when a run ends while the window is hidden">
                   <input type="checkbox" id="appSound">
                   <span class="track" aria-hidden="true"></span>
                   <span class="label">sound when a run ends</span>
                 </label>
-                <label class="toggle field-toggle" title="Ctrl+Alt+S start or stop, Ctrl+Alt+P pause, Ctrl+Alt+F finish, Ctrl+Alt+R run routine, Ctrl+Alt+O show the window">
+                <label class="toggle field-toggle" data-adv title="Ctrl+Alt+S start or stop, Ctrl+Alt+P pause, Ctrl+Alt+F finish, Ctrl+Alt+R run routine, Ctrl+Alt+O show the window">
                   <input type="checkbox" id="appHotkeys">
                   <span class="track" aria-hidden="true"></span>
                   <span class="label">global hotkeys</span>
                 </label>
-                <label class="toggle field-toggle" title="keep the window above other windows">
+                <label class="toggle field-toggle" data-adv title="keep the window above other windows">
                   <input type="checkbox" id="appOnTop">
                   <span class="track" aria-hidden="true"></span>
                   <span class="label">always on top</span>
                 </label>
               </div>
-              <div class="app-hint" id="appHotkeysHint">Ctrl+Alt+S start / stop · Ctrl+Alt+P pause · Ctrl+Alt+F finish · Ctrl+Alt+R run routine · Ctrl+Alt+O show window</div>
-              <div class="app-hint" id="appTrayHint">tray icon: green dot running · amber dot paused · plain idle</div>
+              <div class="app-hint" id="appHotkeysHint" data-adv>Ctrl+Alt+S start / stop · Ctrl+Alt+P pause · Ctrl+Alt+F finish · Ctrl+Alt+R run routine · Ctrl+Alt+O show window</div>
+              <div class="app-hint" id="appTrayHint" data-adv>tray icon: green dot running · amber dot paused · plain idle</div>
               <div class="app-actions">
+                <button class="btn sm ghost" id="btnSaveBackup" type="button" title="save a backup zip in the backups folder now">save backup</button>
                 <button class="btn sm ghost" id="btnOpenHome" type="button" title="open the data folder in File Explorer">open data folder</button>
               </div>
             </div>

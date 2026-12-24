@@ -17,6 +17,7 @@ DEFAULTS = {
     "hotkeys": True,
     "on_top": False,
     "connect_on_start": True,
+    "auto_backup": False,
     "skipped_version": "",
 }
 LABELS = {
@@ -26,6 +27,7 @@ LABELS = {
     "hotkeys": "global hotkeys",
     "on_top": "always on top",
     "connect_on_start": "connect on start",
+    "auto_backup": "auto backup",
     "skipped_version": "skipped update",
 }
 BOOL_KEYS = tuple(key for key, value in DEFAULTS.items() if isinstance(value, bool))

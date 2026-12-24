@@ -44,6 +44,13 @@ def post_json(base: str, path: str, payload: dict) -> dict:
         return json.loads(res.read())
 
 
+def put_json(base: str, path: str, payload: dict) -> dict:
+    req = urllib.request.Request(base + path, data=json.dumps(payload).encode("utf-8"),
+                                 headers={"Content-Type": "application/json"}, method="PUT")
+    with urllib.request.urlopen(req, timeout=10) as res:
+        return json.loads(res.read())
+
+
 def wait_json(base: str, path: str, predicate, timeout: float = 8.0) -> dict:
     deadline = time.time() + timeout
     last: dict = {}
@@ -211,6 +218,9 @@ def main() -> int:
                       "what's new names the new version after an update")
                 check(page.locator("#whatsNewList li").count() >= 1,
                       "what's new lists the changes of the new version")
+                check(page.evaluate("() => [...document.querySelectorAll('#whatsNewList li')]"
+                                    ".every(li => li.textContent.length > 20 && !li.textContent.endsWith('…'))"),
+                      "what's new shows full plain sentences")
                 check(page.evaluate("() => window.scrollY === 0"),
                       "what's new keeps the page at the top")
                 page.click("#btnWhatsNew")
@@ -264,6 +274,26 @@ def main() -> int:
                       "simple mode hides the auto fine settings")
                 check(page.evaluate("() => getComputedStyle(document.querySelector('#btnResetStats')).display") == "none",
                       "simple mode hides the reset counters button")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.engine-card .kv-grid')).display") == "none",
+                      "simple mode hides the engine detail rows")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.device-card .mumu-row')).display") == "none",
+                      "simple mode hides the MuMu tools row")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#routineTiming')).display") == "none",
+                      "simple mode hides the routine timing bars")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#runsBody')).display") == "none",
+                      "simple mode hides the run list")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#btnThemes')).display") == "none",
+                      "simple mode hides the theme buttons")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#appConnect').closest('label')).display") == "none",
+                      "simple mode hides the fine app toggles")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#navSimpleHint')).display") != "none",
+                      "simple mode shows the sidebar hint")
+                page.click("#btnMoreMode")
+                wait_until(page, "() => document.documentElement.dataset.mode === 'advanced'")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.device-card .mumu-row')).display") != "none",
+                      "show advanced opens advanced mode from the sidebar")
+                page.click("#btnMode")
+                wait_until(page, "() => document.documentElement.dataset.mode === 'simple'")
                 page.click("#btnMode")
                 wait_until(page, "() => document.documentElement.dataset.mode === 'advanced'")
                 check(page.inner_text("#btnMode") == "advanced" and page.get_attribute("#btnMode", "aria-pressed") == "true",
@@ -274,6 +304,12 @@ def main() -> int:
                       "advanced mode shows the auto fine settings")
                 check(page.evaluate("() => getComputedStyle(document.querySelector('#btnResetStats')).display") != "none",
                       "advanced mode shows the reset counters button")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.engine-card .kv-grid')).display") != "none",
+                      "advanced mode shows the engine detail rows")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('.device-card .mumu-row')).display") != "none",
+                      "advanced mode shows the MuMu tools row")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#navSimpleHint')).display") == "none",
+                      "advanced mode hides the sidebar hint")
                 check(page.evaluate("() => localStorage.getItem('crk-mode')") == "advanced", "advanced choice saved")
                 page.reload(wait_until="domcontentloaded")
                 wait_until(page, f"() => document.querySelector('#verChip').textContent.trim() === 'v{__version__}'")
@@ -356,6 +392,21 @@ def main() -> int:
                 check("url(" in polish["chevron"], "select inputs draw a chevron")
                 check("255, 179, 71" in polish["modeDot"],
                       f"mode toggle shows an accent dot in advanced ({polish['modeDot']})")
+                check(page.evaluate("""() => {
+                  const root = getComputedStyle(document.documentElement);
+                  const hex = (v) => v.trim().replace("#", "");
+                  const lum = (h) => {
+                    const c = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+                      .map(x => x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
+                    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+                  };
+                  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+                  return ratio(hex(root.getPropertyValue("--dim")), hex(root.getPropertyValue("--panel-2"))) >= 4.5;
+                }"""), "dim text passes 4.5:1 on cards")
+                check(page.evaluate("""() => {
+                  const px = (sel) => parseFloat(getComputedStyle(document.querySelector(sel)).fontSize);
+                  return px(".stat span") >= 11.5 && px(".today-cell span") >= 11 && px(".pill") >= 11.5 && px(".topbar p") >= 13;
+                }"""), "small labels are at least 11 px and body copy 13 px")
                 idle_border = page.evaluate("() => getComputedStyle(document.querySelector('#transport')).borderColor")
                 page.evaluate("() => { document.querySelector('#transport').dataset.state = 'offline'; }")
                 offline_border = page.evaluate("() => getComputedStyle(document.querySelector('#transport')).borderColor")
@@ -720,6 +771,29 @@ def main() -> int:
                 check("Ctrl+Alt+R" in page.inner_text("#appHotkeysHint"), "app card lists the routine hotkey")
                 check("Ctrl+Alt+F" in page.inner_text("#appHotkeysHint"), "app card lists the finish hotkey")
                 check(not page.is_checked("#appSound"), "run end sound starts off")
+                # ── 1.109.0: auto backup toggle, save backup button and last backup row ──
+                check(not page.is_checked("#appAutoBackup")
+                      and page.inner_text("#appBackup") == "auto off \u00b7 no backup yet",
+                      "auto backup starts off with no backup yet")
+                page.locator("label:has(#appAutoBackup)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('auto backup on'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["auto_backup"] is True)
+                check(page.is_checked("#appAutoBackup"), "auto backup toggle turns on")
+                page.click("#btnSaveBackup")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('backup saved: crk-wraith-backup-'))")
+                wait_until(page, "() => document.querySelector('#appBackup').textContent"
+                                 ".startsWith('auto on \u00b7 last ')")
+                wait_json(base, "/api/app", lambda d: d["backup"]["count"] >= 1)
+                check(page.inner_text("#appBackup") != "auto on \u00b7 no backup yet"
+                      and "backup zip(s) in" in (page.get_attribute("#appBackup", "title") or ""),
+                      "auto backup toggle saves and shows the last backup")
+                page.locator("label:has(#appAutoBackup)").click()
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('auto backup off'))")
+                wait_json(base, "/api/app", lambda d: d["desktop"]["auto_backup"] is False)
+                check(not page.is_checked("#appAutoBackup"), "auto backup toggle turns off")
                 page.locator("label:has(#appSound)").click()
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('run end sound on'))")
@@ -962,22 +1036,35 @@ def main() -> int:
                       == "window tools for MuMu 12 with MuMuManager",
                       "running MuMu rows offer window tools")
                 page.click('#mumuList .mumu-tools-toggle[data-index="0"]')
-                wait_until(page, "() => document.querySelectorAll('#mumuList .mumu-tools .mumu-tool').length === 3")
+                wait_until(page, "() => document.querySelectorAll('#mumuList .mumu-tools .mumu-tool').length === 6")
                 tool_labels = [s.strip() for s in page.locator("#mumuList .mumu-tools .mumu-tool").all_inner_texts()]
-                check(tool_labels == ["on top", "fullscreen", "mute"]
+                check(tool_labels == ["on top", "fullscreen", "mute", "home", "back", "rotate"]
                       and page.get_attribute('#mumuList .mumu-tool[data-tool="top_most"]', "title")
                       == "keep MuMu 12 on top with MuMuManager",
-                      "window tools list on top, fullscreen and mute")
+                      "window tools list on top, fullscreen, mute, home, back and rotate")
                 page.click('#mumuList .mumu-tool[data-tool="top_most"]')
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('on top: MuMu 12'))")
                 page.click('#mumuList .mumu-tool[data-tool="volume_mute"]')
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('mute: MuMu 12'))")
+                page.click('#mumuList .mumu-tool[data-tool="go_home"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('home: MuMu 12'))")
+                page.click('#mumuList .mumu-tool[data-tool="go_back"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('back: MuMu 12'))")
+                page.click('#mumuList .mumu-tool[data-tool="rotate"]')
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('rotate: MuMu 12'))")
                 tool_events = [ev["text"] for ev in get_json(base, "/api/events?since=0")["events"]]
                 check(any("mumu: tool top_most on instance 0" in text for text in tool_events)
                       and any("mumu: tool volume_mute on instance 0" in text for text in tool_events),
                       "window tools call MuMuManager and log it")
+                check(any("mumu: tool go_home on instance 0" in text for text in tool_events)
+                      and any("mumu: tool go_back on instance 0" in text for text in tool_events)
+                      and any("mumu: tool rotate on instance 0" in text for text in tool_events),
+                      "window tools include home, back and rotate")
                 page.click('#mumuList .mumu-tools-toggle[data-index="0"]')
                 wait_until(page, "() => document.querySelectorAll('#mumuList .mumu-tools').length === 0")
                 # ── 1.102.0: low CPU check reads MuMu settings ──
@@ -1219,13 +1306,18 @@ def main() -> int:
                       == "move every running MuMu window into a grid on this screen",
                       "device card has a tile windows button")
                 page.click("#btnMumuTile")
-                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                wait_until(page, "() => [...document.querySelectorAll('.toast.warn')]"
                                  ".some(t => t.textContent.includes('tiled 3 window(s)'))"
                                  " && document.querySelector('#mumuHint').textContent"
                                  ".includes('tiled 3 window(s) on 1920\u00d71080')")
                 check(any("mumu: tiled 3 window(s)" in ev["text"]
                           for ev in get_json(base, "/api/events?since=0")["events"]),
                       "tile windows calls MuMuManager and logs it")
+                check(page.inner_text("#mumuHint").endswith("window size is not fixed on MuMu 12, guild main")
+                      and "fixed window size" in (page.get_attribute("#mumuHint", "title") or "")
+                      and any("mumu: window size is not fixed on MuMu 12, guild main" in ev["text"]
+                              for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "tile windows warns when the window size is not fixed")
                 # ── 1.107.0: hide all and show all MuMu windows ──
                 check(page.locator("#btnMumuWindows").count() == 1
                       and page.inner_text("#btnMumuWindows") == "hide all"
@@ -1279,6 +1371,32 @@ def main() -> int:
                 wait_until(page, "() => !document.querySelector('#btnRunRoutine').disabled")
                 check(True, "run routine once shows the clear error and comes back enabled")
                 page.unroute("**/api/routine/run")
+
+                # ── 1.109.0: run the routine on all running instances ──
+                check(page.locator("#btnRunAllRoutine").count() == 1
+                      and page.inner_text("#btnRunAllRoutine") == "run on all"
+                      and page.evaluate("() => document.querySelector('#routineAll').hidden"),
+                      "routine card has a run on all button")
+                page.click("#btnRunAllRoutine")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.err')]"
+                                 ".some(t => t.textContent.includes('routine is not set up'))")
+                wait_until(page, "() => !document.querySelector('#btnRunAllRoutine').disabled")
+                check(True, "run on all shows the clear setup error")
+                cfg_all = get_json(base, "/api/config")
+                cfg_all["stop_template"] = "claim"
+                put_json(base, "/api/config", cfg_all)
+                page.click("#btnRunAllRoutine")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('running routine on all instances'))")
+                wait_until(page, "() => document.querySelector('#routineAll').textContent"
+                                 ".includes('all instances: 3 of 3 done')")
+                check(not page.evaluate("() => document.querySelector('#routineAll').hidden")
+                      and page.inner_text("#btnRunAllRoutine") == "run on all"
+                      and any("routine all: finished \u2014 3 of 3 instance(s) done" in ev["text"]
+                              for ev in get_json(base, "/api/events?since=0")["events"]),
+                      "run on all runs the routine on every running instance")
+                cfg_all["stop_template"] = ""
+                put_json(base, "/api/config", cfg_all)
 
                 # ── probe + engine start/stop + fires + log export ──
                 page.click("#btnProbe")
@@ -2742,9 +2860,9 @@ def main() -> int:
                       "visible window brings the stream and the polls back")
                 page.unroute("**/api/state", count_state)
                 page.unroute("**/api/events*", count_events)
-                # four intended 400s: duplicate action name, connect error stub, routine-not-set-up stub,
-                # open data folder in demo mode
-                check(len(expected_400) == 4, f"only the four intended 400s hit the console ({len(expected_400)})")
+                # five intended 400s: duplicate action name, connect error stub, routine-not-set-up stub,
+                # run-on-all-not-set-up, open data folder in demo mode
+                check(len(expected_400) == 5, f"only the five intended 400s hit the console ({len(expected_400)})")
                 check(not errors, f"no console or page errors ({errors})")
                 browser.close()
 
