@@ -83,9 +83,9 @@ def uninstall_dir(raw: str) -> str:
     pos = low.find(marker)
     if pos >= 0:
         return text[:pos]
-    path = Path(text)
-    if path.suffix.lower() == ".exe":
-        return str(path.parent)
+    if low.endswith(".exe"):
+        cut = max(text.rfind("\\"), text.rfind("/"))
+        return text[:cut] if cut > 0 else text
     return text
 
 
