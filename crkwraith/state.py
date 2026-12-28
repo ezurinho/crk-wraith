@@ -2404,7 +2404,17 @@ class AppState:
             "last": last["name"] if last else "",
             "last_at": last["mtime"] if last else 0.0,
             "folder": str(self.backups_dir()),
+            "items": rows,
         }
+
+    def backup_path(self, name: str) -> Path | None:
+        """One saved backup zip by name, or None when the name is not a saved backup."""
+        clean = str(name or "").strip()
+        if (not clean or Path(clean).name != clean or not clean.startswith("crk-wraith-backup-")
+                or not clean.endswith(".zip")):
+            return None
+        path = self.backups_dir() / clean
+        return path if path.is_file() else None
 
     def build_backup_zip(self) -> bytes:
         """One zip with config, templates, macros, profiles, app settings, run history and schedule counter."""
@@ -2469,6 +2479,131 @@ class AppState:
             raise StateError(f"could not save the backup: {exc}") from exc
         return {"ok": True, "name": saved["name"], "bytes": saved["bytes"],
                 "removed": saved["removed"], "backup": self.backup_info()}
+
+    def restore_zip(self, raw: bytes) -> dict:
+        """Apply a backup zip: templates, config, macros, profiles, app settings and schedule counter.
+        History rows are merged, never dropped."""
+        if not raw:
+            raise StateError("empty body")
+        try:
+            archive = zipfile.ZipFile(io.BytesIO(raw))
+        except zipfile.BadZipFile:
+            raise StateError("body is not a zip archive") from None
+        names = archive.namelist()
+        allowed = ("config", "templates", "reports", "macros", "profiles")
+        if not names or not all(name.split("/", 1)[0] in allowed for name in names):
+            raise StateError("not a CRK Wraith backup zip")
+        restored: dict = {"config": False, "templates": [], "macros": [], "profiles": [],
+                          "app_settings": False, "history_added": 0, "schedule": False}
+        if "config/crk_config.json" in names:
+            try:
+                self.set_config(json.loads(archive.read("config/crk_config.json")))
+                restored["config"] = True
+            except (ValueError, StateError, zipfile.BadZipFile, OSError) as err:
+                raise StateError(f"config in the backup is invalid: {err}") from None
+        if "config/app.json" in names:
+            try:
+                saved_app = json.loads(archive.read("config/app.json"))
+            except (ValueError, zipfile.BadZipFile, OSError):
+                saved_app = None
+            if isinstance(saved_app, dict):
+                try:
+                    self.restore_app_settings(saved_app)
+                    restored["app_settings"] = True
+                except StateError:
+                    pass
+        for info in archive.infolist():
+            if not info.filename.startswith("templates/") or not info.filename.endswith(".png"):
+                continue
+            name = Path(info.filename).name[:-4]
+            if not name:
+                continue
+            try:
+                self.store.save_png(name, archive.read(info))
+            except (ValueError, zipfile.BadZipFile, OSError):
+                continue
+            restored["templates"].append(name)
+        for info in archive.infolist():
+            if not info.filename.startswith("macros/") or not info.filename.endswith(".json"):
+                continue
+            name = Path(info.filename).name[:-5]
+            if not name:
+                continue
+            try:
+                payload = json.loads(archive.read(info))
+            except (ValueError, zipfile.BadZipFile, OSError):
+                continue
+            steps = payload.get("steps") if isinstance(payload, dict) else payload
+            try:
+                saved_macro = self.macros.save(name, steps)
+            except (ValueError, OSError):
+                continue
+            restored["macros"].append(saved_macro["name"])
+        for info in archive.infolist():
+            if not info.filename.startswith("profiles/") or not info.filename.endswith(".json"):
+                continue
+            name = Path(info.filename).name[:-5]
+            if not name:
+                continue
+            try:
+                payload = json.loads(archive.read(info))
+            except (ValueError, zipfile.BadZipFile, OSError):
+                continue
+            try:
+                restored["profiles"].append(self.restore_profile(name, payload))
+            except (StateError, OSError):
+                continue
+        if "reports/runs.jsonl" in names:
+            rows = []
+            try:
+                text = archive.read("reports/runs.jsonl").decode("utf-8", "replace")
+            except (zipfile.BadZipFile, OSError):
+                text = ""
+            for line in text.splitlines():
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+            if self.engine is not None:
+                restored["history_added"] = self.engine.merge_history(rows)
+        if "reports/schedule.json" in names:
+            try:
+                saved = json.loads(archive.read("reports/schedule.json"))
+                self.set_scheduled_runs(saved.get("runs_done", 0) if isinstance(saved, dict) else 0)
+                restored["schedule"] = True
+            except (ValueError, zipfile.BadZipFile, OSError):
+                pass
+        self.log.info(f"backup restored \u2014 {len(restored['templates'])} templates, "
+                      f"{len(restored['macros'])} macros, {len(restored['profiles'])} profiles, "
+                      f"{restored['history_added']} new runs")
+        return restored
+
+    def restore_backup(self, name: str) -> dict:
+        """Restore one saved backup zip from <home>/backups."""
+        path = self.backup_path(name)
+        if path is None:
+            raise StateError(f"backup not found: {name}")
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            raise StateError(f"could not read the backup: {exc}") from exc
+        self.log.info(f"restoring saved backup: {BACKUP_DIR}/{path.name}")
+        restored = self.restore_zip(raw)
+        return {**restored, "name": path.name, "backup": self.backup_info()}
+
+    def delete_backup(self, name: str) -> dict:
+        """Delete one saved backup zip from <home>/backups."""
+        path = self.backup_path(name)
+        if path is None:
+            raise StateError(f"backup not found: {name}")
+        try:
+            path.unlink()
+        except OSError as exc:
+            raise StateError(f"could not delete the backup: {exc}") from exc
+        self.log.info(f"backup deleted: {BACKUP_DIR}/{path.name}")
+        return {"ok": True, "name": path.name, "backup": self.backup_info(), "backups": self.list_backups()}
 
     def _auto_backup_tick(self) -> None:
         """Daily auto backup while the app runs (checked every few minutes)."""

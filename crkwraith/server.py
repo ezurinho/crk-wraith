@@ -1,10 +1,7 @@
 """FastAPI app: JSON API, MJPEG screen stream and the static dashboard."""
 from __future__ import annotations
 
-import io
-import json
 import time
-import zipfile
 from datetime import datetime
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -821,103 +818,34 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         """Apply a backup zip: templates, config, macros, profiles, app settings and schedule counter.
         History rows are merged, never dropped."""
         raw = await request.body()
-        if not raw:
-            raise HTTPException(status_code=400, detail="empty body")
         try:
-            archive = zipfile.ZipFile(io.BytesIO(raw))
-        except zipfile.BadZipFile:
-            raise HTTPException(status_code=400, detail="body is not a zip archive") from None
-        names = archive.namelist()
-        allowed = ("config", "templates", "reports", "macros", "profiles")
-        if not names or not all(name.split("/", 1)[0] in allowed for name in names):
-            raise HTTPException(status_code=400, detail="not a CRK Wraith backup zip")
-
-        restored: dict = {"config": False, "templates": [], "macros": [], "profiles": [],
-                          "app_settings": False, "history_added": 0, "schedule": False}
-        if "config/crk_config.json" in names:
-            try:
-                state.set_config(json.loads(archive.read("config/crk_config.json")))
-                restored["config"] = True
-            except (ValueError, StateError, zipfile.BadZipFile, OSError) as err:
-                raise HTTPException(status_code=400, detail=f"config in the backup is invalid: {err}") from None
-        if "config/app.json" in names:
-            try:
-                saved_app = json.loads(archive.read("config/app.json"))
-            except (ValueError, zipfile.BadZipFile, OSError):
-                saved_app = None
-            if isinstance(saved_app, dict):
-                try:
-                    state.restore_app_settings(saved_app)
-                    restored["app_settings"] = True
-                except StateError:
-                    pass
-        for info in archive.infolist():
-            if not info.filename.startswith("templates/") or not info.filename.endswith(".png"):
-                continue
-            name = Path(info.filename).name[:-4]
-            if not name:
-                continue
-            try:
-                state.store.save_png(name, archive.read(info))
-            except (ValueError, zipfile.BadZipFile, OSError):
-                continue
-            restored["templates"].append(name)
-        for info in archive.infolist():
-            if not info.filename.startswith("macros/") or not info.filename.endswith(".json"):
-                continue
-            name = Path(info.filename).name[:-5]
-            if not name:
-                continue
-            try:
-                payload = json.loads(archive.read(info))
-            except (ValueError, zipfile.BadZipFile, OSError):
-                continue
-            steps = payload.get("steps") if isinstance(payload, dict) else payload
-            try:
-                saved_macro = state.macros.save(name, steps)
-            except (ValueError, OSError):
-                continue
-            restored["macros"].append(saved_macro["name"])
-        for info in archive.infolist():
-            if not info.filename.startswith("profiles/") or not info.filename.endswith(".json"):
-                continue
-            name = Path(info.filename).name[:-5]
-            if not name:
-                continue
-            try:
-                payload = json.loads(archive.read(info))
-            except (ValueError, zipfile.BadZipFile, OSError):
-                continue
-            try:
-                restored["profiles"].append(state.restore_profile(name, payload))
-            except (StateError, OSError):
-                continue
-        if "reports/runs.jsonl" in names:
-            rows = []
-            try:
-                text = archive.read("reports/runs.jsonl").decode("utf-8", "replace")
-            except (zipfile.BadZipFile, OSError):
-                text = ""
-            for line in text.splitlines():
-                try:
-                    row = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(row, dict):
-                    rows.append(row)
-            if state.engine is not None:
-                restored["history_added"] = state.engine.merge_history(rows)
-        if "reports/schedule.json" in names:
-            try:
-                saved = json.loads(archive.read("reports/schedule.json"))
-                state.set_scheduled_runs(saved.get("runs_done", 0) if isinstance(saved, dict) else 0)
-                restored["schedule"] = True
-            except (ValueError, zipfile.BadZipFile, OSError):
-                pass
-        state.log.info(f"backup restored — {len(restored['templates'])} templates, "
-                       f"{len(restored['macros'])} macros, {len(restored['profiles'])} profiles, "
-                       f"{restored['history_added']} new runs")
+            restored = state.restore_zip(raw)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         return JSONResponse(restored)
+
+    @app.get("/api/backups")
+    def api_backups() -> dict:
+        """Saved backup zips in the backups folder, newest first."""
+        return {"backups": state.list_backups(), "info": state.backup_info()}
+
+    @app.post("/api/backups/{name}/restore")
+    def api_backup_restore(name: str) -> dict:
+        """Restore one saved backup zip from the backups folder."""
+        try:
+            return state.restore_backup(name)
+        except StateError as exc:
+            status = 404 if str(exc).startswith("backup not found") else 400
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+
+    @app.delete("/api/backups/{name}")
+    def api_backup_delete(name: str) -> dict:
+        """Delete one saved backup zip from the backups folder."""
+        try:
+            return state.delete_backup(name)
+        except StateError as exc:
+            status = 404 if str(exc).startswith("backup not found") else 400
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
 
     @app.delete("/api/history")
     def api_history_clear() -> Response:

@@ -5316,6 +5316,94 @@
     return `${Math.floor(s / 86400)} d ago`;
   }
 
+  function backupWhen(ms) {
+    const d = new Date(Number(ms) * 1000);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function backupSize(bytes) {
+    const n = Number(bytes) || 0;
+    return n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+  }
+
+  async function restoreSavedBackup(name, btn) {
+    if (!name || (btn && btn.disabled)) return;
+    if (!confirm(`restore ${name}? this replaces the config, templates, macros and profiles in this home`)) return;
+    if (btn) btn.disabled = true;
+    try {
+      const res = await api(`/api/backups/${encodeURIComponent(name)}/restore`, { method: 'POST', body: {} });
+      state.dirty = false;
+      paintBackup(res.backup || {});
+      const macros = res.macros || [];
+      const profiles = res.profiles || [];
+      toast(`restored ${(res.templates || []).length} templates${res.config ? ', config' : ''}`
+        + `${macros.length ? `, ${macros.length} macro${macros.length === 1 ? '' : 's'}` : ''}`
+        + `${profiles.length ? `, ${profiles.length} profile${profiles.length === 1 ? '' : 's'}` : ''}`
+        + `${res.app_settings ? ', app settings' : ''}`, 'ok');
+      await pollState();
+    } catch (err) {
+      toast(`restore failed: ${err.message}`, 'err');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function deleteSavedBackup(name, btn) {
+    if (!name || (btn && btn.disabled)) return;
+    if (!confirm(`delete backup ${name}?`)) return;
+    if (btn) btn.disabled = true;
+    try {
+      const res = await api(`/api/backups/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      paintBackup(res.backup || {});
+      toast(`backup deleted: ${name}`, 'ok');
+    } catch (err) {
+      toast(`delete failed: ${err.message}`, 'err');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function renderBackupList(items) {
+    const box = $('#backupList');
+    if (!box) return;
+    const rows = Array.isArray(items) ? items : [];
+    box.textContent = '';
+    if (!rows.length) {
+      const empty = document.createElement('div');
+      empty.className = 'backup-empty';
+      empty.textContent = 'no saved backups yet — save backup writes one in the backups folder';
+      box.appendChild(empty);
+      return;
+    }
+    rows.forEach((row) => {
+      const line = document.createElement('div');
+      line.className = 'backup-row';
+      const name = document.createElement('span');
+      name.className = 'backup-name';
+      name.textContent = backupWhen(row.mtime);
+      name.title = row.name || '';
+      const size = document.createElement('span');
+      size.className = 'backup-size';
+      size.textContent = backupSize(row.bytes);
+      const restore = document.createElement('button');
+      restore.type = 'button';
+      restore.className = 'btn sm ghost backup-restore';
+      restore.textContent = 'restore';
+      restore.title = `restore ${row.name} into this home`;
+      restore.addEventListener('click', () => restoreSavedBackup(row.name, restore));
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'btn sm ghost danger backup-delete';
+      del.textContent = 'delete';
+      del.title = `delete ${row.name}`;
+      del.addEventListener('click', () => deleteSavedBackup(row.name, del));
+      line.append(name, size, restore, del);
+      box.appendChild(line);
+    });
+  }
+
   function paintBackup(bk) {
     const bkEl = $('#appBackup');
     if (!bkEl) return;
@@ -5323,6 +5411,7 @@
     const stateText = bk.auto ? 'auto on' : 'auto off';
     bkEl.textContent = when ? `${stateText} · last ${when}` : `${stateText} · no backup yet`;
     bkEl.title = bk.folder ? `${Number(bk.count) || 0} backup zip(s) in ${bk.folder}` : '';
+    renderBackupList(bk.items || []);
   }
 
   function paintAppInfo(info) {

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.110.0 — 2026-12-28
+
+### Added
+
+- **Saved backups list** — the App card lists every backup zip in `<home>/backups/` under `save backup`: each row shows the date and time, the size and `restore` / `delete` buttons, newest first. `AppState.backup_info()` adds `items` (the same rows as `list_backups()`), `GET /api/backups` returns `{backups, info}`, and `paintBackup(bk)` redraws the list (`#backupList`, `.backup-row`, `.backup-name`, `.backup-size`, `.backup-empty`) after every save, restore and delete. With no backups the list shows `no saved backups yet — save backup writes one in the backups folder`.
+- **Restore a saved backup** — `restore` on a row asks `restore <name>? this replaces the config, templates, macros and profiles in this home`, then calls `POST /api/backups/{name}/restore`. `AppState.restore_backup(name)` checks the name with `backup_path(name)` (only `crk-wraith-backup-*.zip` files inside the backups folder; `backup not found: <name>` otherwise), logs `restoring saved backup: backups/<name>`, applies the zip through `AppState.restore_zip(raw)` and returns the restore counts plus `name` and the fresh `backup` info. The toast reads `restored N templates, config, N macros, N profiles, app settings` and the page refreshes.
+- **Delete a saved backup** — `delete` on a row asks `delete backup <name>?`, then calls `DELETE /api/backups/{name}`. `AppState.delete_backup(name)` removes the zip, logs `backup deleted: backups/<name>` and returns `{ok, name, backup, backups}`; the toast reads `backup deleted: <name>` and the list redraws. Missing or bad names answer 404 with `backup not found: <name>`.
+
+### Changed
+
+- **Restore logic moved into `AppState`** — the zip checks and apply steps that lived in `POST /api/restore` are now `AppState.restore_zip(raw)`; the route calls it and maps `StateError` to 400 with the same messages (`empty body`, `body is not a zip archive`, `not a CRK Wraith backup zip`, `config in the backup is invalid: …`). `server.py` drops the unused `io`, `json` and `zipfile` imports.
+- **Dashboard** — `#backupList` in the App card; `.backup-list`, `.backup-row`, `.backup-name`, `.backup-size`, `.backup-empty` and a 560 px wrap rule; `backupWhen(ms)`, `backupSize(bytes)`, `renderBackupList(items)`, `restoreSavedBackup(name, btn)` and `deleteSavedBackup(name, btn)`.
+- **Docs** — `docs/research/round-1.110.0.md` (zipfile path rules, OpenSSF zip slip guide, NN/g confirmation dialogs, Microsoft Windows confirmation guidance), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round1110.py` adds 12 tests (1075 tests across sixty-eight files): backup info items, backup path name checks, restore of config, macros, profiles and app settings, missing and bad names, bad zip payloads, delete, the `/api/backups` routes, the `/api/restore` errors, UI hooks, ui_check coverage, research note and docs.
+- Version pins move to 1.110.0; the bundled changelog adds 1.110.0 and drops 1.103.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.109.0 — 2026-12-24
 
 ### Added

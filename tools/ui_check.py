@@ -794,6 +794,23 @@ def main() -> int:
                                  ".some(t => t.textContent.includes('auto backup off'))")
                 wait_json(base, "/api/app", lambda d: d["desktop"]["auto_backup"] is False)
                 check(not page.is_checked("#appAutoBackup"), "auto backup toggle turns off")
+                # ── 1.110.0: saved backups list, restore and delete ──
+                wait_until(page, "() => document.querySelectorAll('#backupList .backup-row').length >= 1")
+                check(page.locator("#backupList .backup-restore").count() >= 1
+                      and page.locator("#backupList .backup-delete").count() >= 1
+                      and "KB" in page.inner_text("#backupList"),
+                      "saved backups list shows the backup with restore and delete")
+                page.click("#backupList .backup-restore")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('restored '))")
+                check(True, "restore from the saved backups list works")
+                page.click("#backupList .backup-delete")
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('backup deleted: crk-wraith-backup-'))")
+                wait_until(page, "() => document.querySelector('#backupList .backup-empty') !== null")
+                check(page.locator("#backupList .backup-row").count() == 0
+                      and "no saved backups yet" in page.inner_text("#backupList"),
+                      "delete removes the saved backup and shows the empty hint")
                 page.locator("label:has(#appSound)").click()
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('run end sound on'))")
