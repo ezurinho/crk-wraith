@@ -5342,6 +5342,7 @@
         + `${macros.length ? `, ${macros.length} macro${macros.length === 1 ? '' : 's'}` : ''}`
         + `${profiles.length ? `, ${profiles.length} profile${profiles.length === 1 ? '' : 's'}` : ''}`
         + `${res.app_settings ? ', app settings' : ''}`, 'ok');
+      await loadAppInfo();
       await pollState();
     } catch (err) {
       toast(`restore failed: ${err.message}`, 'err');

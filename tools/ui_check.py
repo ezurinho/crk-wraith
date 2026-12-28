@@ -804,9 +804,14 @@ def main() -> int:
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('restored '))")
                 check(True, "restore from the saved backups list works")
-                page.click("#backupList .backup-delete")
-                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
-                                 ".some(t => t.textContent.includes('backup deleted: crk-wraith-backup-'))")
+                # The auto backup tick may have saved a second zip while the
+                # toggle was on, so delete every row until the list is empty.
+                for _ in range(6):
+                    rows = page.locator("#backupList .backup-row").count()
+                    if rows == 0:
+                        break
+                    page.click("#backupList .backup-delete")
+                    wait_until(page, f"() => document.querySelectorAll('#backupList .backup-row').length < {rows}")
                 wait_until(page, "() => document.querySelector('#backupList .backup-empty') !== null")
                 check(page.locator("#backupList .backup-row").count() == 0
                       and "no saved backups yet" in page.inner_text("#backupList"),
