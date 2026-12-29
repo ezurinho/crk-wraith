@@ -57,7 +57,7 @@ def clean_keep(raw) -> int:
 
 
 def normalise(raw) -> dict:
-    """Keep only the known keys: bools stay bools, the keep count is one of the choices, the skipped version stays a clean version."""
+    """Keep only the known keys: bools stay bools, the keep count is a choice, the skipped version is clean."""
     data = raw if isinstance(raw, dict) else {}
     out = {key: bool(data.get(key, DEFAULTS[key])) for key in BOOL_KEYS}
     out["backup_keep"] = clean_keep(data.get("backup_keep", DEFAULTS["backup_keep"]))
