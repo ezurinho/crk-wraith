@@ -2089,3 +2089,14 @@ select.input option { background: var(--panel); color: var(--text); }
 @media (max-width: 560px) {
   .backup-preview-panel { padding: 7px 8px; }
 }
+
+/* ── 1.114.0: repo agent line in the sidebar footer ── */
+.agent-line { display: flex; align-items: flex-start; gap: 7px; padding: 6px 8px; border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 8px; background: var(--panel); font-family: var(--mono); font-size: 10.5px; line-height: 1.45; color: var(--muted); font-variant-numeric: tabular-nums; }
+.agent-dot { width: 6px; height: 6px; margin-top: 4px; border-radius: 50%; background: var(--amber); flex: 0 0 auto; }
+.agent-text { min-width: 0; overflow-wrap: anywhere; }
+.agent-line[data-state="ok"] .agent-dot { background: var(--green); }
+.agent-line[data-state="fail"] { border-left-color: var(--red); }
+.agent-line[data-state="fail"] .agent-dot { background: var(--red); }
+.agent-line[data-state="idle"] .agent-dot { background: var(--dim); }
+.agent-line[data-blocked]:not([data-blocked="0"]) { border-left-color: var(--teal); }
+.agent-line[data-blocked]:not([data-blocked="0"]) .agent-dot { background: var(--teal); }

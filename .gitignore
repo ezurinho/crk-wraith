@@ -16,3 +16,4 @@ reports/
 shots/
 debug/
 updates/
+.agent/last-tests.json

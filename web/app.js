@@ -418,6 +418,7 @@
     state.streamPaused = false;
     pollState();
     pollEvents();
+    refreshAgent();
   }
 
   async function pollState() {
@@ -440,6 +441,26 @@
   function setServerDown(down) {
     document.body.classList.toggle('server-down', down);
     if (down) $('#verLine').textContent = 'server unreachable — retrying…';
+  }
+
+  /* ── 1.114.0: repo agent line in the sidebar footer ── */
+  async function refreshAgent() {
+    const line = $('#agentLine');
+    const text = $('#agentText');
+    if (!line || !text) return;
+    try {
+      const info = await api('/api/agent');
+      text.textContent = info.report_line || 'agent: nothing to do · hit rate 0% (0/0) · 0 blocked';
+      line.dataset.blocked = String((info.blocked || []).length);
+      const last = info.last;
+      line.dataset.state = last ? (last.ok ? 'ok' : 'fail') : 'idle';
+      const memory = info.memory_file || '.agent/memory.json';
+      line.title = last
+        ? `Repo agent: last ${last.kind} (${last.context}) — ${last.detail || (last.ok ? 'worked' : 'failed')} · memory ${memory}`
+        : `Repo agent: no saved runs yet — run python -m crkwraith.agent run · memory ${memory}`;
+    } catch (_) {
+      // keep the last painted line when the server is restarting
+    }
   }
 
   function setStopReason(reason) {
@@ -6458,6 +6479,7 @@
   paintDaily();
   paintWeekly();
   loadAppInfo();
+  refreshAgent();
   updateLogCounts();
   loadUpdate(false);
   autoCheckUpdate(true);
@@ -6465,6 +6487,7 @@
   pollEvents();
   setInterval(() => { if (!document.hidden) pollState(); }, 600);
   setInterval(() => { if (!document.hidden) pollEvents(); }, 800);
+  setInterval(() => { if (!document.hidden) refreshAgent(); }, 30000);
   setInterval(() => { if (!document.hidden) autoCheckUpdate(false); }, UPDATE_EVERY_MS);
   setInterval(refreshDaily, 60000);
   setInterval(refreshWeekly, 60000);

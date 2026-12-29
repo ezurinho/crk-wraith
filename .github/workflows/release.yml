@@ -46,7 +46,7 @@ jobs:
           import zipfile
           from pathlib import Path
           root = Path(".")
-          members = ["crkwraith", "web", "presets", "docs", "tools", "run.py",
+          members = ["crkwraith", "web", "presets", "docs", "tools", ".agent", "run.py",
                      "start.bat", "start.ps1", "start-hidden.vbs",
                      "requirements.txt", "pyproject.toml", "README.md", "CHANGELOG.md", "LICENSE"]
           out = Path(f"crk-wraith-${version}.zip")

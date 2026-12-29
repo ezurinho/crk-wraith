@@ -1,0 +1,1557 @@
+"""Repo agent: one small autonomous loop for the crk-wraith repo.
+
+No LLM, no chat. Every cycle runs OBSERVE -> DECIDE -> ACT -> LEARN on real
+repo checks and saves the outcome in ``.agent/memory.json`` so the next
+decision is better.
+
+CLI::
+
+    python -m crkwraith.agent run [--dry-run] [--json] [--tests]
+    python -m crkwraith.agent status [--json]
+    python -m crkwraith.agent reset-memory
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+REPO = "ezurinho/crk-wraith"
+MEMORY_VERSION = 1
+HISTORY_MAX = 200
+BLOCK_AFTER = 2
+CREATE_NO_WINDOW = 0x08000000
+MEMORY_REL = Path(".agent") / "memory.json"
+LAST_TESTS_REL = Path(".agent") / "last-tests.json"
+CHECKSUMS_REL = Path("presets") / "SHA256SUMS.txt"
+SMOKE_TESTS = ("tests/test_release.py", "tests/test_changelog.py", "tests/test_launchers.py")
+RUNTIME_DEPS = ("fastapi", "uvicorn", "cv2", "numpy")
+
+KIND_TITLES = {
+    "repair_memory": "repair agent memory",
+    "sync_pyproject_version": "sync pyproject version",
+    "fix_readme_version": "fix README version",
+    "sync_bundled_version": "sync bundled changelog",
+    "fix_readme_truth": "fix README test counts",
+    "fix_docs_index": "fix docs index",
+    "refresh_checksums": "refresh preset checksums",
+}
+
+_VERSION_LINE_RE = re.compile(r'^__version__\s*=\s*["\']([^"\']+)["\']', re.M)
+_PROJECT_VERSION_RE = re.compile(r'(?m)^version\s*=\s*"([^"]+)"')
+_CHANGELOG_HEADING_RE = re.compile(r"^##\s+([0-9]+\.[0-9]+\.[0-9]+)\b\s*(?:[-\u2014]\s*(.*))?$")
+_MARKUP_RE = re.compile(r"[`*_]")
+_TEST_ROW_RE = re.compile(r"^\| `tests/([^`]+)` \| (\d+) \|(.*)$", re.M)
+_TEST_ROW_ANY_RE = re.compile(r"^\| `tests/[^`]+` \| \d+ \|.*$", re.M)
+_SHA_LINE_RE = re.compile(r"^([0-9a-f]{64})\s+\*?(.+)$")
+_SPANISH_CHARS = re.compile(r"[\u00bf\u00a1\u00f1\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc]", re.I)
+_SPANISH_WORD_SET = frozenset("""
+hola gracias espanol configuracion informacion busqueda tambien aqui asi esta estan pero porque
+cuando donde desde hasta entre sobre para que por una esto todo nada siempre nunca ahora bueno
+buena nuevo nueva hacer puede debe tiene hace todos todas otro otra mismo misma fue decir saber
+querer llegar pasar quedar poner parecer creer hablar llevar dejar seguir encontrar venir pensar
+salir volver tomar conocer vivir sentir tratar mirar contar empezar esperar buscar existir entrar
+trabajar escribir perder producir ocurrir entender pedir recibir recordar terminar permitir
+aparecer conseguir comenzar suponer cambiar presentar crear abrir considerar acabar convertir
+ganar formar traer partir morir aceptar realizar necesitar resultar caer mantener archivo carpeta
+ventana usuario informe ejecutar prueba pruebas hoy ayer semana hora minuto segundo jugar juego
+mejor peor grande pequeno rapido lento facil dificil abierto cerrado encendido apagado arriba
+abajo izquierda derecha centro lista listo hecho fallo aviso texto palabra frase linea punto
+guion signo fondo borde sombra fuente tamano ancho alto bajo largo corto claro oscuro blanco
+negro rojo verde azul amarillo naranja morado rosa gris marron
+""".split())
+_WORD_RE = re.compile(r"[a-z]+")
+_ENGLISH_FILES = (
+    "README.md", "CHANGELOG.md", "AGENTS.md", "pyproject.toml", "requirements.txt",
+    "installer/CRK-Wraith.iss", "start.ps1", "start.bat", "start-hidden.vbs", "run.py",
+)
+_ENGLISH_GLOBS = ("docs/*.md", "docs/research/*.md", "crkwraith/*.py", "tools/*.py",
+                  "scripts/*.py", "web/*")
+
+
+# --------------------------------------------------------------------------- #
+# small helpers
+# --------------------------------------------------------------------------- #
+
+
+def _root(root: Path | str | None = None) -> Path:
+    return Path(root).resolve() if root else ROOT
+
+
+def _now_iso() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8", newline="\n")
+    os.replace(tmp, path)
+
+
+def _hidden_kwargs() -> dict[str, Any]:
+    if os.name != "nt":
+        return {}
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = subprocess.SW_HIDE
+    return {"creationflags": CREATE_NO_WINDOW, "startupinfo": info}
+
+
+def _result(ok: bool, changed: bool, detail: str) -> dict[str, Any]:
+    return {"ok": bool(ok), "changed": bool(changed), "detail": str(detail)}
+
+
+def _check(name: str, ok: bool, detail: str) -> dict[str, Any]:
+    return {"name": name, "ok": bool(ok), "detail": str(detail)}
+
+
+def _count(value: Any) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return number if number > 0 else 0
+
+
+def _clamp01(value: Any) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return max(0.0, min(1.0, number))
+
+
+def _number_word(number: int) -> str:
+    ones = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+            "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+            "eighteen", "nineteen"]
+    tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+    n = max(0, int(number))
+    if n < 20:
+        return ones[n]
+    if n < 100:
+        rest = n % 10
+        return tens[n // 10] + (f"-{ones[rest]}" if rest else "")
+    if n < 1000:
+        rest = n % 100
+        head = f"{ones[n // 100]} hundred"
+        if not rest:
+            return head
+        tail = _number_word(rest)
+        return f"{head} {tail}"
+    return str(n)
+
+
+def _number_from_word(text: str) -> int | None:
+    words = {
+        "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+        "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+        "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+        "nineteen": 19, "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
+        "seventy": 70, "eighty": 80, "ninety": 90,
+    }
+    parts = text.strip().lower().replace(" and ", " ").split()
+    if not parts:
+        return None
+    total = 0
+    for part in parts:
+        if part == "hundred":
+            total = max(1, total) * 100
+            continue
+        for piece in part.split("-"):
+            if piece not in words:
+                return None
+            total += words[piece]
+    return total
+
+
+def title_for_kind(kind: str) -> str:
+    return KIND_TITLES.get(kind, str(kind).replace("_", " "))
+
+
+# --------------------------------------------------------------------------- #
+# memory
+# --------------------------------------------------------------------------- #
+
+
+def memory_path(root: Path | str | None = None) -> Path:
+    return _root(root) / MEMORY_REL
+
+
+def empty_memory() -> dict[str, Any]:
+    return {"version": MEMORY_VERSION, "stats": {}, "blocked": [], "history": []}
+
+
+def sanitize_memory(raw: Any) -> dict[str, Any]:
+    """Keep only valid fields so a hand-edited or older file never crashes a cycle."""
+    out = empty_memory()
+    if not isinstance(raw, dict):
+        return out
+    stats = raw.get("stats")
+    if isinstance(stats, dict):
+        for kind, stat in stats.items():
+            if not kind or not isinstance(stat, dict):
+                continue
+            wins = _count(stat.get("wins"))
+            losses = _count(stat.get("losses"))
+            tries = max(_count(stat.get("tries")), wins + losses)
+            if not wins and not losses and not tries:
+                continue
+            out["stats"][str(kind)] = {
+                "wins": wins,
+                "losses": losses,
+                "tries": tries,
+                "last": str(stat.get("last") or ""),
+            }
+    blocked = raw.get("blocked")
+    if isinstance(blocked, list):
+        seen: set[tuple[str, str]] = set()
+        for item in blocked:
+            if not isinstance(item, dict) or not item.get("kind"):
+                continue
+            kind = str(item["kind"])
+            context = str(item.get("context") if item.get("context") is not None else "repo")
+            key = (kind, context)
+            if key in seen:
+                continue
+            seen.add(key)
+            out["blocked"].append({
+                "kind": kind,
+                "context": context,
+                "failures": max(BLOCK_AFTER, _count(item.get("failures")) or BLOCK_AFTER),
+                "since": str(item.get("since") or ""),
+            })
+    history = raw.get("history")
+    if isinstance(history, list):
+        rows: list[dict[str, Any]] = []
+        for item in history:
+            if not isinstance(item, dict) or not item.get("kind") or not isinstance(item.get("ok"), bool):
+                continue
+            try:
+                score = float(item.get("score"))
+            except (TypeError, ValueError):
+                score = 0.0
+            rows.append({
+                "ts": str(item.get("ts") or ""),
+                "kind": str(item["kind"]),
+                "context": str(item.get("context") if item.get("context") is not None else "repo"),
+                "score": score,
+                "ok": bool(item["ok"]),
+                "detail": str(item.get("detail") or ""),
+            })
+        out["history"] = rows[-HISTORY_MAX:]
+    return out
+
+
+def validate_memory(raw: Any) -> tuple[bool, str]:
+    """Strict schema check used by the memory_valid signal."""
+    if not isinstance(raw, dict):
+        return False, "memory is not an object"
+    if raw.get("version") != MEMORY_VERSION:
+        return False, f"memory version is not {MEMORY_VERSION}"
+    if not isinstance(raw.get("stats"), dict):
+        return False, "memory stats is not an object"
+    if not isinstance(raw.get("blocked"), list):
+        return False, "memory blocked is not a list"
+    if not isinstance(raw.get("history"), list):
+        return False, "memory history is not a list"
+    for kind, stat in raw["stats"].items():
+        if not isinstance(kind, str) or not kind or not isinstance(stat, dict):
+            return False, f"stat {kind!r} is not an object"
+        for field in ("wins", "losses", "tries"):
+            value = stat.get(field)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                return False, f"stat {kind} has a bad {field}"
+        if not isinstance(stat.get("last"), str):
+            return False, f"stat {kind} has a bad last time"
+    for index, item in enumerate(raw["blocked"]):
+        if not isinstance(item, dict) or not isinstance(item.get("kind"), str) or not item["kind"]:
+            return False, f"blocked entry {index} has no kind"
+        if not isinstance(item.get("context"), str):
+            return False, f"blocked entry {index} has no context"
+        failures = item.get("failures")
+        if isinstance(failures, bool) or not isinstance(failures, int) or failures < BLOCK_AFTER:
+            return False, f"blocked entry {index} has fewer than {BLOCK_AFTER} failures"
+        if not isinstance(item.get("since"), str):
+            return False, f"blocked entry {index} has no since time"
+    for index, item in enumerate(raw["history"]):
+        if not isinstance(item, dict) or not isinstance(item.get("kind"), str) or not item["kind"]:
+            return False, f"history entry {index} has no kind"
+        if not isinstance(item.get("context"), str):
+            return False, f"history entry {index} has no context"
+        if not isinstance(item.get("ok"), bool):
+            return False, f"history entry {index} has no ok flag"
+        if not isinstance(item.get("ts"), str):
+            return False, f"history entry {index} has no time"
+        score = item.get("score")
+        if isinstance(score, bool) or not isinstance(score, (int, float)):
+            return False, f"history entry {index} has a bad score"
+        if not isinstance(item.get("detail"), str):
+            return False, f"history entry {index} has a bad detail"
+    return True, "memory is valid"
+
+
+def read_memory_file(root: Path | str | None = None) -> tuple[Any, str]:
+    path = memory_path(root)
+    if not path.is_file():
+        return None, "missing"
+    try:
+        return json.loads(path.read_text(encoding="utf-8")), ""
+    except (OSError, ValueError) as exc:
+        return None, f"bad json: {exc}"
+
+
+def load_memory(root: Path | str | None = None) -> dict[str, Any]:
+    raw, err = read_memory_file(root)
+    if err:
+        return empty_memory()
+    return sanitize_memory(raw)
+
+
+def save_memory(memory: dict[str, Any], root: Path | str | None = None) -> None:
+    _atomic_write(memory_path(root), json.dumps(sanitize_memory(memory), indent=2) + "\n")
+
+
+def _archive_memory(root: Path) -> str:
+    path = memory_path(root)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    base = f"memory.archive-{stamp}"
+    target = path.parent / f"{base}.json"
+    n = 1
+    while target.exists():
+        target = path.parent / f"{base}-{n}.json"
+        n += 1
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(path.read_bytes())
+    return target.relative_to(_root(root)).as_posix()
+
+
+def reset_memory(root: Path | str | None = None) -> dict[str, Any]:
+    """Archive the current memory (when there is one) and start fresh."""
+    path = memory_path(root)
+    archived = ""
+    if path.is_file():
+        archived = _archive_memory(root)
+    save_memory(empty_memory(), root)
+    return {"ok": True, "archived": archived, "memory_file": MEMORY_REL.as_posix()}
+
+
+# --------------------------------------------------------------------------- #
+# learning
+# --------------------------------------------------------------------------- #
+
+
+def rate(kind: str, memory: dict[str, Any] | None = None) -> float:
+    """Laplace prior: (wins + 1) / (wins + losses + 2). A new kind starts at 0.5."""
+    mem = sanitize_memory(memory) if memory is not None else empty_memory()
+    stat = mem["stats"].get(kind) or {}
+    wins = _count(stat.get("wins"))
+    losses = _count(stat.get("losses"))
+    return (wins + 1) / (wins + losses + 2)
+
+
+def score_candidate(base: float, rate_value: float) -> float:
+    return _clamp01(base) * (0.25 + 0.75 * _clamp01(rate_value))
+
+
+def is_blocked(kind: str, context: str, memory: dict[str, Any] | None) -> bool:
+    mem = sanitize_memory(memory) if memory is not None else empty_memory()
+    return any(b["kind"] == kind and b["context"] == context for b in mem["blocked"])
+
+
+def failure_streak(history: list[dict[str, Any]], kind: str, context: str) -> int:
+    """Consecutive failures for one kind and context since its last success."""
+    count = 0
+    for item in reversed(history):
+        if item.get("kind") != kind or item.get("context") != context:
+            continue
+        if item.get("ok"):
+            break
+        count += 1
+    return count
+
+
+def apply_outcome(memory: dict[str, Any], candidate: dict[str, Any], result: dict[str, Any] | None,
+                  ts: str | None = None) -> dict[str, Any]:
+    mem = sanitize_memory(memory)
+    at = ts or _now_iso()
+    ok = bool(result and result.get("ok"))
+    kind = str((candidate or {}).get("kind") or "")
+    if not kind:
+        return mem
+    context = str(candidate.get("context") if candidate.get("context") is not None else "repo")
+    detail = str((result or {}).get("detail") or "")
+    try:
+        score = float(candidate.get("score") or 0.0)
+    except (TypeError, ValueError):
+        score = 0.0
+    mem["history"].append({"ts": at, "kind": kind, "context": context, "score": score,
+                           "ok": ok, "detail": detail})
+    if len(mem["history"]) > HISTORY_MAX:
+        mem["history"] = mem["history"][-HISTORY_MAX:]
+    prev = mem["stats"].get(kind) or {"wins": 0, "losses": 0, "tries": 0, "last": ""}
+    mem["stats"][kind] = {
+        "wins": _count(prev.get("wins")) + (1 if ok else 0),
+        "losses": _count(prev.get("losses")) + (0 if ok else 1),
+        "tries": _count(prev.get("tries")) + 1,
+        "last": at,
+    }
+    index = next((i for i, b in enumerate(mem["blocked"]) if b["kind"] == kind and b["context"] == context), -1)
+    if ok:
+        if index >= 0:
+            mem["blocked"].pop(index)
+    else:
+        streak = failure_streak(mem["history"], kind, context)
+        if index >= 0:
+            mem["blocked"][index]["failures"] = max(mem["blocked"][index]["failures"] + 1, streak)
+        elif streak >= BLOCK_AFTER:
+            mem["blocked"].append({"kind": kind, "context": context, "failures": streak, "since": at})
+    return mem
+
+
+def summarize(memory: dict[str, Any] | None, with_last: bool = False) -> dict[str, Any]:
+    mem = sanitize_memory(memory) if memory is not None else empty_memory()
+    wins = 0
+    tries = 0
+    per_kind: dict[str, Any] = {}
+    for kind in sorted(mem["stats"]):
+        stat = mem["stats"][kind]
+        wins += stat["wins"]
+        tries += stat["tries"]
+        per_kind[kind] = {
+            "wins": stat["wins"],
+            "losses": stat["losses"],
+            "tries": stat["tries"],
+            "rate": rate(kind, mem),
+            "last": stat.get("last") or "",
+        }
+    out: dict[str, Any] = {
+        "hit_rate": (wins / tries) if tries else 0.0,
+        "wins": wins,
+        "tries": tries,
+        "per_kind": per_kind,
+        "blocked": [dict(item) for item in mem["blocked"]],
+    }
+    if with_last:
+        out["last"] = dict(mem["history"][-1]) if mem["history"] else None
+    return out
+
+
+def hit_rate(memory: dict[str, Any] | None = None, root: Path | str | None = None) -> float:
+    mem = load_memory(root) if memory is None else memory
+    return summarize(mem)["hit_rate"]
+
+
+def report_line(title: str | None, memory: dict[str, Any] | None) -> str:
+    summary = summarize(memory)
+    pct = int(summary["hit_rate"] * 100 + 0.5) if summary["tries"] else 0
+    name = str(title) if title else "nothing to do"
+    return (f"agent: {name} \u00b7 hit rate {pct}% "
+            f"({summary['wins']}/{summary['tries']}) \u00b7 {len(summary['blocked'])} blocked")
+
+
+# --------------------------------------------------------------------------- #
+# repo signals
+# --------------------------------------------------------------------------- #
+
+
+def _init_version(root: Path) -> str:
+    match = _VERSION_LINE_RE.search(_read(root / "crkwraith" / "__init__.py"))
+    return match.group(1) if match else ""
+
+
+def _load_pyproject(root: Path) -> tuple[dict[str, Any], str]:
+    text = _read(root / "pyproject.toml")
+    if not text:
+        return {}, "pyproject.toml is missing"
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        return {}, f"pyproject.toml is not valid TOML: {exc}"
+    if not isinstance(data, dict):
+        return {}, "pyproject.toml is not a table"
+    return data, ""
+
+
+def _bundled_version(root: Path) -> str:
+    text = _read(root / "crkwraith" / "changelog.py")
+    match = re.search(r"BUNDLED: list\[dict\] = \[\n    \{\n        \"version\":\s*\"([^\"]+)\"", text)
+    return match.group(1) if match else ""
+
+
+def _count_test_file(path: Path) -> int:
+    try:
+        tree = ast.parse(_read(path))
+    except SyntaxError:
+        return 0
+    total = 0
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not node.name.startswith("test_"):
+            continue
+        multiplier = 1
+        for dec in node.decorator_list:
+            if not isinstance(dec, ast.Call):
+                continue
+            func = dec.func
+            if not isinstance(func, ast.Attribute) or func.attr != "parametrize" or len(dec.args) < 2:
+                continue
+            values = dec.args[1]
+            if isinstance(values, (ast.List, ast.Tuple)):
+                multiplier *= max(1, len(values.elts))
+            elif isinstance(values, ast.Constant) and isinstance(values.value, (list, tuple)):
+                multiplier *= max(1, len(values.value))
+        total += multiplier
+    return total
+
+
+def count_tests(root: Path | str | None = None) -> dict[str, Any]:
+    """Count test functions per file, expanding literal pytest.mark.parametrize lists."""
+    folder = _root(root) / "tests"
+    files: dict[str, int] = {}
+    total = 0
+    if folder.is_dir():
+        for path in sorted(folder.glob("test_*.py")):
+            count = _count_test_file(path)
+            files[path.name] = count
+            total += count
+    return {"total": total, "files": files}
+
+
+def _expected_checksums(root: Path) -> dict[str, str]:
+    folder = root / "presets"
+    out: dict[str, str] = {}
+    if not folder.is_dir():
+        return out
+    for path in sorted(folder.glob("*.json")):
+        out[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return out
+
+
+def _parse_checksums(text: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        match = _SHA_LINE_RE.match(line.strip())
+        if match:
+            out[match.group(2)] = match.group(1).lower()
+    return out
+
+
+def _english_hits(root: Path) -> tuple[int, list[str]]:
+    files: list[Path] = []
+    for rel in _ENGLISH_FILES:
+        path = root / rel
+        if path.is_file():
+            files.append(path)
+    for pattern in _ENGLISH_GLOBS:
+        files.extend(path for path in sorted(root.glob(pattern)) if path.is_file())
+    seen: set[Path] = set()
+    scanned = 0
+    hits: list[str] = []
+    for path in files:
+        resolved = path.resolve()
+        rel = path.relative_to(root).as_posix()
+        if resolved in seen or rel == "crkwraith/agent.py":
+            continue
+        seen.add(resolved)
+        scanned += 1
+        for number, line in enumerate(_read(path).splitlines(), 1):
+            if _SPANISH_CHARS.search(line):
+                hits.append(f"{rel}:{number}: non-English character")
+            else:
+                found = next((word for word in _WORD_RE.findall(line.lower()) if word in _SPANISH_WORD_SET), "")
+                if found:
+                    hits.append(f"{rel}:{number}: {found}")
+            if len(hits) >= 20:
+                return scanned, hits
+    return scanned, hits
+
+
+def _parse_changelog_entries(text: str, max_versions: int = 1, max_bullets: int = 3) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    for line in text.splitlines():
+        heading = _CHANGELOG_HEADING_RE.match(line.strip())
+        if heading:
+            if current is not None:
+                entries.append(current)
+            if len(entries) >= max_versions:
+                current = None
+                break
+            current = {"version": heading.group(1), "date": (heading.group(2) or "").strip(), "bullets": []}
+            continue
+        if current is None:
+            continue
+        stripped = line.strip()
+        if stripped.startswith("###") or not stripped.startswith("- "):
+            continue
+        if len(current["bullets"]) >= max_bullets:
+            continue
+        bullet = _MARKUP_RE.sub("", stripped[2:]).strip()
+        if bullet:
+            current["bullets"].append(bullet)
+    if current is not None and len(entries) < max_versions:
+        entries.append(current)
+    return entries
+
+
+def _parse_pytest_counts(output: str) -> tuple[int, int, int, int]:
+    passed = failed = skipped = 0
+    for number, label in re.findall(r"(\d+) (passed|failed|skipped|errors?)", output):
+        value = int(number)
+        if label == "passed":
+            passed += value
+        elif label == "failed":
+            failed += value
+        elif label == "skipped":
+            skipped += value
+        else:
+            failed += value
+    return passed, failed, skipped, passed + failed + skipped
+
+
+def _run_pytest(root: Path, args: list[str], timeout: int) -> dict[str, Any]:
+    command = "python -m pytest -q" + (f" {' '.join(args)}" if args else "")
+    cmd = [sys.executable, "-m", "pytest", "-o", "addopts=", "-q", "-p", "no:cacheprovider", *args]
+    env = dict(os.environ)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    try:
+        proc = subprocess.run(cmd, cwd=str(root), env=env, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout, **_hidden_kwargs())
+    except subprocess.TimeoutExpired:
+        return {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "command": command,
+                "error": f"pytest timed out after {timeout}s", "errors": [f"tests: timed out after {timeout}s"]}
+    except OSError as exc:
+        return {"total": 0, "passed": 0, "failed": 0, "skipped": 0, "command": command,
+                "error": str(exc), "errors": [f"tests: {exc}"]}
+    output = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    passed, failed, skipped, total = _parse_pytest_counts(output)
+    failure_lines = [line.strip()[:200] for line in output.splitlines()
+                     if line.startswith(("FAILED ", "ERROR "))][:5]
+    result: dict[str, Any] = {"total": total, "passed": passed, "failed": failed, "skipped": skipped,
+                              "command": command, "errors": failure_lines}
+    if proc.returncode != 0 and failed == 0 and passed == 0:
+        result["error"] = f"pytest exited with code {proc.returncode}"
+    return result
+
+
+def _saved_tests(root: Path, inventory: dict[str, Any]) -> dict[str, Any] | None:
+    path = root / LAST_TESTS_REL
+    if not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    if raw.get("files") != inventory["files"] or _count(raw.get("total")) != inventory["total"]:
+        return None
+    for field in ("passed", "failed", "skipped"):
+        if not isinstance(raw.get(field), int):
+            return None
+    return {"total": raw["total"], "passed": raw["passed"], "failed": raw["failed"],
+            "skipped": raw["skipped"], "command": "python -m pytest -q", "source": "saved",
+            "errors": raw.get("errors") if isinstance(raw.get("errors"), list) else []}
+
+
+def _observe_tests(root: Path, inventory: dict[str, Any], options: dict[str, Any],
+                   dry_run: bool) -> dict[str, Any]:
+    if options.get("skip_tests"):
+        return {"total": inventory["total"], "passed": 0, "failed": 0, "skipped": 0,
+                "command": "skipped", "source": "skipped", "errors": []}
+    if options.get("run_tests"):
+        result = _run_pytest(root, [], timeout=900)
+        result["source"] = "full"
+        if not dry_run and result.get("passed", 0) + result.get("failed", 0) + result.get("skipped", 0) > 0:
+            saved = {key: result.get(key) for key in ("total", "passed", "failed", "skipped", "errors")}
+            saved["files"] = inventory["files"]
+            saved["ts"] = _now_iso()
+            _atomic_write(root / LAST_TESTS_REL, json.dumps(saved, indent=2) + "\n")
+        return result
+    saved = _saved_tests(root, inventory)
+    if saved is not None:
+        return saved
+    result = _run_pytest(root, list(SMOKE_TESTS), timeout=180)
+    result["source"] = "smoke"
+    return result
+
+
+def _read_ci(root: Path, options: dict[str, Any]) -> dict[str, Any]:
+    folder = root / ".github" / "workflows"
+    workflows = sorted(path.name for path in folder.glob("*.y*ml")) if folder.is_dir() else []
+    last: Any = "unknown"
+    if workflows and not options.get("skip_ci") and os.environ.get("AGENT_OFFLINE") != "1":
+        try:
+            proc = subprocess.run(
+                ["gh", "run", "list", "--repo", REPO, "--limit", "1",
+                 "--json", "status,conclusion,headSha,workflowName"],
+                cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=5, **_hidden_kwargs(),
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                rows = json.loads(proc.stdout)
+                if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+                    row = rows[0]
+                    last = {
+                        "status": row.get("status") or "unknown",
+                        "conclusion": row.get("conclusion") or "unknown",
+                        "headSha": row.get("headSha") or "",
+                        "workflow": row.get("workflowName") or "",
+                    }
+        except (OSError, ValueError, subprocess.SubprocessError):
+            last = "unknown"
+    return {"workflows": workflows, "last": last}
+
+
+def _deps_signal(root: Path) -> dict[str, int]:
+    missing = sum(1 for name in RUNTIME_DEPS if importlib.util.find_spec(name) is None)
+    pinned = 0
+    for line in _read(root / "requirements.txt").splitlines():
+        clean = line.split("#", 1)[0].split(";", 1)[0].strip()
+        if clean and "==" in clean:
+            pinned += 1
+    data, _err = _load_pyproject(root)
+    for item in ((data.get("project") or {}).get("dependencies") or []):
+        if isinstance(item, str) and "==" in item:
+            pinned += 1
+    return {"missing": missing, "outdated": 0, "pinned": pinned}
+
+
+# --------------------------------------------------------------------------- #
+# observe
+# --------------------------------------------------------------------------- #
+
+
+def observe(root: Path | str | None = None, options: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Read the real repo signals: version, tests, checks, CI, errors, deps."""
+    base = _root(root)
+    opts = dict(options or {})
+    dry_run = bool(opts.get("dry_run") or opts.get("dryRun"))
+    init_v = _init_version(base)
+    pyproject, pyproject_error = _load_pyproject(base)
+    project = pyproject.get("project") if isinstance(pyproject.get("project"), dict) else {}
+    pyproject_v = str(project.get("version") or "")
+    readme = _read(base / "README.md")
+    changelog = _read(base / "CHANGELOG.md")
+    agents = _read(base / "AGENTS.md")
+    bundled_v = _bundled_version(base)
+    inventory = count_tests(base)
+    total = inventory["total"]
+    file_count = len(inventory["files"])
+    word = _number_word(file_count)
+
+    # -- version pins --
+    readme_badge = bool(init_v) and f"version-{init_v}-ffb347" in readme
+    readme_download = bool(init_v) and f"Download-CRK--Wraith--Setup--{init_v}-ffb347" in readme
+    readme_exe = bool(init_v) and f"CRK-Wraith-Setup-{init_v}.exe" in readme
+    readme_render = bool(init_v) and f"current desktop app ({init_v}:" in readme
+    readme_ok = readme_badge and readme_download and readme_exe and readme_render
+    pyproject_ok = bool(init_v) and pyproject_v == init_v
+    bundled_ok = bool(init_v) and bundled_v == init_v
+    changelog_ok = bool(init_v) and bool(re.search(rf"^## {re.escape(init_v)}\b", changelog, re.M))
+    version_ok = bool(init_v) and pyproject_ok and readme_ok and bundled_ok and changelog_ok
+    version_issues: list[str] = []
+    if not init_v:
+        version_issues.append("crkwraith/__init__.py has no __version__")
+    else:
+        if not pyproject_ok:
+            version_issues.append(f"pyproject={pyproject_v or 'missing'}")
+        if not readme_ok:
+            version_issues.append("README version pins")
+        if not bundled_ok:
+            version_issues.append(f"BUNDLED={bundled_v or 'missing'}")
+        if not changelog_ok:
+            version_issues.append(f"CHANGELOG has no {init_v} section")
+    version_detail = f"all version pins match {init_v}" if version_ok else "; ".join(version_issues)
+
+    # -- pyproject structure --
+    py_issues: list[str] = []
+    if pyproject_error:
+        py_issues.append(pyproject_error)
+    else:
+        if project.get("name") != "crk-wraith":
+            py_issues.append("name is not crk-wraith")
+        if project.get("version") != init_v:
+            py_issues.append(f"version {project.get('version') or 'missing'} != {init_v or 'missing'}")
+        if not str(project.get("description") or "").strip():
+            py_issues.append("description is empty")
+        if project.get("readme") != "README.md":
+            py_issues.append("readme is not README.md")
+        scripts = project.get("scripts") if isinstance(project.get("scripts"), dict) else {}
+        if scripts.get("crk-wraith") != "crkwraith.cli:main":
+            py_issues.append("crk-wraith script is missing")
+        if not project.get("dependencies"):
+            py_issues.append("dependencies are empty")
+    pyproject_check_ok = not py_issues
+    pyproject_detail = "pyproject is valid and matches the package" if pyproject_check_ok else "; ".join(py_issues)
+
+    # -- README and AGENTS truth --
+    truth_issues: list[str] = []
+    badge = re.search(r"tests-(\d+)%20passing", readme)
+    if not badge or int(badge.group(1)) != total:
+        truth_issues.append(f"badge={badge.group(1) if badge else 'missing'}")
+    pytest_line = re.search(r"python -m pytest -q\s+#\s*(\d+) tests", readme)
+    if not pytest_line or int(pytest_line.group(1)) != total:
+        truth_issues.append(f"README pytest line={pytest_line.group(1) if pytest_line else 'missing'}")
+    across = re.search(r"(\d+) tests across ([a-z-]+) files:", readme)
+    if not across or int(across.group(1)) != total or across.group(2) != word:
+        truth_issues.append(f"README summary={across.group(0) if across else 'missing'}")
+    row_counts = {name: int(number) for name, number, _tail in _TEST_ROW_RE.findall(readme)}
+    wrong_rows = [f"{name} {row_counts[name]}!={count}" for name, count in inventory["files"].items()
+                  if name in row_counts and row_counts[name] != count]
+    missing_rows = [name for name in inventory["files"] if name not in row_counts]
+    if wrong_rows:
+        truth_issues.append("wrong rows: " + ", ".join(wrong_rows[:4]))
+    if missing_rows:
+        truth_issues.append(f"{len(missing_rows)} test rows missing")
+    agents_suite = re.search(r"pytest suite \((\d+) tests across ([a-z-]+) files\)", agents)
+    if not agents_suite or int(agents_suite.group(1)) != total or agents_suite.group(2) != word:
+        truth_issues.append(f"AGENTS suite={agents_suite.group(1) if agents_suite else 'missing'}")
+    agents_line = re.search(r"python -m pytest -q\s+#\s*(\d+) tests", agents)
+    if not agents_line or int(agents_line.group(1)) != total:
+        truth_issues.append(f"AGENTS pytest line={agents_line.group(1) if agents_line else 'missing'}")
+    truth_ok = not truth_issues
+    truth_detail = (f"{total} tests across {word} files match README and AGENTS"
+                    if truth_ok else "; ".join(truth_issues))
+
+    # -- docs index --
+    research_dir = base / "docs" / "research"
+    notes = sorted(path.name for path in research_dir.glob("round-*.md")) if research_dir.is_dir() else []
+    latest_note = f"round-{init_v}.md"
+    docs_issues: list[str] = []
+    if not init_v or not (research_dir / latest_note).is_file():
+        docs_issues.append(f"missing docs/research/{latest_note}")
+    if init_v and latest_note not in readme:
+        docs_issues.append(f"README does not link {latest_note}")
+    if init_v and f"## What {init_v} changes" not in readme:
+        docs_issues.append(f"README has no What {init_v} changes section")
+    if not changelog_ok:
+        docs_issues.append(f"CHANGELOG has no {init_v or 'current'} section")
+    unlinked_notes = [name for name in notes if name not in readme]
+    if unlinked_notes:
+        docs_issues.append("notes not linked: " + ", ".join(unlinked_notes[:4]))
+    docs_ok = not docs_issues
+    docs_detail = (f"{len(notes)} research notes linked, current note present"
+                   if docs_ok else "; ".join(docs_issues))
+
+    # -- tests --
+    tests = _observe_tests(base, inventory, opts, dry_run)
+    test_errors = [str(line) for line in (tests.get("errors") or [])][:5]
+    tests_ok = bool(tests.get("total")) and tests.get("failed", 0) == 0 and tests.get("passed", 0) > 0 \
+        and tests.get("passed", 0) + tests.get("skipped", 0) == tests.get("total", 0)
+    if tests_ok:
+        tests_detail = f"{tests['passed']}/{tests['total']} passed ({tests['command']})"
+    elif tests.get("error"):
+        tests_detail = str(tests["error"])
+    elif tests.get("total", 0) == 0:
+        tests_detail = "no tests were run"
+    else:
+        tests_detail = (f"{tests.get('passed', 0)}/{tests.get('total', 0)} passed, "
+                        f"{tests.get('failed', 0)} failed ({tests['command']})")
+
+    # -- English check --
+    scanned, english_hits = _english_hits(base)
+    english_ok = not english_hits
+    english_detail = (f"no Spanish leftovers in {scanned} files" if english_ok
+                      else f"{len(english_hits)} hits: " + "; ".join(english_hits[:4]))
+
+    # -- preset checksums --
+    expected = _expected_checksums(base)
+    manifest_path = base / CHECKSUMS_REL
+    manifest_text = _read(manifest_path)
+    actual = _parse_checksums(manifest_text)
+    checksum_issues: list[str] = []
+    if not manifest_path.is_file():
+        checksum_issues.append("presets/SHA256SUMS.txt is missing")
+    else:
+        if not expected:
+            checksum_issues.append("no preset json files")
+        for name in sorted(set(expected) | set(actual)):
+            if name not in actual:
+                checksum_issues.append(f"missing {name}")
+            elif name not in expected:
+                checksum_issues.append(f"extra {name}")
+            elif actual[name] != expected[name]:
+                checksum_issues.append(f"changed {name}")
+    checksums_ok = not checksum_issues
+    checksums_detail = (f"presets/SHA256SUMS.txt matches {len(expected)} presets" if checksums_ok
+                        else "; ".join(checksum_issues[:5]))
+
+    # -- memory --
+    raw_memory, memory_error = read_memory_file(base)
+    if memory_error == "missing":
+        memory_ok, memory_detail = False, "memory file is missing"
+    elif memory_error:
+        memory_ok, memory_detail = False, memory_error
+    else:
+        memory_ok, memory_detail = validate_memory(raw_memory)
+
+    # -- CI workflows and release pipeline --
+    wf_dir = base / ".github" / "workflows"
+    ci_text = _read(wf_dir / "ci.yml")
+    release_text = _read(wf_dir / "release.yml")
+    win_text = _read(wf_dir / "windows-release.yml")
+    ci_issues: list[str] = []
+    if not ci_text:
+        ci_issues.append("ci.yml missing")
+    else:
+        if "pytest" not in ci_text:
+            ci_issues.append("ci.yml does not run pytest")
+        if "ui_check.py" not in ci_text:
+            ci_issues.append("ci.yml does not run ui_check.py")
+    if not release_text or "SHA256SUMS-crk.txt" not in release_text:
+        ci_issues.append("release.yml checksum step missing")
+    if not win_text or "SHA256SUMS.txt" not in win_text or "CRK-Wraith-Setup-" not in win_text:
+        ci_issues.append("windows-release.yml checksum step missing")
+    ci_workflows_ok = not ci_issues
+    ci_workflows_detail = ("ci, release and windows-release workflows are present"
+                           if ci_workflows_ok else "; ".join(ci_issues))
+
+    member_block = ""
+    if "members = [" in release_text:
+        member_block = release_text[release_text.index("members = ["):]
+        member_block = member_block[:member_block.index("]")] if "]" in member_block else member_block
+    release_issues: list[str] = []
+    for member in ("crkwraith", "web", "presets", "docs", "tools", ".agent", "run.py", "start.bat",
+                   "start-hidden.vbs", "requirements.txt"):
+        if f'"{member}"' not in member_block:
+            release_issues.append(f"zip member {member} missing")
+    if "gh release upload" not in release_text:
+        release_issues.append("release.yml does not upload assets")
+    if "build_exe.py" not in win_text or "build_installer.py" not in win_text:
+        release_issues.append("windows-release.yml build steps missing")
+    release_ok = not release_issues
+    release_detail = ("release zip, installer and checksum upload steps are present"
+                      if release_ok else "; ".join(release_issues[:5]))
+
+    # -- dependencies --
+    deps = _deps_signal(base)
+    deps_ok = deps["missing"] == 0
+    deps_detail = (f"all {len(RUNTIME_DEPS)} runtime deps import; {deps['pinned']} pinned"
+                   if deps_ok else f"{deps['missing']} runtime dep(s) missing")
+
+    # -- agent docs and panel line --
+    html = _read(base / "web" / "index.html")
+    agent_docs_issues: list[str] = []
+    for needle, label in (("## Repo agent", "README Repo agent section"),
+                          ("python -m crkwraith.agent run", "README CLI command"),
+                          (".agent/memory.json", "README memory path"),
+                          ("hit rate", "README report line")):
+        if needle not in readme:
+            agent_docs_issues.append(label)
+    if 'id="agentLine"' not in html:
+        agent_docs_issues.append("dashboard agent line")
+    agent_docs_ok = not agent_docs_issues
+    agent_docs_detail = ("README Repo agent section and dashboard line are present"
+                         if agent_docs_ok else "; ".join(agent_docs_issues))
+
+    checks = [
+        _check("version_sync", version_ok, version_detail),
+        _check("pyproject", pyproject_check_ok, pyproject_detail),
+        _check("readme_truth", truth_ok, truth_detail),
+        _check("docs_index", docs_ok, docs_detail),
+        _check("tests", tests_ok, tests_detail),
+        _check("english", english_ok, english_detail),
+        _check("checksums", checksums_ok, checksums_detail),
+        _check("memory_valid", memory_ok, memory_detail),
+        _check("ci_workflows", ci_workflows_ok, ci_workflows_detail),
+        _check("deps", deps_ok, deps_detail),
+        _check("release_workflow", release_ok, release_detail),
+        _check("agent_docs", agent_docs_ok, agent_docs_detail),
+    ]
+
+    # -- recent errors --
+    mem = load_memory(base)
+    errors: list[str] = []
+    if tests.get("failed", 0) or tests.get("error"):
+        errors.append(f"tests: {tests.get('error') or str(tests.get('failed')) + ' failed'}")
+        errors.extend(test_errors[:4])
+    for item in reversed(mem["history"]):
+        if not item["ok"] and len(errors) < 8:
+            errors.append(f"{item['kind']}: {item['detail']}"[:200])
+    if not memory_ok:
+        errors.append(f"memory: {memory_detail}")
+    if english_hits:
+        errors.extend(f"english: {hit}" for hit in english_hits[:3])
+    errors = errors[:10]
+
+    tests_out = {
+        "total": int(tests.get("total") or 0),
+        "passed": int(tests.get("passed") or 0),
+        "failed": int(tests.get("failed") or 0),
+        "skipped": int(tests.get("skipped") or 0),
+        "command": str(tests.get("command") or ""),
+        "source": str(tests.get("source") or ""),
+    }
+    return {
+        "version": init_v,
+        "tests": tests_out,
+        "checks": checks,
+        "ci": _read_ci(base, opts),
+        "errors": errors,
+        "deps": deps,
+        "timestamp": _now_iso(),
+        "version_pins": {
+            "init": init_v,
+            "pyproject": pyproject_v,
+            "bundled": bundled_v,
+            "pyproject_ok": pyproject_ok,
+            "readme_ok": readme_ok,
+            "bundled_ok": bundled_ok,
+            "changelog_ok": changelog_ok,
+        },
+        "inventory": {"total": total, "files": file_count},
+    }
+
+
+# --------------------------------------------------------------------------- #
+# decide
+# --------------------------------------------------------------------------- #
+
+
+def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = None,
+           root: Path | str | None = None) -> list[dict[str, Any]]:
+    """Rank the real repo actions with simple rules and the learned success rate."""
+    obs = observation or {}
+    mem = sanitize_memory(memory) if memory is not None else load_memory(root)
+    checks = {item.get("name"): item for item in (obs.get("checks") or []) if isinstance(item, dict)}
+    pins = obs.get("version_pins") or {}
+    candidates: list[dict[str, Any]] = []
+
+    def failed(name: str) -> dict[str, Any] | None:
+        item = checks.get(name)
+        return item if item and not item.get("ok") else None
+
+    def add(kind: str, context: str, base: float, reason: str, expected: str) -> None:
+        candidates.append({
+            "id": f"{kind}:{context}",
+            "kind": kind,
+            "context": context,
+            "title": title_for_kind(kind),
+            "reason": reason,
+            "base": base,
+            "score": score_candidate(base, rate(kind, mem)),
+            "expected": expected,
+        })
+
+    item = failed("memory_valid")
+    if item:
+        add("repair_memory", "memory", 0.9, item.get("detail") or "memory is missing or invalid",
+            "fresh memory saved in .agent/memory.json")
+    if pins.get("pyproject_ok") is False:
+        add("sync_pyproject_version", "pyproject.toml", 0.95,
+            "pyproject version does not match crkwraith/__init__.py",
+            "pyproject version matches crkwraith/__init__.py")
+    if pins.get("readme_ok") is False:
+        add("fix_readme_version", "README.md", 0.85,
+            "README version lines do not match the package version",
+            "README badges, installer name and render line show the package version")
+    if pins.get("bundled_ok") is False and pins.get("changelog_ok"):
+        add("sync_bundled_version", "crkwraith/changelog.py", 0.8,
+            "the first bundled changelog entry does not match CHANGELOG.md",
+            "BUNDLED[0] matches the latest CHANGELOG.md section")
+    item = failed("readme_truth")
+    if item:
+        add("fix_readme_truth", "README.md", 0.8, item.get("detail") or "README test counts are stale",
+            "README and AGENTS test counts and test rows match the test files")
+    item = failed("docs_index")
+    if item:
+        add("fix_docs_index", "docs/research", 0.7, item.get("detail") or "docs index is incomplete",
+            "every research note is linked from README and the current note is present")
+    item = failed("checksums")
+    if item:
+        add("refresh_checksums", "presets/SHA256SUMS.txt", 0.75,
+            item.get("detail") or "preset checksums are stale",
+            "presets/SHA256SUMS.txt matches every preset json")
+    candidates.sort(key=lambda c: (-c["score"], -c["base"], c["kind"], c["context"]))
+    return candidates
+
+
+# --------------------------------------------------------------------------- #
+# act
+# --------------------------------------------------------------------------- #
+
+
+def _is_dry(options: dict[str, Any] | None) -> bool:
+    opts = options or {}
+    return bool(opts.get("dry_run") or opts.get("dryRun"))
+
+
+def _act_repair_memory(root: Path, dry: bool) -> dict[str, Any]:
+    raw, err = read_memory_file(root)
+    if err == "missing":
+        if dry:
+            return _result(True, True, "would start fresh memory")
+        save_memory(empty_memory(), root)
+        return _result(True, True, "memory started")
+    if not err:
+        valid, why = validate_memory(raw)
+        if valid:
+            return _result(True, False, "memory is valid")
+        err = why
+    if dry:
+        return _result(True, True, "would archive bad memory and reset")
+    archived = _archive_memory(root)
+    save_memory(empty_memory(), root)
+    return _result(True, True, f"memory archived to {archived} and reset")
+
+
+def _act_sync_pyproject_version(root: Path, dry: bool) -> dict[str, Any]:
+    init_v = _init_version(root)
+    if not init_v:
+        return _result(False, False, "crkwraith/__init__.py has no __version__")
+    path = root / "pyproject.toml"
+    text = _read(path)
+    data, err = _load_pyproject(root)
+    if err:
+        return _result(False, False, err)
+    project = data.get("project") if isinstance(data.get("project"), dict) else {}
+    current = str(project.get("version") or "")
+    if current == init_v:
+        return _result(True, False, f"pyproject version already {init_v}")
+    updated = _PROJECT_VERSION_RE.sub(f'version = "{init_v}"', text, count=1)
+    if updated == text:
+        return _result(False, False, "could not find the project version line in pyproject.toml")
+    if dry:
+        return _result(True, True, f"would set pyproject version {current} -> {init_v}")
+    _atomic_write(path, updated)
+    return _result(True, True, f"pyproject version {current} -> {init_v}")
+
+
+def _act_fix_readme_version(root: Path, dry: bool) -> dict[str, Any]:
+    init_v = _init_version(root)
+    if not init_v:
+        return _result(False, False, "crkwraith/__init__.py has no __version__")
+    path = root / "README.md"
+    text = _read(path)
+    if not text:
+        return _result(False, False, "README.md is missing")
+    updated = text
+    edits = 0
+    for pattern, replacement in (
+        (r"version-\d+\.\d+\.\d+-ffb347", f"version-{init_v}-ffb347"),
+        (r"Download-CRK--Wraith--Setup--\d+\.\d+\.\d+-ffb347", f"Download-CRK--Wraith--Setup--{init_v}-ffb347"),
+        (r"CRK-Wraith-Setup-\d+\.\d+\.\d+\.exe", f"CRK-Wraith-Setup-{init_v}.exe"),
+        (r"current desktop app \(\d+\.\d+\.\d+:", f"current desktop app ({init_v}:"),
+    ):
+        updated, count = re.subn(pattern, replacement, updated)
+        edits += count
+    if updated == text:
+        return _result(True, False, f"README version lines already match {init_v}")
+    if dry:
+        return _result(True, True, f"would update {edits} README version line(s) to {init_v}")
+    _atomic_write(path, updated)
+    return _result(True, True, f"README version lines updated to {init_v} ({edits} edits)")
+
+
+def _bundled_entry_text(entry: dict[str, Any]) -> str:
+    lines = [
+        "    {",
+        f'        "version": {json.dumps(entry.get("version") or "")},',
+        f'        "date": {json.dumps(entry.get("date") or "")},',
+        '        "bullets": [',
+    ]
+    for bullet in (entry.get("bullets") or [])[:3]:
+        lines.append(f"            {json.dumps(str(bullet))},")
+    lines += ["        ],", "    },"]
+    return "\n".join(lines)
+
+
+def _act_sync_bundled_version(root: Path, dry: bool) -> dict[str, Any]:
+    init_v = _init_version(root)
+    entries = _parse_changelog_entries(_read(root / "CHANGELOG.md"), max_versions=1, max_bullets=3)
+    if not entries:
+        return _result(False, False, "CHANGELOG.md has no version section")
+    entry = entries[0]
+    if init_v and entry["version"] != init_v:
+        return _result(False, False, f"CHANGELOG.md newest version is {entry['version']}, not {init_v}")
+    path = root / "crkwraith" / "changelog.py"
+    text = _read(path)
+    match = re.search(r"BUNDLED: list\[dict\] = \[\n    \{\n.*?\n    \},\n", text, re.S)
+    if not match:
+        return _result(False, False, "could not find the first BUNDLED entry in crkwraith/changelog.py")
+    block = match.group(0)
+    new_block = "BUNDLED: list[dict] = [\n" + _bundled_entry_text(entry) + "\n"
+    if new_block == block:
+        return _result(True, False, "BUNDLED already matches CHANGELOG.md")
+    old_version = _bundled_version(root)
+    if dry:
+        return _result(True, True, f"would update BUNDLED[0] {old_version or 'missing'} -> {entry['version']}")
+    updated = text[:match.start()] + new_block + text[match.end():]
+    _atomic_write(path, updated)
+    return _result(True, True, f"BUNDLED[0] updated {old_version or 'missing'} -> {entry['version']}")
+
+
+def _docstring_summary(path: Path) -> str:
+    try:
+        tree = ast.parse(_read(path))
+        doc = ast.get_docstring(tree) or ""
+    except SyntaxError:
+        doc = ""
+    text = " ".join(doc.strip().split())
+    text = re.sub(r"^crk-wraith\s+[0-9.]+\s*:\s*", "", text, flags=re.I)
+    if len(text) > 150:
+        text = text[:150].rsplit(" ", 1)[0] + "..."
+    text = text.replace("|", "/").strip().rstrip(".")
+    return text or f"tests for {path.stem}"
+
+
+def _act_fix_readme_truth(root: Path, dry: bool) -> dict[str, Any]:
+    inventory = count_tests(root)
+    total = inventory["total"]
+    files = inventory["files"]
+    if total <= 0 or not files:
+        return _result(False, False, "no test files found")
+    file_count = len(files)
+    word = _number_word(file_count)
+    readme_path = root / "README.md"
+    agents_path = root / "AGENTS.md"
+    readme = _read(readme_path)
+    agents = _read(agents_path)
+    if not readme:
+        return _result(False, False, "README.md is missing")
+    original_readme = readme
+    original_agents = agents
+    notes: list[str] = []
+
+    updated = re.sub(r"tests-\d+%20passing", f"tests-{total}%20passing", readme, count=1)
+    if updated != readme:
+        notes.append("badge")
+    readme = updated
+    updated = re.sub(r"(python -m pytest -q\s+#\s*)\d+( tests)", rf"\g<1>{total}\g<2>", readme, count=1)
+    if updated != readme:
+        notes.append("pytest line")
+    readme = updated
+    updated = re.sub(r"\d+ tests across [a-z-]+ files:", f"{total} tests across {word} files:", readme, count=1)
+    if updated != readme:
+        notes.append("summary")
+    readme = updated
+
+    fixed_rows: list[str] = []
+
+    def fix_row(match: re.Match[str]) -> str:
+        name, number, tail = match.group(1), int(match.group(2)), match.group(3)
+        actual = files.get(name)
+        if actual is not None and actual != number:
+            fixed_rows.append(name)
+            return f"| `tests/{name}` | {actual} |{tail}"
+        return match.group(0)
+
+    readme = _TEST_ROW_RE.sub(fix_row, readme)
+    present = {name for name, _number, _tail in _TEST_ROW_RE.findall(readme)}
+    missing = sorted(name for name in files if name not in present)
+    if missing:
+        rows = [f"| `tests/{name}` | {files[name]} | {_docstring_summary(root / 'tests' / name)} |"
+                for name in missing]
+        matches = list(_TEST_ROW_ANY_RE.finditer(readme))
+        if matches:
+            pos = matches[-1].end()
+            readme = readme[:pos] + "\n" + "\n".join(rows) + readme[pos:]
+        else:
+            readme = readme.rstrip("\n") + "\n\n" + "\n".join(rows) + "\n"
+        notes.append(f"{len(missing)} rows added")
+
+    updated = re.sub(r"pytest suite \(\d+ tests across [a-z-]+ files\)",
+                     f"pytest suite ({total} tests across {word} files)", agents, count=1)
+    if updated != agents:
+        notes.append("AGENTS suite")
+    agents = updated
+    updated = re.sub(r"(python -m pytest -q\s+#\s*)\d+( tests)", rf"\g<1>{total}\g<2>", agents, count=1)
+    if updated != agents:
+        notes.append("AGENTS pytest line")
+    agents = updated
+
+    changed = readme != original_readme or agents != original_agents
+    if not changed:
+        return _result(True, False, "README and AGENTS test counts already match")
+    detail = (f"tests {total} across {word} files; " + ", ".join(notes)
+              + (f"; fixed {len(fixed_rows)} row(s)" if fixed_rows else ""))
+    if dry:
+        return _result(True, True, "would update: " + detail)
+    if readme != original_readme:
+        _atomic_write(readme_path, readme)
+    if agents != original_agents:
+        _atomic_write(agents_path, agents)
+    return _result(True, True, detail)
+
+
+def _act_fix_docs_index(root: Path, dry: bool) -> dict[str, Any]:
+    init_v = _init_version(root)
+    research = root / "docs" / "research"
+    if not research.is_dir():
+        return _result(False, False, "docs/research folder is missing")
+    if init_v and not (research / f"round-{init_v}.md").is_file():
+        return _result(False, False, f"missing research note docs/research/round-{init_v}.md")
+    notes = sorted(path.name for path in research.glob("round-*.md"))
+    readme_path = root / "README.md"
+    readme = _read(readme_path)
+    if not readme:
+        return _result(False, False, "README.md is missing")
+    missing = [name for name in notes if name not in readme]
+    if not missing:
+        return _result(True, False, "every research note is linked from README")
+    added: list[str] = []
+    for name in missing:
+        version = name[len("round-"):-len(".md")]
+        link = f"[docs/research/{name}](docs/research/{name})"
+        line = f"- **Research note** \u2014 {link}."
+        heading = f"## What {version} changes"
+        lines = readme.split("\n")
+        found = False
+        for index, current in enumerate(lines):
+            if current.strip() != heading:
+                continue
+            end = index + 1
+            while end < len(lines) and not lines[end].startswith("## "):
+                end += 1
+            last = end - 1
+            while last > index and not lines[last].strip():
+                last -= 1
+            insert_at = last + 1
+            lines[insert_at:insert_at] = [line]
+            if insert_at + 1 < len(lines) and lines[insert_at + 1].strip():
+                lines.insert(insert_at + 1, "")
+            readme = "\n".join(lines)
+            found = True
+            break
+        if not found:
+            if not readme.endswith("\n"):
+                readme += "\n"
+            readme += f"\n{heading}\n\n{line}\n"
+        added.append(version)
+    if dry:
+        return _result(True, True, "would link research notes: " + ", ".join(added))
+    _atomic_write(readme_path, readme)
+    return _result(True, True, "linked research notes: " + ", ".join(added))
+
+
+def _act_refresh_checksums(root: Path, dry: bool) -> dict[str, Any]:
+    expected = _expected_checksums(root)
+    if not expected:
+        return _result(False, False, "no preset json files in presets/")
+    text = "".join(f"{digest}  {name}\n" for name, digest in sorted(expected.items()))
+    path = root / CHECKSUMS_REL
+    if _read(path) == text:
+        return _result(True, False, "presets/SHA256SUMS.txt already matches")
+    if dry:
+        return _result(True, True, f"would write presets/SHA256SUMS.txt for {len(expected)} presets")
+    _atomic_write(path, text)
+    return _result(True, True, f"presets/SHA256SUMS.txt updated for {len(expected)} presets")
+
+
+_ACTIONS = {
+    "repair_memory": _act_repair_memory,
+    "sync_pyproject_version": _act_sync_pyproject_version,
+    "fix_readme_version": _act_fix_readme_version,
+    "sync_bundled_version": _act_sync_bundled_version,
+    "fix_readme_truth": _act_fix_readme_truth,
+    "fix_docs_index": _act_fix_docs_index,
+    "refresh_checksums": _act_refresh_checksums,
+}
+
+
+def act(candidate: dict[str, Any] | None, options: dict[str, Any] | None = None,
+        root: Path | str | None = None) -> dict[str, Any]:
+    """Apply one candidate action for real (or compute what dry-run would change)."""
+    if not isinstance(candidate, dict) or not candidate.get("kind"):
+        return _result(False, False, "no candidate")
+    kind = str(candidate["kind"])
+    handler = _ACTIONS.get(kind)
+    if handler is None:
+        return _result(False, False, f"no action for {kind}")
+    opts = options or {}
+    base = _root(opts.get("root") or root)
+    try:
+        return handler(base, _is_dry(opts))
+    except Exception as exc:
+        return _result(False, False, f"{type(exc).__name__}: {exc}")
+
+
+# --------------------------------------------------------------------------- #
+# learn / cycle / status
+# --------------------------------------------------------------------------- #
+
+
+def learn(candidate: dict[str, Any], result: dict[str, Any] | None,
+          root: Path | str | None = None) -> dict[str, Any]:
+    """Save one outcome in memory and return the new summary."""
+    base = _root(root)
+    mem = apply_outcome(load_memory(base), candidate, result)
+    save_memory(mem, base)
+    return summarize(mem)
+
+
+def run_cycle(options: dict[str, Any] | None = None, root: Path | str | None = None) -> dict[str, Any]:
+    """Observe, decide, skip blocked candidates, act the best one and learn."""
+    opts = dict(options or {})
+    base = _root(opts.get("root") or root)
+    dry = _is_dry(opts)
+    observation = observe(base, opts)
+    before = load_memory(base)
+    candidates = decide(observation, memory=before, root=base)
+    allowed = [item for item in candidates if not is_blocked(item["kind"], item["context"], before)]
+    chosen = allowed[0] if allowed else None
+    if dry:
+        return {
+            "observation": observation,
+            "candidates": candidates,
+            "chosen": chosen,
+            "result": None,
+            "dry_run": True,
+            "memory": summarize(before),
+            "report_line": report_line(chosen["title"] if chosen else None, before),
+        }
+    result = None
+    if chosen is not None:
+        result = act(chosen, {**opts, "observation": observation}, root=base)
+        learn(chosen, result, root=base)
+    after = load_memory(base)
+    return {
+        "observation": observation,
+        "candidates": candidates,
+        "chosen": chosen,
+        "result": result,
+        "dry_run": False,
+        "memory": summarize(after),
+        "report_line": report_line(chosen["title"] if chosen else None, after),
+    }
+
+
+def status(root: Path | str | None = None) -> dict[str, Any]:
+    """Memory summary: hit rate, per-kind stats, blocked list and the last result."""
+    base = _root(root)
+    mem = load_memory(base)
+    summary = summarize(mem, with_last=True)
+    last = summary.get("last")
+    summary["last_decision"] = title_for_kind(last["kind"]) if last else ""
+    summary["report_line"] = report_line(summary["last_decision"] if last else None, mem)
+    summary["memory_file"] = MEMORY_REL.as_posix()
+    return summary
+
+
+# --------------------------------------------------------------------------- #
+# CLI
+# --------------------------------------------------------------------------- #
+
+
+def _print_run(report: dict[str, Any]) -> None:
+    obs = report["observation"]
+    print(f"version {obs.get('version') or '?'} · tests {obs['tests']['passed']}/{obs['tests']['total']} passed"
+          f" ({obs['tests']['source'] or obs['tests']['command']})")
+    checks = obs.get("checks") or []
+    bad = [item for item in checks if not item.get("ok")]
+    print(f"checks: {len(checks) - len(bad)}/{len(checks)} ok")
+    for item in checks:
+        print(f"  [{'ok' if item['ok'] else 'FAIL'}] {item['name']}: {item['detail']}")
+    candidates = report.get("candidates") or []
+    print(f"candidates: {len(candidates)}")
+    for item in candidates[:5]:
+        print(f"  {item['score']:.4f}  {item['kind']} ({item['context']}) — {item['title']}")
+    chosen = report.get("chosen")
+    if report.get("dry_run"):
+        print(f"dry run: would choose {chosen['title'] if chosen else 'nothing to do'}")
+    elif chosen:
+        result = report.get("result") or {}
+        print(f"acted: {chosen['kind']} -> {'ok' if result.get('ok') else 'failed'}: {result.get('detail')}")
+    else:
+        print("nothing to do")
+    print(report["report_line"])
+
+
+def _print_status(summary: dict[str, Any]) -> None:
+    print(summary["report_line"])
+    pct = int(summary["hit_rate"] * 100 + 0.5) if summary["tries"] else 0
+    print(f"hit rate: {pct}% ({summary['wins']}/{summary['tries']})")
+    if summary["per_kind"]:
+        print("per kind:")
+        for kind, stat in summary["per_kind"].items():
+            print(f"  {kind}: {stat['wins']}/{stat['tries']} wins (rate {stat['rate']:.3f})")
+    else:
+        print("per kind: none yet")
+    blocked = summary.get("blocked") or []
+    if blocked:
+        print("blocked:")
+        for item in blocked:
+            print(f"  {item['kind']} ({item['context']}): {item['failures']} failures since {item['since']}")
+    else:
+        print("blocked: none")
+    last = summary.get("last")
+    if last:
+        print(f"last: {last['ts']} {last['kind']} ({last['context']}) "
+              f"{'ok' if last['ok'] else 'failed'} — {last['detail']}")
+    else:
+        print("last: none")
+    print(f"memory: {summary['memory_file']}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="python -m crkwraith.agent",
+                                     description="Repo agent: observe, decide, act, learn.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    run_p = sub.add_parser("run", help="one cycle: observe, decide, act, learn")
+    run_p.add_argument("--dry-run", action="store_true", help="observe and decide only, no writes")
+    run_p.add_argument("--json", action="store_true", help="print the full cycle report as JSON")
+    run_p.add_argument("--tests", action="store_true", help="run the full pytest suite in observe")
+    run_p.add_argument("--skip-ci", action="store_true", help="do not ask gh for the last CI run")
+    run_p.add_argument("--root", default=None, help="run against another checkout")
+    status_p = sub.add_parser("status", help="hit rate, per-kind stats, blocked list, last result")
+    status_p.add_argument("--json", action="store_true", help="print the summary as JSON")
+    status_p.add_argument("--root", default=None, help="read memory from another checkout")
+    reset_p = sub.add_parser("reset-memory", help="archive memory and start fresh")
+    reset_p.add_argument("--json", action="store_true", help="print the result as JSON")
+    reset_p.add_argument("--root", default=None, help="reset memory in another checkout")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.command == "run":
+        options = {"dry_run": bool(args.dry_run), "run_tests": bool(args.tests), "skip_ci": bool(args.skip_ci)}
+        report = run_cycle(options, root=args.root)
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            _print_run(report)
+        return 0
+    if args.command == "status":
+        summary = status(root=args.root)
+        if args.json:
+            print(json.dumps(summary, indent=2))
+        else:
+            _print_status(summary)
+        return 0
+    if args.command == "reset-memory":
+        result = reset_memory(root=args.root)
+        if args.json:
+            print(json.dumps(result, indent=2))
+        else:
+            if result["archived"]:
+                print(f"memory archived to {result['archived']}")
+            print(f"fresh memory saved in {result['memory_file']}")
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

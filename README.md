@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.113.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-1104%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.114.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-1124%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.113.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.114.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current desktop app (1.113.0: preview a saved backup before restore, download and import a saved backup, saved backups list with restore and delete, simple mode with the sidebar hint, run routine on all running instances, auto backup, home / back / rotate window tools, tile window size warning, start all MuMu instances, stopped-instance low CPU rows, find newer MuMu installs, backup with macros and profiles, tile MuMu windows, hide or show all MuMu windows, start or close the game on each MuMu row, webhook for Slack / ntfy / Discord embeds, wake the screen mid-run, game update notice in the Device card, MuMu instance rename, game state on each MuMu row, keep PC awake toggle, background keep-alive warning, wake screen and keep screen on in the Device card, wake screen on start, MuMu window tools on top / fullscreen / mute, show or hide a MuMu window, game version in the Device card, cookie alliance daily, turn on low CPU tips and cpu cap in the low CPU panel, restart game button, low CPU check for MuMu instances, back and home keys, kingdom pass daily, restart and close MuMu instances from the Device card, weekly checklist in the Daily card, command palette with Ctrl+K, tray icon dots for running and paused, window title state, MuMu tips in the Device card, find MuMu instances in the Device card, taskbar progress for the daily goal, next run in the tray tooltip, Ctrl+S saves the config, finish from the tray or Ctrl+Alt+F, schedule profile select, connect on start toggle, p pause and f finish keys, finish button in the transport bar, recapture button on template cards, hidden window sleeps the preview and the polls, start delay countdown, launch game on start, sound when a run ends, skip this version in the update panel, Ctrl+Alt+R run routine hotkey, today's taps in the tray tooltip, what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with seven toggles, arena and guild presets, eighteen dailies with cookie alliance tickets and kingdom pass missions, wafflephone daily gifts, gift workshop crafts, daily bounties, super bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause / Finish, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
+*Renders are from the current desktop app (1.114.0: repo agent with observe, decide, act, learn and the sidebar agent line, preview a saved backup before restore, download and import a saved backup, saved backups list with restore and delete, simple mode with the sidebar hint, run routine on all running instances, auto backup, home / back / rotate window tools, tile window size warning, start all MuMu instances, stopped-instance low CPU rows, find newer MuMu installs, backup with macros and profiles, tile MuMu windows, hide or show all MuMu windows, start or close the game on each MuMu row, webhook for Slack / ntfy / Discord embeds, wake the screen mid-run, game update notice in the Device card, MuMu instance rename, game state on each MuMu row, keep PC awake toggle, background keep-alive warning, wake screen and keep screen on in the Device card, wake screen on start, MuMu window tools on top / fullscreen / mute, show or hide a MuMu window, game version in the Device card, cookie alliance daily, turn on low CPU tips and cpu cap in the low CPU panel, restart game button, low CPU check for MuMu instances, back and home keys, kingdom pass daily, restart and close MuMu instances from the Device card, weekly checklist in the Daily card, command palette with Ctrl+K, tray icon dots for running and paused, window title state, MuMu tips in the Device card, find MuMu instances in the Device card, taskbar progress for the daily goal, next run in the tray tooltip, Ctrl+S saves the config, finish from the tray or Ctrl+Alt+F, schedule profile select, connect on start toggle, p pause and f finish keys, finish button in the transport bar, recapture button on template cards, hidden window sleeps the preview and the polls, start delay countdown, launch game on start, sound when a run ends, skip this version in the update panel, Ctrl+Alt+R run routine hotkey, today's taps in the tray tooltip, what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with seven toggles, arena and guild presets, eighteen dailies with cookie alliance tickets and kingdom pass missions, wafflephone daily gifts, gift workshop crafts, daily bounties, super bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause / Finish, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -170,7 +170,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.113.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.114.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts with the cookie icon, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The app opens in its own native window (WebView2). No browser tab and no fixed port. One window per PC: opening it again brings the open window back. The window size and position are remembered.
 4. Open the **App** card in Control: `start with Windows` starts the app in the tray with Windows (one HKCU Run value, no admin rights), `close to tray` keeps the bot running when you click the X, `notify when a run ends` shows a tray message, `global hotkeys` turns on `Ctrl+Alt+S` / `Ctrl+Alt+P` / `Ctrl+Alt+O`, `always on top` pins the window and `open data folder` opens `%LOCALAPPDATA%\crk-wraith`.
@@ -664,6 +664,7 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | GET | `/assets/{asset}` | `style.css`, `app.js` from `web/` |
 | GET | `/api/state` | Version, device, engine stats, templates, config (`no-store`) |
 | GET | `/api/app` | Desktop app info: version, mode, data folder, saved window, autostart and the `desktop` block (tray state, toggles, hotkey line, keys another app owns, skipped update version) |
+| GET | `/api/agent` | Repo agent summary from `.agent/memory.json`: `{hit_rate, wins, tries, per_kind, blocked, last, last_decision, report_line, memory_file}` (`no-store`); the sidebar line shows `report_line` |
 | POST | `/api/app/autostart` | `{enabled}` — turn start with Windows on or off (HKCU Run value, no admin rights) → app info; 400 when Windows refuses it, 422 on a bad body |
 | POST | `/api/app/settings` | `{close_to_tray?, notify_run_end?, notify_sound?, hotkeys?, on_top?, connect_on_start?, auto_backup?, skipped_version?}` — save the desktop settings to `config/app.json` and apply them → app info; 400 when nothing to change, 422 on a bad body |
 | POST | `/api/app/open-folder` | Open the data folder in File Explorer → `{opened}`; 400 in demo mode or outside Windows |
@@ -769,10 +770,13 @@ crk-wraith/
 │  ├─ autostart.py   start with Windows: one HKCU Run value, read-back check, memory backend for demo
 │  ├─ window_state.py config/window.json: saved size, position and maximized
 │  ├─ single_instance.py one window per PC: Windows mutex per data folder, pid lock fallback
+│  ├─ agent.py       repo agent: observe, decide, act, learn, memory and the CLI (python -m crkwraith.agent)
 │  └─ cli.py         argparse (--doctor, --adb, --demo, --routine, --profile, --no-tray …) + uvicorn
+├─ agent.py          convenience shim: same as python -m crkwraith.agent
+├─ .agent/           memory.json (repo agent memory, committed) · last-tests.json (gitignored)
 ├─ web/              index.html · style.css · app.js  (no build step)
 ├─ docs/             ARCHITECTURE.md · TEMPLATE_GUIDE.md
-├─ presets/          crk-farm.json (starter outline) · crk-daily.json (scheduled daily loop) · crk-collect.json · crk-arena.json · crk-guild.json
+├─ presets/          crk-farm.json (starter outline) · crk-daily.json (scheduled daily loop) · crk-collect.json · crk-arena.json · crk-guild.json · SHA256SUMS.txt
 ├─ docs/renders/     dark 1920x1080 and 1366x768 renders (control, actions, rgb)
 ├─ tools/            crk_speed.lua, demo_server.py, seed_demo.py, routine_check.py, ui_check.py, render_dashboard.py
 ├─ start.ps1         Windows launcher: venv, install, run
@@ -790,12 +794,13 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 1104 tests
+python -m pytest -q   # 1124 tests
 ```
 
-1104 tests across seventy-one files:
+1124 tests across seventy-two files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round1114.py` | 20 | initial rate 0.5 and score formula, real decision rules, learning changes the choice, block after two failures, success clears a block, blocked candidates skipped, memory persistence, dry-run writes nothing, bad memory repair with archive, every real action idempotent, real cycle on a repo copy, real repo signals, English check, CLI commands, status and report line, committed memory valid, agent route and UI hooks, ui_check coverage, short what's new bullets, research note and docs |
 | `tests/test_round1113.py` | 11 | full summary, new vs replace against the current home, a partial zip with history and schedule, bad names and bad zips, the member read caps and bad extras, the home left untouched, the preview route with 404 and 400, UI hooks, ui_check coverage, short what's new bullets, research note and docs |
 | `tests/test_round1112.py` | 10 | read a saved zip, import and restore it, bad payloads, the 64 MB size cap, the 1 MB config read cap, pruning on import, the download and import routes, UI hooks, ui_check coverage, short what's new bullets, research note and docs |
 | `tests/test_round1111.py` | 8 | keep choices, normalise, save and load, pruning to 3 and 10, the settings clean, the API round trip, the App card wiring and the docs |
@@ -846,7 +851,7 @@ python -m pytest -q   # 1104 tests
 | `tests/test_health.py` | 6 | frame-free template health: stored vs referenced, missing and unused names, duplicate PNG content by SHA-256, `GET /api/templates/health`, template quality flags (flat/blurry/tiny/large/empty) |
 | `tests/test_launchers.py` | 1 | `start-hidden.vbs` runs pythonw hidden and forwards arguments |
 | `tests/test_release.py` | 3 | release workflow on `v*.*.*` tags (tag must match `__init__.py`, `contents: write`, ezurinho-created release via `gh release view`/`upload`, no `gh release create`), zip member list covers the runnable app and excludes `__pycache__`/`.pyc`, current version has a CHANGELOG section |
-| `tests/test_report.py` | 31 | `build_report` fires/parked/missing engine/`generated_at`/config subset; `render_markdown` header and engine/actions/config sections, pipe escaping, `-` cells, parked `yes`, `No actions configured.`, all 14 engine rows, paused and idle state; `AppState` demo report; HTTP JSON and `?format=md` plus the `markdown` / `MARKDOWN` / `MD` variants ; `compare_latest_vs_average()` better/worse/same/junk cases, `/api/history/vs-average` endpoint and no-store header, and the dashboard hooks for the latest-vs-average card |
+| `tests/test_report.py` | 32 | `build_report` fires/parked/missing engine/`generated_at`/config subset; `render_markdown` header and engine/actions/config sections, pipe escaping, `-` cells, parked `yes`, `No actions configured.`, all 14 engine rows, paused and idle state; `AppState` demo report; HTTP JSON and `?format=md` plus the `markdown` / `MARKDOWN` / `MD` variants ; `compare_latest_vs_average()` better/worse/same/junk cases, `/api/history/vs-average` endpoint and no-store header, and the dashboard hooks for the latest-vs-average card |
 | `tests/test_schedule.py` | 21 | clock helpers (day, overnight, half-open, `seconds_to_window`, `next_eligible_at`), fake-clock scheduler (due now → running → interval after finish → second run, off clears the timer, Stop resets the interval, window holds an overdue run until it opens, window blocks outside hours, blocked routine retries in 30 s and warns once, enabling while running arms after it ends), and the real routine over HTTP with `TestClient` (toggle via `PUT /api/config`, history archived, next run armed at 300 s, today 1 run / 19 taps, stop frame saved and served) |
 | `tests/test_server.py` | 30 | demo device, assets, frame, template lifecycle, config validation, demo autoplay, events cursor, stop conditions end to end, `/api/update` with and without `check`, `POST /api/templates/rename` 200 with the repinned config, rename 400 for a missing source and a colliding name, `GET /api/doctor` in demo mode (rows, `failures`, `ok`, no `emulator` row, no bogus `demo` adb path), `POST /api/engine/pause` round-trip and 400 while idle, `/api/templates/check` scoring and empty/400 paths, config round-trip of `max_failures`/`recover_taps`/`settle_ms` |
 | `tests/test_routine.py` | 14 | routine config validation and `post_tap_ms > tick_ms`, quiet/stuck fields, mail actions, distinct template crops, the RoutineDevice scene machine and reset, the popup + mail walk, first-start auto-seed, the two-round run end to end (19 taps, tap order, `tap_all` batch, confirm gate, lag + `require_gone`, popup recovery, mail claim/close, post-tap gaps, stop-template reason, transitions, recent steps), recovery exhaustion with a wrong point, mail disabled, `require_gone` off double-tapping the lagged frame, `validate_routine` rejections, parser accepts `--routine`, the routine over the HTTP API, and `POST /api/routine/run` twice plus its 400 guards |
@@ -860,6 +865,13 @@ python -m pytest -q   # 1104 tests
 | `tests/test_history_tag_filter.py` | 5 | tag filter chips, counts, combined with search and sort |
 | `tests/test_humanize.py` | 8 | human tap delay: bounded spread, occasional longer pause, seeded determinism |
 | `tests/test_webhook.py` | 10 | payload shape and 1800-char cap; loopback HTTP stub delivery (path, headers, JSON body, 200/500, refused connection); notifier subscription, background delivery and log-once failure throttle; `test()` validation; engine events `started` / `stopped` / `failure_limit` / `auto_restart` (no `stopped` on auto-restart) plus the last colour frame passed to the stop-frame callback; `POST /api/webhook/test` with saved-URL fallback and failure replies; state delivery of configured events |
+| `tests/test_history_bests.py` | 6 | personal bests strip under the clean streak strip |
+| `tests/test_round177.py` | 17 | autonomous top bot (attach without relaunch, game wait, lost window, daily budget, decision history), Auto card in Simple and Advanced, and the update e2e (download, SHA-256, restart keeping user data) |
+| `tests/test_round178.py` | 5 | updater picks the installer and the right checksum file by name |
+| `tests/test_round179.py` | 6 | day stats in the Auto card: time today, sessions and last stop on the Auto card, credit_time with a 30 s gap cap, the day file |
+| `tests/test_round180.py` | 5 | copy day report in the Auto card: a plain-text summary of today's auto day on the clipboard |
+| `tests/test_round181.py` | 5 | export day in the Auto card: a CSV of today's auto decisions (day, time, state, scene, rounds) |
+| `tests/test_round182.py` | 5 | left today in the Auto card: rounds left in the daily budget and an estimate of the time to finish |
 
 ### Headless browser checks and renders
 
@@ -909,6 +921,47 @@ pills and a bar, and after the run it checks `stop_kind: stop_template`, the sce
 timing bars in ms, and the Log card filters (tap keeps tap lines and hides info,
 all shows both again).
 The scheduler, frame and webhook checks confirm the three today cells and their lowercase labels, that saving the schedule/window/webhook fields and toggling an event round-trips through `/api/config` and the inputs, that **send test** posts the draft URL and shows both `webhook test ok` and `webhook test failed: …` toasts with the status line, that the Routine card **auto** toggle turns `schedule_enabled` off, and that the routine stop frame thumbnail loads from `/api/report/frames/latest` while the frames list and latest PNG endpoints respond. CI runs it in the `ui` job.
+
+## Repo agent
+
+This repo has one small autonomous agent. It has no LLM and is not a chatbot.
+It runs the same loop as the other ezurinho repos:
+
+1. **Observe**: read the version lines, `pyproject.toml`, the README and
+   AGENTS test counts and test table, the docs index, the preset checksums,
+   the English check, the memory file, the dependencies, the CI workflows and
+   a smoke test run (`--tests` runs the full pytest suite once).
+2. **Decide**: score the real actions with simple rules. The score is
+   `base * (0.25 + 0.75 * rate)`, where `rate = (wins + 1) / (wins + losses + 2)`
+   is the learned success rate of that action kind (0.5 at first).
+3. **Act**: run the best action that is not blocked. Actions only fix repo
+   files: sync the pyproject version, fix the README version lines, sync the
+   bundled changelog, fix the README test counts and test rows, add missing
+   research note links, refresh `presets/SHA256SUMS.txt`, repair the memory.
+   Nothing is destructive and nothing is published.
+4. **Learn**: save every result in `.agent/memory.json`. A win raises the
+   action rate; two failures in a row for the same action and scope block it,
+   and a success clears the block.
+
+The dashboard sidebar shows one line from the saved memory:
+
+`agent: fix docs index · hit rate 100% (4/4) · 0 blocked`
+
+`GET /api/agent` returns the same summary as JSON.
+
+```pwsh
+python -m crkwraith.agent run             # one cycle: observe, decide, act, learn
+python -m crkwraith.agent run --dry-run   # observe and decide only, no writes
+python -m crkwraith.agent run --json      # the full cycle report as JSON
+python -m crkwraith.agent run --tests     # run the full pytest suite in observe first
+python -m crkwraith.agent status          # hit rate, per-kind stats, blocked list, last result
+python -m crkwraith.agent reset-memory    # archive memory and start fresh
+```
+
+`python agent.py run` is the same CLI. Memory file: `.agent/memory.json`
+(schema version 1: `stats`, `blocked`, `history`). The last full test result
+lives in `.agent/last-tests.json` (not committed). See
+[docs/research/round-1.114.0.md](docs/research/round-1.114.0.md).
 
 ## Doctor / troubleshooting
 
@@ -992,6 +1045,13 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.114.0 changes
+
+- **Repo agent** — one small autonomous agent with no LLM runs OBSERVE, DECIDE, ACT and LEARN on real repo checks (`crkwraith/agent.py`, `python -m crkwraith.agent run [--dry-run] [--json] [--tests]`, `status`, `reset-memory`; `python agent.py` is the same CLI). It saves every result in `.agent/memory.json`: the rate for each action kind is `(wins + 1) / (wins + losses + 2)`, so wins climb and failures fall; two failures in a row for the same action and scope block it and a success clears the block.
+- **Agent checks and actions** — checks cover version pins, `pyproject.toml`, README and AGENTS test counts and test rows, the docs index, the smoke test run, the English check, `presets/SHA256SUMS.txt`, memory validity, CI workflows, dependencies, the release workflow and the agent docs. Actions fix real drift: sync the pyproject version, fix README version lines, sync `BUNDLED[0]` from `CHANGELOG.md`, fix README and AGENTS test counts and rows, add missing research note links, refresh `presets/SHA256SUMS.txt` and repair bad memory. Dry-run computes the change without writing.
+- **Dashboard agent line** — the sidebar footer shows the agent line from the saved memory: `agent: <last decision> · hit rate NN% (wins/tries) · N blocked`; `GET /api/agent` returns the summary with no-store and the line refreshes on boot, on wake and every 30 seconds.
+- **Tests** — `tests/test_round1114.py` (20 tests); 1124 tests across seventy-two files. Research note: [docs/research/round-1.114.0.md](docs/research/round-1.114.0.md).
 
 ## What 1.113.0 changes
 
@@ -1229,6 +1289,7 @@ MIT — see [LICENSE](LICENSE).
 - **Crop a template from a stop frame** — `crop template` in the last stop frame block loads the saved stop frame into the crop overlay; type a template name, drag a box and the crop is saved through `POST /api/templates` like a live capture.
 - **Use a probe score as threshold** — probe rows carry `suggested` from `suggest_threshold()` and a `use 0.XX` button that writes it into the action threshold in the draft.
 - **Tests** — `tests/test_round187.py` (9 tests); 698 tests across forty-five files.
+- **Research note** — [docs/research/round-1.87.0.md](docs/research/round-1.87.0.md).
 
 ## What 1.86.0 changes
 

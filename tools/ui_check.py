@@ -205,6 +205,19 @@ def main() -> int:
                   return rules.some(t => t.includes(':focus-visible') && t.includes('outline'));
                 }"""), "stylesheet carries visible focus rings")
 
+                # ── 1.114.0: repo agent line in the sidebar footer ──
+                wait_until(page, "() => document.querySelector('#agentText')"
+                                 " && document.querySelector('#agentText').textContent.startsWith('agent:')")
+                agent_text = page.inner_text("#agentText")
+                check("hit rate" in agent_text and "blocked" in agent_text and " · " in agent_text,
+                      "sidebar shows the repo agent line with hit rate and blocked count")
+                check(page.evaluate("() => getComputedStyle(document.querySelector('#agentLine')).borderLeftWidth === '3px'"),
+                      "repo agent line keeps its ledger accent bar")
+                agent_info = get_json(base, "/api/agent")
+                check("report_line" in agent_info and "hit_rate" in agent_info and "blocked" in agent_info
+                      and agent_info["report_line"].startswith("agent: "),
+                      "agent endpoint returns the report line and hit rate")
+
                 # ── 1.95.0: what's new banner shows once after an update ──
                 check(page.evaluate("() => document.querySelector('#whatsNew').hidden"),
                       "what's new stays hidden on a fresh install")

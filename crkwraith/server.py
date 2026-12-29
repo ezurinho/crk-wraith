@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
-from . import __version__
+from . import __version__, agent
 from .adb import AdbError, detect_adb
 from .changelog import update_info
 from .report import (breakdown_history, build_diagnostics, build_report, compare_latest_runs, compare_latest_vs_average,
@@ -253,6 +253,11 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
     def api_app() -> Response:
         """Desktop app info: version, mode, data folder, window memory and autostart."""
         return JSONResponse(content=state.app_info(), headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/agent")
+    def api_agent() -> Response:
+        """Repo agent summary: last decision, hit rate, blocked actions and the report line."""
+        return JSONResponse(content=agent.status(), headers={"Cache-Control": "no-store"})
 
     @app.post("/api/app/autostart")
     def api_app_autostart(body: AutostartBody) -> Response:

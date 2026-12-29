@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "stats": {
+    "repair_memory": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-29T22:00:52Z"
+    },
+    "fix_readme_truth": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-29T22:00:56Z"
+    },
+    "refresh_checksums": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-29T22:00:59Z"
+    },
+    "fix_docs_index": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-29T22:01:02Z"
+    }
+  },
+  "blocked": [],
+  "history": [
+    {
+      "ts": "2026-12-29T22:00:52Z",
+      "kind": "repair_memory",
+      "context": "memory",
+      "score": 0.5625,
+      "ok": true,
+      "detail": "memory started"
+    },
+    {
+      "ts": "2026-12-29T22:00:56Z",
+      "kind": "fix_readme_truth",
+      "context": "README.md",
+      "score": 0.5,
+      "ok": true,
+      "detail": "tests 1124 across seventy-two files; 7 rows added, AGENTS suite, AGENTS pytest line; fixed 1 row(s)"
+    },
+    {
+      "ts": "2026-12-29T22:00:59Z",
+      "kind": "refresh_checksums",
+      "context": "presets/SHA256SUMS.txt",
+      "score": 0.46875,
+      "ok": true,
+      "detail": "presets/SHA256SUMS.txt updated for 5 presets"
+    },
+    {
+      "ts": "2026-12-29T22:01:02Z",
+      "kind": "fix_docs_index",
+      "context": "docs/research",
+      "score": 0.4375,
+      "ok": true,
+      "detail": "linked research notes: 1.87.0"
+    }
+  ]
+}
