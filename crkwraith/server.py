@@ -179,6 +179,7 @@ class AppSettingsBody(BaseModel):
     on_top: bool | None = None
     connect_on_start: bool | None = None
     auto_backup: bool | None = None
+    backup_keep: int | None = None
     skipped_version: str | None = None
 
 

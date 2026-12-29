@@ -598,16 +598,16 @@ def test_ui_check_covers_round_1109():
 
 
 def test_research_note_and_docs_for_1_109_0():
-    assert __version__ == "1.110.0"
-    assert 'version = "1.110.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.111.0"
+    assert 'version = "1.111.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.109.0" in changelog
     assert "Run the routine on all running instances" in changelog
     assert "Auto backup" in changelog
     assert "Home, back and rotate window tools" in changelog
     assert "Window size warning when tiling" in changelog
-    assert BUNDLED[0]["version"] == "1.110.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.110.0", "1.109.0", "1.108.0", "1.107.0"]
+    assert BUNDLED[0]["version"] == "1.111.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.111.0", "1.110.0", "1.109.0", "1.108.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.102.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -618,12 +618,12 @@ def test_research_note_and_docs_for_1_109_0():
                    "cicerakes.github.io/Game-Time-Master", "mumu.163.com/help/20210513/35047_947487.html"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.110.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.111.0.exe" in readme
     assert "What 1.109.0 changes" in readme
     assert "docs/research/round-1.109.0.md" in readme
-    assert "1.110.0" in readme
+    assert "1.111.0" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "1.110.0" in agents
+    assert "1.111.0" in agents
 
 
 # -- UI/UX pass ------------------------------------------------------------
@@ -701,8 +701,8 @@ def test_ui_pass_whats_new_bullets_are_plain_and_not_cut():
     for bullet in bullets[:5]:
         first = bullet.split(". ")[0]
         assert len(first) <= 160, first
-    assert BUNDLED[1]["version"] == "1.109.0"
-    assert BUNDLED[1]["bullets"][0] == "simple mode shows only the essentials; advanced shows every control and stat"
+    assert BUNDLED[2]["version"] == "1.109.0"
+    assert BUNDLED[2]["bullets"][0] == "simple mode shows only the essentials; advanced shows every control and stat"
     js = _js()
     assert "if (raw.length <= 160) return raw;" in js
     assert "const stop = cut.search(/[.!?](\\s|$)/);" in js

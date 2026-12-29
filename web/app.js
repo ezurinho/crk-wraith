@@ -5455,6 +5455,12 @@
       if (el) el.checked = !!desk[key];
     }
     paintBackup(info.backup || {});
+    const keepBtn = $('#appBackupKeep');
+    if (keepBtn) {
+      const keep = Number(desk.backup_keep) || 5;
+      keepBtn.textContent = `keep ${keep}`;
+      keepBtn.title = `how many backup zips to keep: 3, 5, 10 or 20 (now ${keep})`;
+    }
     const hint = $('#appHotkeysHint');
     if (hint) {
       const failed = desk.hotkeys_failed || [];
@@ -5514,6 +5520,25 @@
         toast(`${label} failed: ` + err.message, 'err');
       } finally {
         ev.target.disabled = false;
+      }
+    });
+  }
+
+  if ($('#appBackupKeep')) {
+    const KEEP_CHOICES = [3, 5, 10, 20];
+    $('#appBackupKeep').addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      const now = Number((btn.textContent || '').replace(/[^0-9]/g, '')) || 5;
+      const next = KEEP_CHOICES[(KEEP_CHOICES.indexOf(now) + 1) % KEEP_CHOICES.length];
+      btn.disabled = true;
+      try {
+        const info = await api('/api/app/settings', { method: 'POST', body: { backup_keep: next } });
+        paintAppInfo(info);
+        toast(`backup keep ${next}`, 'ok');
+      } catch (err) {
+        toast('backup keep failed: ' + err.message, 'err');
+      } finally {
+        btn.disabled = false;
       }
     });
   }

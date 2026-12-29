@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.111.0 — 2026-12-29
+
+### Added
+
+- **Backup keep** — the App card has a `keep 5` button next to `save backup` that cycles how many backup zips to keep: 3, 5, 10 or 20. The choice is saved as `backup_keep` in `config/app.json`; `auto backup` and `save backup` both prune to the chosen count. `app_settings.clean_keep(raw)` accepts only 3, 5, 10 or 20 and falls back to 5; `AppState.set_app_settings` cleans the value and `app_info()["desktop"]["backup_keep"]` reports it.
+- **Dashboard** — `#appBackupKeep` in the App card actions row; `paintAppInfo` shows `keep N` and the title says the choices; a click posts `backup_keep` to `/api/app/settings` and toasts `backup keep N`.
+- **Docs** — `docs/research/round-1.111.0.md` (backup rotation guides, Windows backup advice, NN/g on settings controls), README, AGENTS and the bundled changelog.
+
+### Tests
+
+- `tests/test_round1111.py` adds 8 tests (1083 tests across sixty-nine files): the keep choices, normalise, save and load, pruning to 3 and 10, the settings clean, the API round trip, the App card wiring and the docs.
+- Version pins move to 1.111.0; the bundled changelog adds 1.111.0 and drops 1.104.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.110.0 — 2026-12-28
 
 ### Added

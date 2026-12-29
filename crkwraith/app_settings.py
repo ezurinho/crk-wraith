@@ -18,6 +18,7 @@ DEFAULTS = {
     "on_top": False,
     "connect_on_start": True,
     "auto_backup": False,
+    "backup_keep": 5,
     "skipped_version": "",
 }
 LABELS = {
@@ -28,9 +29,11 @@ LABELS = {
     "on_top": "always on top",
     "connect_on_start": "connect on start",
     "auto_backup": "auto backup",
+    "backup_keep": "backup keep",
     "skipped_version": "skipped update",
 }
 BOOL_KEYS = tuple(key for key, value in DEFAULTS.items() if isinstance(value, bool))
+BACKUP_KEEP_CHOICES = (3, 5, 10, 20)
 _VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
 
@@ -44,10 +47,20 @@ def clean_version(raw) -> str:
     return text if _VERSION_RE.match(text) else ""
 
 
+def clean_keep(raw) -> int:
+    """How many backup zips to keep: 3, 5, 10 or 20; anything else gives the default 5."""
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return DEFAULTS["backup_keep"]
+    return value if value in BACKUP_KEEP_CHOICES else DEFAULTS["backup_keep"]
+
+
 def normalise(raw) -> dict:
-    """Keep only the known keys: bools stay bools, the skipped version stays a clean version."""
+    """Keep only the known keys: bools stay bools, the keep count is one of the choices, the skipped version stays a clean version."""
     data = raw if isinstance(raw, dict) else {}
     out = {key: bool(data.get(key, DEFAULTS[key])) for key in BOOL_KEYS}
+    out["backup_keep"] = clean_keep(data.get("backup_keep", DEFAULTS["backup_keep"]))
     out["skipped_version"] = clean_version(data.get("skipped_version", DEFAULTS["skipped_version"]))
     return out
 

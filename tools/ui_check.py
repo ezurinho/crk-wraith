@@ -794,7 +794,7 @@ def main() -> int:
                                  ".some(t => t.textContent.includes('auto backup off'))")
                 wait_json(base, "/api/app", lambda d: d["desktop"]["auto_backup"] is False)
                 check(not page.is_checked("#appAutoBackup"), "auto backup toggle turns off")
-                # ── 1.110.0: saved backups list, restore and delete ──
+                # ── 1.111.0: saved backups list, restore and delete ──
                 wait_until(page, "() => document.querySelectorAll('#backupList .backup-row').length >= 1")
                 check(page.locator("#backupList .backup-restore").count() >= 1
                       and page.locator("#backupList .backup-delete").count() >= 1

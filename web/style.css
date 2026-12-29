@@ -2063,7 +2063,7 @@ select.input option { background: var(--panel); color: var(--text); }
   .nav-simple-hint { display: none; }
 }
 
-/* ── 1.110.0: saved backups list in the App card ── */
+/* ── 1.111.0: saved backups list in the App card ── */
 .backup-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .backup-row { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .backup-name { flex: 1 1 auto; min-width: 0; color: var(--text); overflow-wrap: anywhere; }

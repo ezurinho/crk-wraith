@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.111.0",
+        "date": "2026-12-29",
+        "bullets": [
+            "backup keep: choose how many backup zips to keep (3, 5, 10 or 20) from the App card",
+            "the keep button cycles the count and saves it in the app settings",
+            "auto backup and save backup both prune to the chosen count",
+        ],
+    },
+    {
         "version": "1.110.0",
         "date": "2026-12-28",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "wake screen button and keep screen on toggle in the Device card",
             "wake screen on start: the engine wakes an asleep emulator before the first tick",
             "MuMu window tools: on top, fullscreen and mute from the instance row",
-        ],
-    },
-    {
-        "version": "1.104.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "show or hide a MuMu window from its row in the Device card",
-            "game version in the Device card: see when Cookie Run: Kingdom updates",
-            "cookie alliance tickets in the daily checklist: eighteen dailies",
         ],
     },
     {

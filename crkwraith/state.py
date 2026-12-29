@@ -2303,6 +2303,7 @@ class AppState:
                 "on_top": bool(self.app_settings["on_top"]),
                 "connect_on_start": bool(self.app_settings.get("connect_on_start", True)),
                 "auto_backup": bool(self.app_settings.get("auto_backup", False)),
+                "backup_keep": int(self.app_settings.get("backup_keep", BACKUP_KEEP)),
                 "window_open": bool(getattr(self.window_ctl, "visible", False)),
             },
             "backup": self.backup_info(),
@@ -2327,6 +2328,8 @@ class AppState:
                 continue
             if key == "skipped_version":
                 clean[key] = app_settings.clean_version(value)
+            elif key == "backup_keep":
+                clean[key] = app_settings.clean_keep(value)
             else:
                 clean[key] = bool(value)
         if not clean:
@@ -2460,8 +2463,9 @@ class AppState:
         tmp.write_bytes(data)
         tmp.replace(target)
         removed = 0
+        keep = int(self.app_settings.get("backup_keep", BACKUP_KEEP))
         others = [row for row in self.list_backups() if row["name"] != target.name]
-        for row in others[BACKUP_KEEP - 1:]:
+        for row in others[keep - 1:]:
             try:
                 (folder / row["name"]).unlink()
                 removed += 1
