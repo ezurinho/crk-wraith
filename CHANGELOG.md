@@ -5,8 +5,8 @@
 ### Added
 
 - **Backup keep** — the App card has a `keep 5` button next to `save backup` that cycles how many backup zips to keep: 3, 5, 10 or 20. The choice is saved as `backup_keep` in `config/app.json`; `auto backup` and `save backup` both prune to the chosen count. `app_settings.clean_keep(raw)` accepts only 3, 5, 10 or 20 and falls back to 5; `AppState.set_app_settings` cleans the value and `app_info()["desktop"]["backup_keep"]` reports it.
-- **Dashboard** — `#appBackupKeep` in the App card actions row; `paintAppInfo` shows `keep N` and the title says the choices; a click posts `backup_keep` to `/api/app/settings` and toasts `backup keep N`.
-- **Docs** — `docs/research/round-1.111.0.md` (backup rotation guides, Windows backup advice, NN/g on settings controls), README, AGENTS and the bundled changelog.
+- **Dashboard** — `#appBackupKeep` in the App card actions row shows `keep N`. `paintAppInfo` writes the label and the title with the four choices; a click cycles 3 -> 5 -> 10 -> 20 -> 3, posts `backup_keep` to `/api/app/settings`, repaints the card and toasts `backup keep N`.
+- **Docs** — `docs/research/round-1.111.0.md` lists the backup rotation sources. README, AGENTS and the bundled changelog describe the new button.
 
 ### Tests
 
