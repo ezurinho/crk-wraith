@@ -804,9 +804,28 @@ def main() -> int:
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('restored '))")
                 check(True, "restore from the saved backups list works")
+                # ── 1.112.0: download a saved backup and import it back ──
+                check(page.locator("#backupList .backup-download").count() >= 1,
+                      "saved backups list shows a download button")
+                with page.expect_download() as saved_download:
+                    page.click("#backupList .backup-download")
+                saved_zip = saved_download.value
+                saved_path = saved_zip.path()
+                with zipfile.ZipFile(saved_path) as zf:
+                    saved_names = set(zf.namelist())
+                check(saved_zip.suggested_filename.startswith("crk-wraith-backup-")
+                      and "config/crk_config.json" in saved_names,
+                      f"download saves the backup zip ({saved_zip.suggested_filename})")
+                before_import = page.locator("#backupList .backup-row").count()
+                page.set_input_files("#fileImportBackup", saved_path)
+                wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
+                                 ".some(t => t.textContent.includes('backup imported: crk-wraith-backup-'))")
+                wait_until(page, f"() => document.querySelectorAll('#backupList .backup-row').length > {before_import}")
+                check(get_json(base, "/api/backups")["info"]["count"] == before_import + 1,
+                      "import adds the downloaded backup to the saved backups list")
                 # The auto backup tick may have saved a second zip while the
                 # toggle was on, so delete every row until the list is empty.
-                for _ in range(6):
+                for _ in range(8):
                     rows = page.locator("#backupList .backup-row").count()
                     if rows == 0:
                         break

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.112.0 — 2026-12-29
+
+### Added
+
+- **Download a saved backup** — every row in the App card's saved backups list has a `download` button that saves that zip to this PC. `AppState.read_backup(name)` reads one saved zip after the `backup_path` name check, and `GET /api/backups/{name}/download` sends it as `application/zip` with `Content-Disposition: attachment; filename="<name>"`; a missing or bad name answers 404 with `backup not found: <name>`. The dashboard calls `downloadSavedBackup(name)` and toasts `backup downloading: <name>`.
+- **Import a backup zip** — `import backup` (`#btnImportBackup`) in the App card loads a zip from a file into `<home>/backups/` and adds it to the saved backups list. `AppState.import_backup(raw)` runs the same checks as `restore_zip` (`empty body`, `body is not a zip archive`, `not a CRK Wraith backup zip`, `config in the backup is invalid: …`) plus a 64 MB size cap (`BACKUP_MAX_BYTES`) and a 1 MB bounded read of `config/crk_config.json` (`BACKUP_CONFIG_MAX`). It ignores the uploaded name, writes a fresh `crk-wraith-backup-YYYYMMDD-HHMMSS.zip` with tmp + replace, prunes to `backup_keep`, logs `backup imported: backups/<name> (N KB)` and returns `{ok, name, bytes, removed, backup}`. `POST /api/backups/import` takes the raw zip body; `importBackupFile(file)` posts it, repaints the list and toasts `backup imported: <name>` or `import failed: …`. The App card actions row wraps on narrow screens (`.app-actions { flex-wrap: wrap; }`).
+- **Docs** — `docs/research/round-1.112.0.md` lists the backup and upload sources. README, AGENTS and the bundled changelog describe the download and import buttons.
+
+### Tests
+
+- `tests/test_round1112.py` adds 10 tests (1093 tests across seventy files): reading a saved zip, importing and restoring it, bad payloads, the size cap, the config read cap, pruning on import, the download and import routes, UI hooks, ui_check coverage, the short what's new sentences, research note and docs.
+- Version pins move to 1.112.0; the bundled changelog adds 1.112.0 and drops 1.105.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.111.0 — 2026-12-29
 
 ### Added

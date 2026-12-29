@@ -5328,6 +5328,38 @@
     return n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
   }
 
+  function downloadSavedBackup(name) {
+    if (!name) return;
+    const link = document.createElement('a');
+    link.href = `/api/backups/${encodeURIComponent(name)}/download`;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    toast(`backup downloading: ${name}`, 'ok');
+  }
+
+  async function importBackupFile(file) {
+    if (!file) return;
+    let res;
+    let payload;
+    try {
+      res = await fetch('/api/backups/import', {
+        method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file,
+      });
+      payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        const detail = payload?.detail;
+        throw new Error(detail ? (typeof detail === 'string' ? detail : JSON.stringify(detail)) : `http ${res.status}`);
+      }
+    } catch (err) {
+      toast(`import failed: ${err.message}`, 'err');
+      return;
+    }
+    paintBackup(payload.backup || {});
+    toast(`backup imported: ${payload.name}`, 'ok');
+  }
+
   async function restoreSavedBackup(name, btn) {
     if (!name || (btn && btn.disabled)) return;
     if (!confirm(`restore ${name}? this replaces the config, templates, macros and profiles in this home`)) return;
@@ -5388,6 +5420,12 @@
       const size = document.createElement('span');
       size.className = 'backup-size';
       size.textContent = backupSize(row.bytes);
+      const dl = document.createElement('button');
+      dl.type = 'button';
+      dl.className = 'btn sm ghost backup-download';
+      dl.textContent = 'download';
+      dl.title = `download ${row.name}`;
+      dl.addEventListener('click', () => downloadSavedBackup(row.name));
       const restore = document.createElement('button');
       restore.type = 'button';
       restore.className = 'btn sm ghost backup-restore';
@@ -5400,7 +5438,7 @@
       del.textContent = 'delete';
       del.title = `delete ${row.name}`;
       del.addEventListener('click', () => deleteSavedBackup(row.name, del));
-      line.append(name, size, restore, del);
+      line.append(name, size, dl, restore, del);
       box.appendChild(line);
     });
   }
@@ -5557,6 +5595,16 @@
       } finally {
         btn.disabled = false;
       }
+    });
+  }
+
+  if ($('#btnImportBackup')) {
+    $('#btnImportBackup').addEventListener('click', () => $('#fileImportBackup').click());
+    $('#fileImportBackup').addEventListener('change', async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+      await importBackupFile(file);
     });
   }
 

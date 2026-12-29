@@ -2074,3 +2074,8 @@ select.input option { background: var(--panel); color: var(--text); }
   .backup-row { flex-wrap: wrap; }
   .backup-name { flex-basis: 100%; }
 }
+
+/* ── 1.112.0: download and import a saved backup in the App card ── */
+.app-actions { flex-wrap: wrap; }
+.backup-row { row-gap: 6px; }
+.backup-row .backup-download, .backup-row .backup-restore, .backup-row .backup-delete { flex: 0 0 auto; }

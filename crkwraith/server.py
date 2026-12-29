@@ -1,6 +1,7 @@
 """FastAPI app: JSON API, MJPEG screen stream and the static dashboard."""
 from __future__ import annotations
 
+import re
 import time
 from datetime import datetime
 from contextlib import asynccontextmanager
@@ -847,6 +848,29 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
         except StateError as exc:
             status = 404 if str(exc).startswith("backup not found") else 400
             raise HTTPException(status_code=status, detail=str(exc)) from exc
+
+    @app.get("/api/backups/{name}/download")
+    def api_backup_download(name: str) -> Response:
+        """Download one saved backup zip from the backups folder."""
+        try:
+            data = state.read_backup(name)
+        except StateError as exc:
+            status = 404 if str(exc).startswith("backup not found") else 400
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+        filename = re.sub(r"[^A-Za-z0-9._-]", "_", Path(name).name) or "backup.zip"
+        return Response(content=data, media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"',
+                                 "Cache-Control": "no-store"})
+
+    @app.post("/api/backups/import")
+    async def api_backup_import(request: Request) -> JSONResponse:
+        """Save an uploaded backup zip in the backups folder after the restore checks."""
+        raw = await request.body()
+        try:
+            saved = state.import_backup(raw)
+        except StateError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return JSONResponse(content=saved)
 
     @app.delete("/api/history")
     def api_history_clear() -> Response:

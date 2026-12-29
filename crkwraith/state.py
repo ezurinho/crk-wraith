@@ -49,6 +49,9 @@ BACKUP_KEEP = 5                    # how many backup zips to keep
 AUTO_BACKUP_EVERY_S = 20 * 3600    # daily auto backup: skip when the last one is newer than this
 AUTO_BACKUP_CLOSE_S = 30 * 60      # on close: skip when the last backup is newer than this
 AUTO_BACKUP_CHECK_S = 300.0        # how often the scheduler loop looks at the backup folder
+BACKUP_MAX_MB = 64                 # biggest backup zip the import accepts
+BACKUP_MAX_BYTES = BACKUP_MAX_MB * 1024 * 1024
+BACKUP_CONFIG_MAX = 1024 * 1024    # biggest config/crk_config.json read from a backup
 
 
 def _stop_frame_key(path: Path) -> tuple[str, int]:
@@ -61,6 +64,39 @@ def _stop_frame_key(path: Path) -> tuple[str, int]:
 
 class StateError(RuntimeError):
     """A request the dashboard can fix (bad name, no device, validation error)."""
+
+
+def _open_backup_zip(raw: bytes) -> tuple[zipfile.ZipFile, list[str]]:
+    """Open a backup zip and check its size and top-level folders."""
+    if not raw:
+        raise StateError("empty body")
+    if len(raw) > BACKUP_MAX_BYTES:
+        raise StateError(f"backup zip is too big (max {BACKUP_MAX_MB} MB)")
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:
+        raise StateError("body is not a zip archive") from None
+    names = archive.namelist()
+    allowed = ("config", "templates", "reports", "macros", "profiles")
+    if not names or not all(name.split("/", 1)[0] in allowed for name in names):
+        raise StateError("not a CRK Wraith backup zip")
+    return archive, names
+
+
+def _read_backup_config(archive: zipfile.ZipFile, names: list[str]) -> dict | None:
+    """Read and check config/crk_config.json from a backup zip; None when it has none."""
+    if "config/crk_config.json" not in names:
+        return None
+    try:
+        with archive.open("config/crk_config.json") as handle:
+            blob = handle.read(BACKUP_CONFIG_MAX + 1)
+        if len(blob) > BACKUP_CONFIG_MAX:
+            raise ValueError("config is too big")
+        payload = json.loads(blob)
+        Config.from_json(payload)
+    except (ValueError, TypeError, KeyError, RuntimeError, zipfile.BadZipFile, OSError) as err:
+        raise StateError(f"config in the backup is invalid: {err}") from None
+    return payload
 
 
 class AppState:
@@ -2448,29 +2484,39 @@ class AppState:
                     archive.write(path, f"reports/{name}")
         return buffer.getvalue()
 
-    def write_backup(self) -> dict:
-        """Save a backup zip in <home>/backups and keep only the newest ones."""
-        data = self.build_backup_zip()
-        folder = self.backups_dir()
-        folder.mkdir(parents=True, exist_ok=True)
+    def _backup_name(self, folder: Path) -> Path:
+        """A fresh backup zip path in the backups folder for right now."""
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         target = folder / f"crk-wraith-backup-{stamp}.zip"
         bump = 1
         while target.exists():
             bump += 1
             target = folder / f"crk-wraith-backup-{stamp}-{bump}.zip"
-        tmp = target.with_suffix(".zip.tmp")
-        tmp.write_bytes(data)
-        tmp.replace(target)
+        return target
+
+    def _prune_backups(self, folder: Path, keep_name: str) -> int:
+        """Delete the oldest backup zips past the keep count; returns how many went."""
+        keep = max(1, int(self.app_settings.get("backup_keep", BACKUP_KEEP)))
+        others = [row for row in self.list_backups() if row["name"] != keep_name]
         removed = 0
-        keep = int(self.app_settings.get("backup_keep", BACKUP_KEEP))
-        others = [row for row in self.list_backups() if row["name"] != target.name]
         for row in others[keep - 1:]:
             try:
                 (folder / row["name"]).unlink()
                 removed += 1
             except OSError:
                 continue
+        return removed
+
+    def write_backup(self) -> dict:
+        """Save a backup zip in <home>/backups and keep only the newest ones."""
+        data = self.build_backup_zip()
+        folder = self.backups_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        target = self._backup_name(folder)
+        tmp = target.with_suffix(".zip.tmp")
+        tmp.write_bytes(data)
+        tmp.replace(target)
+        removed = self._prune_backups(folder, target.name)
         self.log.info(f"backup saved: {BACKUP_DIR}/{target.name} ({max(1, len(data) // 1024)} KB)")
         return {"name": target.name, "path": str(target), "bytes": len(data), "removed": removed}
 
@@ -2487,23 +2533,15 @@ class AppState:
     def restore_zip(self, raw: bytes) -> dict:
         """Apply a backup zip: templates, config, macros, profiles, app settings and schedule counter.
         History rows are merged, never dropped."""
-        if not raw:
-            raise StateError("empty body")
-        try:
-            archive = zipfile.ZipFile(io.BytesIO(raw))
-        except zipfile.BadZipFile:
-            raise StateError("body is not a zip archive") from None
-        names = archive.namelist()
-        allowed = ("config", "templates", "reports", "macros", "profiles")
-        if not names or not all(name.split("/", 1)[0] in allowed for name in names):
-            raise StateError("not a CRK Wraith backup zip")
+        archive, names = _open_backup_zip(raw)
         restored: dict = {"config": False, "templates": [], "macros": [], "profiles": [],
                           "app_settings": False, "history_added": 0, "schedule": False}
-        if "config/crk_config.json" in names:
+        config_payload = _read_backup_config(archive, names)
+        if config_payload is not None:
             try:
-                self.set_config(json.loads(archive.read("config/crk_config.json")))
+                self.set_config(config_payload)
                 restored["config"] = True
-            except (ValueError, StateError, zipfile.BadZipFile, OSError) as err:
+            except (ValueError, StateError, TypeError, KeyError, zipfile.BadZipFile, OSError) as err:
                 raise StateError(f"config in the backup is invalid: {err}") from None
         if "config/app.json" in names:
             try:
@@ -2584,15 +2622,40 @@ class AppState:
                       f"{restored['history_added']} new runs")
         return restored
 
+    def read_backup(self, name: str) -> bytes:
+        """Raw bytes of one saved backup zip from <home>/backups."""
+        path = self.backup_path(name)
+        if path is None:
+            raise StateError(f"backup not found: {name}")
+        try:
+            return path.read_bytes()
+        except OSError as exc:
+            raise StateError(f"could not read the backup: {exc}") from exc
+
+    def import_backup(self, raw: bytes) -> dict:
+        """Save an uploaded backup zip in <home>/backups after the same checks as restore."""
+        archive, names = _open_backup_zip(raw)
+        _read_backup_config(archive, names)
+        folder = self.backups_dir()
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            target = self._backup_name(folder)
+            tmp = target.with_suffix(".zip.tmp")
+            tmp.write_bytes(raw)
+            tmp.replace(target)
+        except OSError as exc:
+            raise StateError(f"could not save the backup: {exc}") from exc
+        removed = self._prune_backups(folder, target.name)
+        self.log.info(f"backup imported: {BACKUP_DIR}/{target.name} ({max(1, len(raw) // 1024)} KB)")
+        return {"ok": True, "name": target.name, "bytes": len(raw), "removed": removed,
+                "backup": self.backup_info()}
+
     def restore_backup(self, name: str) -> dict:
         """Restore one saved backup zip from <home>/backups."""
         path = self.backup_path(name)
         if path is None:
             raise StateError(f"backup not found: {name}")
-        try:
-            raw = path.read_bytes()
-        except OSError as exc:
-            raise StateError(f"could not read the backup: {exc}") from exc
+        raw = self.read_backup(path.name)
         self.log.info(f"restoring saved backup: {BACKUP_DIR}/{path.name}")
         restored = self.restore_zip(raw)
         return {**restored, "name": path.name, "backup": self.backup_info()}
