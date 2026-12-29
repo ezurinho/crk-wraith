@@ -99,6 +99,18 @@ def _read_backup_config(archive: zipfile.ZipFile, names: list[str]) -> dict | No
     return payload
 
 
+def _read_backup_member(archive: zipfile.ZipFile, names: list[str], name: str, limit: int) -> bytes | None:
+    """Read one zip member with a size cap; None when it is missing, unreadable or over the cap."""
+    if name not in names:
+        return None
+    try:
+        with archive.open(name) as handle:
+            blob = handle.read(limit + 1)
+    except (KeyError, zipfile.BadZipFile, OSError, RuntimeError):
+        return None
+    return blob if len(blob) <= limit else None
+
+
 class AppState:
     def __init__(self, home: Path, demo: bool = False, routine: bool = False,
                  desktop: bool = False, background: bool = False, no_tray: bool = False) -> None:
@@ -2631,6 +2643,113 @@ class AppState:
             return path.read_bytes()
         except OSError as exc:
             raise StateError(f"could not read the backup: {exc}") from exc
+
+    def preview_backup_zip(self, raw: bytes) -> dict:
+        """Say what restoring a backup zip would add or replace, without touching this home."""
+        archive, names = _open_backup_zip(raw)
+        config_payload = _read_backup_config(archive, names)
+        config: dict = {"present": False}
+        if config_payload is not None:
+            cfg = Config.from_json(config_payload)
+            config = {
+                "present": True,
+                "actions": len(cfg.actions),
+                "enabled": sum(1 for action in cfg.actions if action.enabled),
+                "tick_ms": int(cfg.tick_ms),
+                "stop_template": cfg.stop_template,
+                "quiet_template": cfg.quiet_template,
+                "daily_tap_goal": int(cfg.daily_tap_goal),
+                "schedule_enabled": bool(cfg.schedule_enabled),
+            }
+        current_templates = {info.name for info in self.store.list()}
+        current_macros = {row["name"] for row in self.list_macros()}
+        current_profiles = set(self.list_profiles())
+
+        def group(prefix: str, suffix: str, current: set[str]) -> dict:
+            items = sorted({
+                Path(info.filename).name[: -len(suffix)]
+                for info in archive.infolist()
+                if info.filename.startswith(prefix) and info.filename.endswith(suffix)
+                and Path(info.filename).name[: -len(suffix)]
+            })
+            new = [item for item in items if item not in current]
+            replaces = [item for item in items if item in current]
+            return {"count": len(items), "names": items, "new": new, "replaces": replaces}
+
+        templates = group("templates/", ".png", current_templates)
+        macros = group("macros/", ".json", current_macros)
+        profiles = group("profiles/", ".json", current_profiles)
+        app_saved: dict = {"present": False, "settings": {}}
+        blob = _read_backup_member(archive, names, "config/app.json", BACKUP_CONFIG_MAX)
+        if blob is not None:
+            try:
+                payload = json.loads(blob)
+            except ValueError:
+                payload = None
+            if isinstance(payload, dict):
+                app_saved = {"present": True, "settings": app_settings.normalise(payload)}
+        history = {"runs": 0, "new": 0}
+        blob = _read_backup_member(archive, names, "reports/runs.jsonl", BACKUP_CONFIG_MAX)
+        if blob is not None:
+            seen = set()
+            if self.engine is not None:
+                seen = {(row.get("started_at"), row.get("ended_at")) for row in self.engine.history()}
+            runs = 0
+            new_runs = 0
+            for line in blob.decode("utf-8", "replace").splitlines():
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(row, dict) or "started_at" not in row:
+                    continue
+                runs += 1
+                key = (row.get("started_at"), row.get("ended_at"))
+                if key not in seen:
+                    seen.add(key)
+                    new_runs += 1
+            history = {"runs": runs, "new": new_runs}
+        schedule: dict = {"present": False, "runs_done": 0}
+        blob = _read_backup_member(archive, names, "reports/schedule.json", BACKUP_CONFIG_MAX)
+        if blob is not None:
+            try:
+                saved = json.loads(blob)
+            except ValueError:
+                saved = None
+            if isinstance(saved, dict):
+                try:
+                    runs_done = max(0, int(saved.get("runs_done", 0) or 0))
+                except (TypeError, ValueError):
+                    runs_done = 0
+                schedule = {"present": True, "runs_done": runs_done}
+        changes = {
+            "new": len(templates["new"]) + len(macros["new"]) + len(profiles["new"]),
+            "replaces": len(templates["replaces"]) + len(macros["replaces"]) + len(profiles["replaces"]),
+        }
+        return {
+            "ok": True,
+            "config": config,
+            "templates": templates,
+            "macros": macros,
+            "profiles": profiles,
+            "app_settings": app_saved,
+            "history": history,
+            "schedule": schedule,
+            "changes": changes,
+        }
+
+    def preview_backup(self, name: str) -> dict:
+        """What one saved backup zip holds and what restoring it would add or replace."""
+        path = self.backup_path(name)
+        if path is None:
+            raise StateError(f"backup not found: {name}")
+        raw = self.read_backup(path.name)
+        try:
+            stat = path.stat()
+        except OSError as exc:
+            raise StateError(f"could not read the backup: {exc}") from exc
+        preview = self.preview_backup_zip(raw)
+        return {"name": path.name, "bytes": int(stat.st_size), "mtime": float(stat.st_mtime), **preview}
 
     def import_backup(self, raw: bytes) -> dict:
         """Save an uploaded backup zip in <home>/backups after the same checks as restore."""

@@ -862,6 +862,15 @@ def create_app(state: AppState, host: str = "127.0.0.1") -> FastAPI:
                         headers={"Content-Disposition": f'attachment; filename="{filename}"',
                                  "Cache-Control": "no-store"})
 
+    @app.get("/api/backups/{name}/preview")
+    def api_backup_preview(name: str) -> dict:
+        """Preview what one saved backup zip holds and what restoring it would change."""
+        try:
+            return state.preview_backup(name)
+        except StateError as exc:
+            status = 404 if str(exc).startswith("backup not found") else 400
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+
     @app.post("/api/backups/import")
     async def api_backup_import(request: Request) -> JSONResponse:
         """Save an uploaded backup zip in the backups folder after the restore checks."""

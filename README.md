@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.112.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-1093%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.113.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-1104%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.112.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.113.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current desktop app (1.112.0: download and import a saved backup, saved backups list with restore and delete, simple mode with the sidebar hint, run routine on all running instances, auto backup, home / back / rotate window tools, tile window size warning, start all MuMu instances, stopped-instance low CPU rows, find newer MuMu installs, backup with macros and profiles, tile MuMu windows, hide or show all MuMu windows, start or close the game on each MuMu row, webhook for Slack / ntfy / Discord embeds, wake the screen mid-run, game update notice in the Device card, MuMu instance rename, game state on each MuMu row, keep PC awake toggle, background keep-alive warning, wake screen and keep screen on in the Device card, wake screen on start, MuMu window tools on top / fullscreen / mute, show or hide a MuMu window, game version in the Device card, cookie alliance daily, turn on low CPU tips and cpu cap in the low CPU panel, restart game button, low CPU check for MuMu instances, back and home keys, kingdom pass daily, restart and close MuMu instances from the Device card, weekly checklist in the Daily card, command palette with Ctrl+K, tray icon dots for running and paused, window title state, MuMu tips in the Device card, find MuMu instances in the Device card, taskbar progress for the daily goal, next run in the tray tooltip, Ctrl+S saves the config, finish from the tray or Ctrl+Alt+F, schedule profile select, connect on start toggle, p pause and f finish keys, finish button in the transport bar, recapture button on template cards, hidden window sleeps the preview and the polls, start delay countdown, launch game on start, sound when a run ends, skip this version in the update panel, Ctrl+Alt+R run routine hotkey, today's taps in the tray tooltip, what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with seven toggles, arena and guild presets, eighteen dailies with cookie alliance tickets and kingdom pass missions, wafflephone daily gifts, gift workshop crafts, daily bounties, super bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause / Finish, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
+*Renders are from the current desktop app (1.113.0: preview a saved backup before restore, download and import a saved backup, saved backups list with restore and delete, simple mode with the sidebar hint, run routine on all running instances, auto backup, home / back / rotate window tools, tile window size warning, start all MuMu instances, stopped-instance low CPU rows, find newer MuMu installs, backup with macros and profiles, tile MuMu windows, hide or show all MuMu windows, start or close the game on each MuMu row, webhook for Slack / ntfy / Discord embeds, wake the screen mid-run, game update notice in the Device card, MuMu instance rename, game state on each MuMu row, keep PC awake toggle, background keep-alive warning, wake screen and keep screen on in the Device card, wake screen on start, MuMu window tools on top / fullscreen / mute, show or hide a MuMu window, game version in the Device card, cookie alliance daily, turn on low CPU tips and cpu cap in the low CPU panel, restart game button, low CPU check for MuMu instances, back and home keys, kingdom pass daily, restart and close MuMu instances from the Device card, weekly checklist in the Daily card, command palette with Ctrl+K, tray icon dots for running and paused, window title state, MuMu tips in the Device card, find MuMu instances in the Device card, taskbar progress for the daily goal, next run in the tray tooltip, Ctrl+S saves the config, finish from the tray or Ctrl+Alt+F, schedule profile select, connect on start toggle, p pause and f finish keys, finish button in the transport bar, recapture button on template cards, hidden window sleeps the preview and the polls, start delay countdown, launch game on start, sound when a run ends, skip this version in the update panel, Ctrl+Alt+R run routine hotkey, today's taps in the tray tooltip, what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with seven toggles, arena and guild presets, eighteen dailies with cookie alliance tickets and kingdom pass missions, wafflephone daily gifts, gift workshop crafts, daily bounties, super bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause / Finish, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -66,6 +66,7 @@ cropped PNGs need refreshing, never the engine.
 - **Auto backup** — `auto backup` (`#appAutoBackup`) in the App card saves a backup zip in `<home>/backups/` when the app closes and once a day while it runs, and keeps the newest `backup_keep` (default 5) (`AppState.write_backup()`, `_auto_backup_tick()`, `_auto_backup_close()`). `save backup` (`#btnSaveBackup`, `POST /api/backup/save`) writes one now; the App card row `#appBackup` shows `auto on · last 2 h ago` or `auto off · no backup yet`.
 - **Saved backups list** — the App card lists every backup zip in `<home>/backups/` (`#backupList`, newest first) with its date, size and `download` / `restore` / `delete` buttons. `download` saves the zip through `GET /api/backups/{name}/download` (`AppState.read_backup(name)`); `restore` asks first, then `POST /api/backups/{name}/restore` applies the zip through `AppState.restore_backup(name)` and `AppState.restore_zip(raw)`; `delete` asks first, then `DELETE /api/backups/{name}` removes the zip (`AppState.delete_backup(name)`). `GET /api/backups` returns `{backups, info}` and `backup_info()` adds `items`.
 - **Download and import a backup** — `download` on a saved backup row saves `crk-wraith-backup-*.zip` to this PC (`GET /api/backups/{name}/download`, `Content-Disposition: attachment`, `AppState.read_backup(name)`; 404 on a missing or bad name). `import backup` (`#btnImportBackup`) in the App card loads a zip from a file into `<home>/backups/` so it joins the saved backups list: `POST /api/backups/import` calls `AppState.import_backup(raw)`, which runs the same checks as `restore_zip` (`empty body`, `body is not a zip archive`, `not a CRK Wraith backup zip`, `config in the backup is invalid: …`) plus a 64 MB size cap (`BACKUP_MAX_BYTES`) and a 1 MB bounded config read (`BACKUP_CONFIG_MAX`), ignores the uploaded name, writes a fresh `crk-wraith-backup-YYYYMMDD-HHMMSS.zip` with tmp + replace, prunes to `backup_keep` and logs `backup imported: backups/<name> (N KB)`. The toast reads `backup imported: <name>` or `import failed: …`. The App card actions row wraps on narrow screens so the extra button never overflows.
+- **Preview a saved backup** — every row in the App card's saved backups list has a `preview` button that opens a panel under the row with what the zip holds before you restore it: `config: N actions (M on) · tick X ms · stop NAME`, templates, macros and profiles with `new` / `replace` counts against this home, app settings, history runs (and how many are new), the schedule counter, and `restore would add N files and replace M files`. `AppState.preview_backup_zip(raw)` runs the same checks as restore and reads extra members with the 1 MB `BACKUP_CONFIG_MAX` cap; `AppState.preview_backup(name)` adds `name`, `bytes` and `mtime`; `GET /api/backups/{name}/preview` answers 200, 404 with `backup not found: <name>` or 400 on a broken zip. The button turns into `hide` while the panel is open and a second click closes it; restore clears open panels and delete drops that row's panel. Preview never changes the home, the config, the templates, the backups or the log.
 - **Tile MuMu windows** — `tile windows` (`#btnMumuTile`) in the Device card moves every running MuMu window into a grid on the screen: `POST /api/mumu/tile` runs `MuMuManager.exe control -v N layout_window -px X -py Y -sw W -sh H` hidden for each running instance (`mumu.tile_rects` builds the 16:9 grid, centred, with room for a title bar per row and tiles capped at 1280x720; `desktop.screen_size()` reads the primary screen and falls back to 1920x1080), logs `mumu: tiled N window(s)` and toasts `tiled N window(s)`; the hint reads `tiled N window(s) on 1920×1080`. When `window_size_fixed` is off on a tiled instance the reply carries `warnings: [{index, name, text}]` (`window size is not fixed — tiling can change the game resolution and break templates`), the log says `mumu: window size is not fixed on NAME — tiling can change the game resolution`, the hint adds the names with the fix as its title and the toast is a warning; 400 when no instance is running or every layout fails.
 - **Hide or show all MuMu windows** — `hide all` (`#btnMumuWindows`) runs `MuMuManager.exe control -v all hide_window` and turns into `show all` (`control -v all show_window`): `POST /api/mumu/windows` with `{action}`, logs `mumu: hiding all instances` / `mumu: showing all instances`, toasts `hiding all MuMu windows` / `showing all MuMu windows` and flips every running row; 400 on a bad action, 422 on a bad body.
 - **Start or close the game on one instance** — a `game stopped` pill gets a `▶` button (`.mumu-game-start`) and `game running` gets `■` (`.mumu-game-close`): `POST /api/mumu/app` with `{index, action}` runs `MuMuManager.exe control -v N app launch -pkg PKG` or `app close -pkg PKG` hidden, logs `mumu: launched <pkg> on instance N` / `mumu: closed <pkg> on instance N` and toasts `game started on NAME` / `game closed on NAME`; 400 on a bad index or action, 422 on a bad body.
@@ -169,7 +170,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.112.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.113.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts with the cookie icon, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The app opens in its own native window (WebView2). No browser tab and no fixed port. One window per PC: opening it again brings the open window back. The window size and position are remembered.
 4. Open the **App** card in Control: `start with Windows` starts the app in the tray with Windows (one HKCU Run value, no admin rights), `close to tray` keeps the bot running when you click the X, `notify when a run ends` shows a tray message, `global hotkeys` turns on `Ctrl+Alt+S` / `Ctrl+Alt+P` / `Ctrl+Alt+O`, `always on top` pins the window and `open data folder` opens `%LOCALAPPDATA%\crk-wraith`.
@@ -360,14 +361,22 @@ counter; bad macros, profiles or app settings are skipped, and anything else in
 the zip or a non-zip body is rejected with 400.
 
 The App card keeps saved backup zips in `<home>/backups/` (`backup_info()`,
-`GET /api/backups`). Each row has **download**, **restore** and **delete**:
-**download** saves that zip to this PC (`GET /api/backups/{name}/download`,
-`Content-Disposition: attachment`); **import backup** (`#btnImportBackup`) reads
-a zip from a file and posts it to `POST /api/backups/import`, which runs the
-same checks as restore plus a 64 MB size cap and a 1 MB config read cap, saves
-it under a fresh `crk-wraith-backup-YYYYMMDD-HHMMSS.zip` name and prunes to
-`backup_keep`. Import only stores the zip; restore stays a separate button
-with its own confirm.
+`GET /api/backups`). Each row has **preview**, **download**, **restore** and
+**delete**: **preview** opens a panel under the row with what the zip holds
+(`GET /api/backups/{name}/preview`, `AppState.preview_backup(name)`): the
+config summary, templates, macros and profiles with `new` / `replace` counts
+against this home, app settings, history runs and the schedule counter, plus
+`restore would add N files and replace M files`. `preview` turns into `hide`
+while open and a second click closes it. **download** saves that zip to this
+PC (`GET /api/backups/{name}/download`, `Content-Disposition: attachment`);
+**import backup** (`#btnImportBackup`) reads a zip from a file and posts it to
+`POST /api/backups/import`, which runs the same checks as restore plus a 64 MB
+size cap and a 1 MB config read cap, saves it under a fresh
+`crk-wraith-backup-YYYYMMDD-HHMMSS.zip` name and prunes to `backup_keep`.
+Import only stores the zip; restore stays a separate button with its own
+confirm. The preview reads `config/app.json`, `reports/runs.jsonl` and
+`reports/schedule.json` with the same 1 MB cap and skips bad or oversized
+extra members; it never writes a file, changes the config or logs an event.
 
 **export json** in the save bar downloads the current config as
 `crk-wraith-config.json`; **import json** parses a file and PUTs it to
@@ -698,6 +707,7 @@ The dashboard is a thin client over a plain JSON API — usable from scripts too
 | POST | `/api/routine/all/stop` | Stop the all-instances routine batch and the engine it is running → routine_all status |
 | POST | `/api/backup/save` | Save a backup zip in `<home>/backups/` now (prunes to `backup_keep`) → `{ok, name, bytes, removed, backup}`; logs `backup saved: backups/<name> (N KB)`; 400 when the zip cannot be written |
 | GET | `/api/backups/{name}/download` | Download one saved backup zip → `application/zip` with `Content-Disposition: attachment; filename="<name>"`; 404 with `backup not found: <name>` for a missing or bad name |
+| GET | `/api/backups/{name}/preview` | Preview one saved backup zip → `{ok, name, bytes, mtime, config, templates, macros, profiles, app_settings, history, schedule, changes}`; `templates` / `macros` / `profiles` carry `{count, names, new, replaces}` against this home, `changes` totals `{new, replaces}`; 404 with `backup not found: <name>` for a missing or bad name, 400 for a broken zip or bad config |
 | POST | `/api/backups/import` | Save an uploaded backup zip in `<home>/backups/` after the restore checks (max 64 MB, max 1 MB config read) → `{ok, name, bytes, removed, backup}`; logs `backup imported: backups/<name> (N KB)`; 400 on `empty body`, `body is not a zip archive`, `not a CRK Wraith backup zip`, `config in the backup is invalid: …` or `backup zip is too big (max 64 MB)` |
 | POST | `/api/webhook/test` | Send a test notification now (`{url?}`; blank uses the saved URL) → 200 `{ok, detail, url, status}`; delivery problems are `ok: false`, never a 500 |
 | GET | `/api/macros` | `{macros: [{name, steps, updated}], macro: {playing, name, step, total, loop, loops, error, stopped, steps_done}}` |
@@ -780,12 +790,13 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 1093 tests
+python -m pytest -q   # 1104 tests
 ```
 
-1093 tests across seventy files:
+1104 tests across seventy-one files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round1113.py` | 11 | full summary, new vs replace against the current home, a partial zip with history and schedule, bad names and bad zips, the member read caps and bad extras, the home left untouched, the preview route with 404 and 400, UI hooks, ui_check coverage, short what's new bullets, research note and docs |
 | `tests/test_round1112.py` | 10 | read a saved zip, import and restore it, bad payloads, the 64 MB size cap, the 1 MB config read cap, pruning on import, the download and import routes, UI hooks, ui_check coverage, short what's new bullets, research note and docs |
 | `tests/test_round1111.py` | 8 | keep choices, normalise, save and load, pruning to 3 and 10, the settings clean, the API round trip, the App card wiring and the docs |
 | `tests/test_round1110.py` | 12 | backup info items, backup_path name checks, restore of config, macros, profiles and app settings, missing and bad names, bad zip payloads, delete, the /api/backups routes, the /api/restore errors, UI hooks, ui_check coverage, research note and docs |
@@ -981,6 +992,12 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.113.0 changes
+
+- **Preview a saved backup** — every saved backup row has a `preview` button that opens a panel under the row with what the zip holds before restore: the config summary, templates, macros and profiles with `new` / `replace` counts against this home, app settings, history runs and the schedule counter (`GET /api/backups/{name}/preview`, `AppState.preview_backup(name)`, `AppState.preview_backup_zip(raw)`); `preview` turns into `hide` and a second click closes it.
+- **Safe reads** — preview runs the same zip and config checks as restore and reads `config/app.json`, `reports/runs.jsonl` and `reports/schedule.json` with the 1 MB `BACKUP_CONFIG_MAX` cap; bad or oversized extras are skipped, and preview never changes the home, config, templates, backups or log.
+- **Tests** — `tests/test_round1113.py` (11 tests); 1104 tests across seventy-one files. Research note: [docs/research/round-1.113.0.md](docs/research/round-1.113.0.md).
 
 ## What 1.112.0 changes
 

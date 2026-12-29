@@ -2079,3 +2079,13 @@ select.input option { background: var(--panel); color: var(--text); }
 .app-actions { flex-wrap: wrap; }
 .backup-row { row-gap: 6px; }
 .backup-row .backup-download, .backup-row .backup-restore, .backup-row .backup-delete { flex: 0 0 auto; }
+
+/* ── 1.113.0: preview a saved backup before restore in the App card ── */
+.backup-item { display: flex; flex-direction: column; gap: 4px; }
+.backup-row .backup-preview { flex: 0 0 auto; }
+.backup-preview-panel { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.backup-preview-title { color: var(--text); font-size: 11.5px; }
+.backup-preview-line { line-height: 1.45; }
+@media (max-width: 560px) {
+  .backup-preview-panel { padding: 7px 8px; }
+}

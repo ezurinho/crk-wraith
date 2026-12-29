@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.113.0",
+        "date": "2026-12-29",
+        "bullets": [
+            "preview a saved backup before restore: every row in the App card opens a contents panel",
+            "the preview lists config, templates, macros, profiles, app settings, history and schedule",
+            "new files and replaced files are counted against this home before you press restore",
+        ],
+    },
+    {
         "version": "1.112.0",
         "date": "2026-12-29",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "tile MuMu windows in a grid and hide or show every MuMu window from the Device card",
             "start or close Cookie Run: Kingdom on each MuMu row",
             "webhook for Slack, ntfy and Discord embeds; the engine wakes a sleeping screen mid-run",
-        ],
-    },
-    {
-        "version": "1.106.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "game update notice: the Device card warns when Cookie Run: Kingdom updates",
-            "rename a MuMu instance and check the game on each row from the Device card",
-            "keep PC awake toggle and a background keep-alive warning in the low CPU panel",
         ],
     },
     {

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.113.0 — 2026-12-29
+
+### Added
+
+- **Preview a saved backup** — every saved backup row in the App card has a `preview` button that opens a panel with what the zip holds before restore. `AppState.preview_backup_zip(raw)` reads the zip through the same checks as restore (`_open_backup_zip`, `_read_backup_config`), summarizes the config (`actions`, `enabled`, `tick_ms`, `stop_template`, `quiet_template`, `daily_tap_goal`, `schedule_enabled`), lists templates, macros and profiles, normalizes `config/app.json`, counts history rows and reads the schedule counter, then compares templates, macros and profiles with the current home (`new` and `replaces` lists plus `changes{new, replaces}`). `AppState.preview_backup(name)` adds `name`, `bytes` and `mtime` after the `backup_path` name check; a missing or bad name raises `backup not found: <name>` and a broken zip raises its restore error.
+- **Preview panel** — the panel lists the config, templates, macros, profiles, app settings, history and schedule lines plus the restore counts. Lines read `config: N actions (M on) · tick X ms · stop NAME`, `templates: N — X new, Y replace: …` and `restore would add N files and replace M files`. `preview` turns into `hide` while open and a second click closes it; an open preview toasts `backup preview: <name>`, a failed one toasts `preview failed: …`, restore clears the open panels and delete drops that row's panel. Extra members (`config/app.json`, `reports/runs.jsonl`, `reports/schedule.json`) are read with the 1 MB `BACKUP_CONFIG_MAX` cap and bad or oversized ones are skipped instead of failing the preview. Preview never changes the home, the config, the templates, the backups or the log.
+- **Docs** — `docs/research/round-1.113.0.md` lists the zip, confirmation dialog and file upload sources. README, AGENTS and the bundled changelog describe the preview button.
+
+### Tests
+
+- `tests/test_round1113.py` adds 11 tests (1104 tests across seventy-one files): the full summary, new vs replace against the current home, a partial zip with history and schedule, bad names and bad zips, the member read caps and bad extras, the home left untouched, the preview route with 404 and 400, UI hooks, ui_check coverage, the short what's new sentences, research note and docs.
+- The headless ui check now waits for the config poll before it clicks the probe use button, so the probe rows no longer reset mid-click on a slow PC. Version pins move to 1.113.0; the bundled changelog adds 1.113.0 and drops 1.106.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.112.0 — 2026-12-29
 
 ### Added

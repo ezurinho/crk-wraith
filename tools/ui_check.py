@@ -800,6 +800,18 @@ def main() -> int:
                       and page.locator("#backupList .backup-delete").count() >= 1
                       and "KB" in page.inner_text("#backupList"),
                       "saved backups list shows the backup with restore and delete")
+                # ── 1.113.0: preview a saved backup before restore ──
+                check(page.locator("#backupList .backup-preview").count() >= 1,
+                      "saved backups list shows a preview button")
+                page.click("#backupList .backup-preview")
+                wait_until(page, "() => document.querySelector('#backupList .backup-preview-panel') !== null")
+                preview_text = page.inner_text("#backupList .backup-preview-panel")
+                check("config:" in preview_text and "actions" in preview_text
+                      and "templates:" in preview_text and "restore would add" in preview_text,
+                      "preview shows what the saved backup holds")
+                page.click("#backupList .backup-preview")
+                wait_until(page, "() => document.querySelector('#backupList .backup-preview-panel') === null")
+                check(True, "preview closes on a second click")
                 page.click("#backupList .backup-restore")
                 wait_until(page, "() => [...document.querySelectorAll('.toast.ok')]"
                                  ".some(t => t.textContent.includes('restored '))")
@@ -1438,6 +1450,9 @@ def main() -> int:
                       "run on all runs the routine on every running instance")
                 cfg_all["stop_template"] = ""
                 put_json(base, "/api/config", cfg_all)
+                # let the poll adopt the config before probing, so the draft swap
+                # does not reset the probe rows while the use button is clicked
+                wait_until(page, "() => document.querySelector('#cfgStopTemplate').value === ''")
 
                 # ── probe + engine start/stop + fires + log export ──
                 page.click("#btnProbe")

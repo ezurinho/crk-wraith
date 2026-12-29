@@ -1,4 +1,4 @@
-"""crk-wraith 1.112.0: download and import a saved backup from the App card."""
+"""crk-wraith 1.113.0: download and import a saved backup from the App card."""
 
 from __future__ import annotations
 
@@ -239,25 +239,25 @@ def test_ui_check_covers_round_1112():
 
 def test_whats_new_bullets_for_1_112_0_are_short():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    entries = parse_changelog(changelog, max_versions=1, max_bullets=3)
-    assert entries[0]["version"] == "1.112.0"
-    assert len(entries[0]["bullets"]) == 3
-    for bullet in entries[0]["bullets"]:
+    entries = parse_changelog(changelog, max_versions=2, max_bullets=3)
+    entry = next(e for e in entries if e["version"] == "1.112.0")
+    assert len(entry["bullets"]) == 3
+    for bullet in entry["bullets"]:
         first = bullet.split(". ")[0]
         assert len(first) <= 160, first
-    assert entries[0]["bullets"][0].startswith("Download a saved backup — ")
-    assert "import backup" in entries[0]["bullets"][1]
+    assert entry["bullets"][0].startswith("Download a saved backup — ")
+    assert "import backup" in entry["bullets"][1]
 
 
 def test_research_note_and_docs_for_1_112_0():
-    assert __version__ == "1.112.0"
-    assert 'version = "1.112.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.113.0"
+    assert 'version = "1.113.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 1.112.0" in changelog
+    assert "## 1.113.0" in changelog
     assert "Download a saved backup" in changelog
     assert "Import a backup zip" in changelog
-    assert BUNDLED[0]["version"] == "1.112.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.112.0", "1.111.0", "1.110.0", "1.109.0"]
+    assert BUNDLED[0]["version"] == "1.113.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.113.0", "1.112.0", "1.111.0", "1.110.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.105.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -270,9 +270,9 @@ def test_research_note_and_docs_for_1_112_0():
                    "best.openssf.org/Secure-Coding-Guide-for-Python"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.112.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.113.0.exe" in readme
     assert "What 1.111.0 changes" in readme
     assert "docs/research/round-1.112.0.md" in readme
-    assert "1.112.0" in readme
+    assert "1.113.0" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "1.112.0" in agents
+    assert "1.113.0" in agents

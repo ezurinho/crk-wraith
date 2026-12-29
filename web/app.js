@@ -5328,6 +5328,86 @@
     return n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
   }
 
+  const backupPreviews = new Map();
+  let lastBackupItems = [];
+
+  function previewBackupLines(data) {
+    const lines = [];
+    const files = (n) => `${n} file${n === 1 ? '' : 's'}`;
+    const cfg = data.config || {};
+    if (cfg.present) {
+      const stop = cfg.stop_template ? ` · stop ${cfg.stop_template}` : '';
+      lines.push(`config: ${Number(cfg.actions) || 0} actions (${Number(cfg.enabled) || 0} on) · tick ${Number(cfg.tick_ms) || 0} ms${stop}`);
+    } else {
+      lines.push('config: none');
+    }
+    const group = (label, g) => {
+      const count = Number(g?.count) || 0;
+      if (!count) return `${label}: none`;
+      const names = (g.names || []).join(', ');
+      return `${label}: ${count} — ${(g.new || []).length} new, ${(g.replaces || []).length} replace: ${names}`;
+    };
+    lines.push(group('templates', data.templates));
+    lines.push(group('macros', data.macros));
+    lines.push(group('profiles', data.profiles));
+    const app = data.app_settings || {};
+    if (app.present) {
+      const s = app.settings || {};
+      lines.push(`app settings: auto backup ${s.auto_backup ? 'on' : 'off'} · keep ${Number(s.backup_keep) || 5}`
+        + ` · connect on start ${s.connect_on_start ? 'on' : 'off'}`);
+    } else {
+      lines.push('app settings: none');
+    }
+    const hist = data.history || {};
+    lines.push(`history: ${Number(hist.runs) || 0} runs, ${Number(hist.new) || 0} new`);
+    const sched = data.schedule || {};
+    lines.push(sched.present ? `schedule: ${Number(sched.runs_done) || 0} runs done` : 'schedule: none');
+    const ch = data.changes || {};
+    lines.push(`restore would add ${files(Number(ch.new) || 0)} and replace ${files(Number(ch.replaces) || 0)}`);
+    return lines;
+  }
+
+  function renderBackupPreview(data) {
+    const panel = document.createElement('div');
+    panel.className = 'backup-preview-panel';
+    const title = document.createElement('div');
+    title.className = 'backup-preview-title';
+    title.textContent = 'backup contents';
+    panel.appendChild(title);
+    for (const text of previewBackupLines(data)) {
+      const line = document.createElement('div');
+      line.className = 'backup-preview-line';
+      line.textContent = text;
+      panel.appendChild(line);
+    }
+    return panel;
+  }
+
+  async function previewSavedBackup(name) {
+    if (!name) return;
+    if (backupPreviews.has(name)) {
+      backupPreviews.delete(name);
+      renderBackupList(lastBackupItems);
+      return;
+    }
+    let res;
+    let payload;
+    try {
+      res = await fetch(`/api/backups/${encodeURIComponent(name)}/preview`);
+      payload = await res.json().catch(() => null);
+      if (!res.ok) {
+        const detail = payload?.detail;
+        throw new Error(detail ? (typeof detail === 'string' ? detail : JSON.stringify(detail)) : `http ${res.status}`);
+      }
+    } catch (err) {
+      toast(`preview failed: ${err.message}`, 'err');
+      return;
+    }
+    backupPreviews.set(name, payload || {});
+    renderBackupList(lastBackupItems);
+    toast(`backup preview: ${name}`, 'ok');
+  }
+
   function downloadSavedBackup(name) {
     if (!name) return;
     const link = document.createElement('a');
@@ -5367,6 +5447,7 @@
     try {
       const res = await api(`/api/backups/${encodeURIComponent(name)}/restore`, { method: 'POST', body: {} });
       state.dirty = false;
+      backupPreviews.clear();
       paintBackup(res.backup || {});
       const macros = res.macros || [];
       const profiles = res.profiles || [];
@@ -5389,6 +5470,7 @@
     if (btn) btn.disabled = true;
     try {
       const res = await api(`/api/backups/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      backupPreviews.delete(name);
       paintBackup(res.backup || {});
       toast(`backup deleted: ${name}`, 'ok');
     } catch (err) {
@@ -5402,6 +5484,11 @@
     const box = $('#backupList');
     if (!box) return;
     const rows = Array.isArray(items) ? items : [];
+    lastBackupItems = rows;
+    const present = new Set(rows.map((row) => row.name));
+    for (const key of [...backupPreviews.keys()]) {
+      if (!present.has(key)) backupPreviews.delete(key);
+    }
     box.textContent = '';
     if (!rows.length) {
       const empty = document.createElement('div');
@@ -5411,6 +5498,8 @@
       return;
     }
     rows.forEach((row) => {
+      const item = document.createElement('div');
+      item.className = 'backup-item';
       const line = document.createElement('div');
       line.className = 'backup-row';
       const name = document.createElement('span');
@@ -5420,6 +5509,12 @@
       const size = document.createElement('span');
       size.className = 'backup-size';
       size.textContent = backupSize(row.bytes);
+      const pv = document.createElement('button');
+      pv.type = 'button';
+      pv.className = 'btn sm ghost backup-preview';
+      pv.textContent = backupPreviews.has(row.name) ? 'hide' : 'preview';
+      pv.title = `preview what ${row.name} holds before restore`;
+      pv.addEventListener('click', () => previewSavedBackup(row.name));
       const dl = document.createElement('button');
       dl.type = 'button';
       dl.className = 'btn sm ghost backup-download';
@@ -5439,7 +5534,10 @@
       del.title = `delete ${row.name}`;
       del.addEventListener('click', () => deleteSavedBackup(row.name, del));
       line.append(name, size, dl, restore, del);
-      box.appendChild(line);
+      line.insertBefore(pv, dl);
+      item.appendChild(line);
+      if (backupPreviews.has(row.name)) item.appendChild(renderBackupPreview(backupPreviews.get(row.name)));
+      box.appendChild(item);
     });
   }
 
