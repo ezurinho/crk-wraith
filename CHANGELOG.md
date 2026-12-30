@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.119.0 — 2026-12-30
+
+### Added
+
+- **Agent learning** — recency weighting now decays older results with a one-day half-life when the last five results span more than an hour. Old wins and losses count less, so a new streak moves the learned rate faster; short windows keep the flat rate.
+- **Agent checks and actions** — new `stale_test_rows` check catches README test table rows for tests that no longer exist. The safe `fix_stale_test_rows` action removes only those rows, reports the change and does nothing in dry-run.
+- **Tests** — `tests/test_round1119.py` (20 tests); 1224 tests across seventy-seven files. Research note: [docs/research/round-1.119.0.md](docs/research/round-1.119.0.md).
+
+### Tests
+
+- `tests/test_round1119.py` adds 20 tests (1224 tests across seventy-seven files): recency weights flat for short span, half-life decay for old rows, bad timestamps fall back flat, recent rate uses half-life decay, rate rises with new wins, recency weight boosts streak with time decay, recent rate uses last five rows, stale rows check pass, stale rows check catches extra rows, fix removes only stale rows, dry-run safe, honest failure without README, idempotency, multiple stale rows, decide candidate, real cycle fixes stale row, quiet cycle with 20 checks, committed memory, short what's new bullets, research note and docs.
+- Version pins move to 1.119.0; the bundled changelog adds 1.119.0 and drops 1.112.0 to stay at 12 entries (1.109.0 stays at index 7; 1.74.0 to 1.77.0 stay pinned).
+
 ## 1.118.0 — 2026-12-30
 
 ### Added

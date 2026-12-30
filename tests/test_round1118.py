@@ -133,7 +133,7 @@ def test_run_cycle_explores_rarely_tried_kind(tmp_path):
     dst = _copy_repo(tmp_path, memory=False)
     readme = dst / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8").replace(
-        "version-1.118.0-ffb347", "version-1.113.0-ffb347", 1), encoding="utf-8")
+        "version-1.119.0-ffb347", "version-1.113.0-ffb347", 1), encoding="utf-8")
     reqs = dst / "requirements.txt"
     reqs.write_text(reqs.read_text(encoding="utf-8").replace("fastapi>=0.115", "fastapi==0.1", 1),
                     encoding="utf-8")
@@ -153,7 +153,7 @@ def test_dry_run_explores_without_writing_or_learning(tmp_path):
     dst = _copy_repo(tmp_path, memory=False)
     readme = dst / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8").replace(
-        "version-1.118.0-ffb347", "version-1.113.0-ffb347", 1), encoding="utf-8")
+        "version-1.119.0-ffb347", "version-1.113.0-ffb347", 1), encoding="utf-8")
     reqs = dst / "requirements.txt"
     original = reqs.read_text(encoding="utf-8")
     reqs.write_text(original.replace("fastapi>=0.115", "fastapi==0.1", 1), encoding="utf-8")
@@ -177,8 +177,8 @@ def test_agents_layout_check_passes_on_repo_copy(tmp_path):
     obs = agent.observe(dst, {"skip_ci": True, "skip_tests": True})
     check = _check(obs, "agents_layout")
     assert check["ok"] is True and "all 34 package modules listed" in check["detail"]
-    assert obs["summary"]["checks_total"] == 19
-    assert obs["summary"]["checks_ok"] == 19 and obs["summary"]["failing"] == []
+    assert obs["summary"]["checks_total"] == 20
+    assert obs["summary"]["checks_ok"] == 20 and obs["summary"]["failing"] == []
 
 
 def test_agents_layout_check_catches_missing_module(tmp_path):
@@ -279,7 +279,7 @@ def test_run_cycle_fixes_agents_layout_drift_on_copy(tmp_path):
     assert _check(obs, "agents_layout")["ok"] is True
     saved = agent.load_memory(dst)
     assert saved["stats"]["fix_agents_layout"]["wins"] >= 1
-    assert saved["cycles"][-1]["checks_total"] == 19
+    assert saved["cycles"][-1]["checks_total"] == 20
     again = agent.run_cycle({"skip_ci": True, "skip_tests": True}, root=dst)
     assert again["chosen"] is None
 
@@ -287,14 +287,14 @@ def test_run_cycle_fixes_agents_layout_drift_on_copy(tmp_path):
 # -- cycles, memory and docs ------------------------------------------------
 
 
-def test_quiet_cycle_records_nineteen_checks(tmp_path):
+def test_quiet_cycle_records_twenty_checks(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     agent.save_memory(agent.empty_memory(), dst)
     report = agent.run_cycle({"skip_ci": True, "skip_tests": True, "now": "2026-12-30T12:00:00Z"}, root=dst)
     assert report["chosen"] is None and report["result"] is None
     saved = agent.load_memory(dst)
-    assert saved["cycles"][-1]["checks_total"] == 19
-    assert saved["cycles"][-1]["checks_ok"] == 19
+    assert saved["cycles"][-1]["checks_total"] == 20
+    assert saved["cycles"][-1]["checks_ok"] == 20
     assert saved["cycles"][-1]["result"] == "none"
     assert report["report_line"] == "agent: nothing to do \u00b7 hit rate 0% (0/0) \u00b7 0 blocked"
 
@@ -304,38 +304,38 @@ def test_committed_memory_is_valid_and_compact():
     assert agent.validate_memory(raw) == (True, "memory is valid")
     assert agent._memory_health(raw, "") == (True, "memory is valid and compact")
     cycle = raw["cycles"][-1]
-    assert cycle["version"] == "1.118.0"
-    assert cycle["checks_ok"] == cycle["checks_total"] == 19
+    assert cycle["version"] == "1.119.0"
+    assert cycle["checks_ok"] == cycle["checks_total"] == 20
     assert len(raw["history"]) <= agent.HISTORY_MAX
     assert len(raw["cycles"]) <= agent.CYCLES_MAX
 
 
 def test_whats_new_bullets_for_1_118_0_are_short():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    entries = parse_changelog(changelog, max_versions=1, max_bullets=3)
-    assert entries[0]["version"] == "1.118.0"
-    assert len(entries[0]["bullets"]) == 3
-    for bullet in entries[0]["bullets"]:
+    entries = parse_changelog(changelog, max_versions=2, max_bullets=3)
+    entry = next(e for e in entries if e["version"] == "1.118.0")
+    assert len(entry["bullets"]) == 3
+    for bullet in entry["bullets"]:
         first = bullet.split(". ")[0]
         assert len(first) <= 160, first
-    assert entries[0]["bullets"][0].startswith("Agent learning \u2014 ")
-    assert "ucb" in entries[0]["bullets"][0].lower()
-    assert "exploration" in entries[0]["bullets"][0].lower()
-    assert "agentslayout" in entries[0]["bullets"][1].lower() or "agents layout" in entries[0]["bullets"][1].lower()
-    assert "Tests" in entries[0]["bullets"][2]
+    assert entry["bullets"][0].startswith("Agent learning \u2014 ")
+    assert "ucb" in entry["bullets"][0].lower()
+    assert "exploration" in entry["bullets"][0].lower()
+    assert "agentslayout" in entry["bullets"][1].lower() or "agents layout" in entry["bullets"][1].lower()
+    assert "Tests" in entry["bullets"][2]
 
 
 def test_research_note_and_docs_for_1_118_0():
-    assert __version__ == "1.118.0"
-    assert 'version = "1.118.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.119.0"
+    assert 'version = "1.119.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 1.118.0" in changelog
+    assert "## 1.119.0" in changelog
     assert "Agent learning" in changelog
-    assert BUNDLED[0]["version"] == "1.118.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.118.0", "1.117.0", "1.116.0", "1.115.0"]
+    assert BUNDLED[0]["version"] == "1.119.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.119.0", "1.118.0", "1.117.0", "1.116.0"]
     assert len(BUNDLED) == 12
     assert BUNDLED[7]["version"] == "1.109.0"
-    assert not any(e["version"] == "1.111.0" for e in BUNDLED)
+    assert not any(e["version"] == "1.112.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
     note = ROOT / "docs" / "research" / "round-1.118.0.md"
     assert note.is_file()
@@ -345,17 +345,17 @@ def test_research_note_and_docs_for_1_118_0():
                    "Sutton"):
         assert needle in text, needle
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    for needle in ("CRK-Wraith-Setup-1.118.0.exe", "What 1.117.0 changes", "What 1.118.0 changes",
-                   "docs/research/round-1.117.0.md", "docs/research/round-1.118.0.md",
-                   "## Repo agent", "python -m crkwraith.agent run", "--skip-tests",
-                   ".agent/memory.json", "hit rate", "1.118.0"):
+    for needle in ("CRK-Wraith-Setup-1.119.0.exe", "What 1.117.0 changes", "What 1.118.0 changes",
+                   "What 1.119.0 changes", "docs/research/round-1.117.0.md",
+                   "docs/research/round-1.118.0.md", "## Repo agent", "python -m crkwraith.agent run",
+                   "--skip-tests", ".agent/memory.json", "hit rate", "1.119.0"):
         assert needle in readme, needle
     inventory = agent.count_tests(ROOT)
     row = f"| `tests/test_round1118.py` | {inventory['files']['test_round1118.py']} |"
     assert row in readme
     assert f"{inventory['total']} tests across {agent._number_word(len(inventory['files']))} files" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    for needle in ("1.118.0", "agents_layout", "fix_agents_layout", "exploration",
+    for needle in ("1.119.0", "agents_layout", "fix_agents_layout", "exploration",
                    "crkwraith/agent.py", ".agent/memory.json", "python -m crkwraith.agent run"):
         assert needle in agents, needle
 

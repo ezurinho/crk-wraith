@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.119.0",
+        "date": "2026-12-30",
+        "bullets": [
+            "time-aware recency decays older results with a one-day half-life; short windows keep the flat rate",
+            "new stale_test_rows check and safe fix_stale_test_rows action remove stale README test rows",
+            "20 repo checks and 1224 tests across seventy-seven files",
+        ],
+    },
+    {
         "version": "1.118.0",
         "date": "2026-12-30",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "preview a saved backup before restore: every row in the App card opens a contents panel",
             "the preview lists config, templates, macros, profiles, app settings, history and schedule",
             "new files and replaced files are counted against this home before you press restore",
-        ],
-    },
-    {
-        "version": "1.112.0",
-        "date": "2026-12-29",
-        "bullets": [
-            "download any saved backup zip from the App card and import one back from a file",
-            "import checks the zip with the same checks as restore, then saves it in the backups folder",
-            "downloaded and imported backups follow the keep count and show up in the list",
         ],
     },
     {

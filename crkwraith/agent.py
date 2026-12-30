@@ -43,6 +43,8 @@ RECENCY_WEIGHT = 0.35
 RECENCY_STREAK_WEIGHT = 0.55
 RECENCY_STREAK_MIN = 2
 RECENCY_MIN = 3
+RECENCY_HALF_LIFE_S = 24 * 3600
+RECENCY_TIME_MIN_SPAN_S = 3600
 CONTEXT_PRIOR = 2
 CONFIDENCE_PRIOR = 4
 EXPLORE_WEIGHT = 0.08
@@ -80,6 +82,7 @@ KIND_TITLES = {
     "sync_whats_new": "sync what's new",
     "fix_docs_links": "fix docs links",
     "fix_agents_layout": "fix agents layout",
+    "fix_stale_test_rows": "remove stale test rows",
 }
 
 AGENT_DOC_SECTION = """## Repo agent
@@ -565,12 +568,26 @@ def _recent_rows(history: list[dict[str, Any]], kind: str, context: str | None =
     return rows[-RECENCY_WINDOW:]
 
 
+def _recency_weights(rows: list[dict[str, Any]]) -> list[float]:
+    """Half-life decay by timestamp when the window spans more than an hour."""
+    stamps = [_parse_ts(item.get("ts")) for item in rows]
+    if any(stamp is None for stamp in stamps):
+        return [1.0] * len(rows)
+    newest = max(stamps)
+    span = (newest - min(stamps)).total_seconds()
+    if span <= RECENCY_TIME_MIN_SPAN_S:
+        return [1.0] * len(rows)
+    return [0.5 ** ((newest - stamp).total_seconds() / RECENCY_HALF_LIFE_S) for stamp in stamps]
+
+
 def _recent_rate(history: list[dict[str, Any]], kind: str, context: str | None = None) -> float | None:
     rows = _recent_rows(history, kind, context)
     if len(rows) < RECENCY_MIN:
         return None
-    wins = sum(1 for item in rows if item.get("ok"))
-    return laplace_rate(wins, len(rows) - wins)
+    weights = _recency_weights(rows)
+    wins = sum(weight for item, weight in zip(rows, weights, strict=True) if item.get("ok"))
+    losses = sum(weight for item, weight in zip(rows, weights, strict=True) if not item.get("ok"))
+    return laplace_rate(wins, losses)
 
 
 def recency_weight(history: list[dict[str, Any]], kind: str, context: str | None = None) -> float:
@@ -1560,6 +1577,10 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
         truth_issues.append("wrong rows: " + ", ".join(wrong_rows[:4]))
     if missing_rows:
         truth_issues.append(f"{len(missing_rows)} test rows missing")
+    stale_rows = sorted(name for name in row_counts if name not in inventory["files"])
+    stale_ok = not stale_rows
+    stale_detail = ("README test table has no stale rows" if stale_ok
+                    else "stale test rows: " + ", ".join(stale_rows[:5]))
     agents_suite = re.search(r"pytest suite \((\d+) tests across ([a-z-]+) files\)", agents)
     if not agents_suite or int(agents_suite.group(1)) != total or agents_suite.group(2) != word:
         truth_issues.append(f"AGENTS suite={agents_suite.group(1) if agents_suite else 'missing'}")
@@ -1716,6 +1737,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
         _check("pyproject", pyproject_check_ok, pyproject_detail),
         _check("requirements", requirements_ok, requirements_detail),
         _check("readme_truth", truth_ok, truth_detail),
+        _check("stale_test_rows", stale_ok, stale_detail),
         _check("docs_index", docs_ok, docs_detail),
         _check("whats_new", whats_new_ok, whats_new_detail),
         _check("tests", tests_ok, tests_detail),
@@ -1844,6 +1866,10 @@ def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = N
     if item:
         add("fix_readme_truth", "README.md", 0.8, item.get("detail") or "README test counts are stale",
             "README and AGENTS test counts and test rows match the test files")
+    item = failed("stale_test_rows")
+    if item:
+        add("fix_stale_test_rows", "README.md", 0.58, item.get("detail") or "README test table has stale rows",
+            "README test table only lists real test files")
     item = failed("docs_index")
     if item:
         add("fix_docs_index", "docs/research", 0.7, item.get("detail") or "docs index is incomplete",
@@ -2088,6 +2114,35 @@ def _act_fix_readme_truth(root: Path, dry: bool) -> dict[str, Any]:
     if agents != original_agents:
         _atomic_write(agents_path, agents)
     return _result(True, True, detail)
+
+
+def _act_fix_stale_test_rows(root: Path, dry: bool) -> dict[str, Any]:
+    path = root / "README.md"
+    text = _read(path)
+    if not text:
+        return _result(False, False, "README.md is missing")
+    inventory = count_tests(root)
+    if not inventory["files"]:
+        return _result(False, False, "no test files found")
+    known = set(inventory["files"])
+    removed: list[str] = []
+    kept: list[str] = []
+    for line in text.splitlines():
+        match = _TEST_ROW_RE.match(line)
+        if match and match.group(1) not in known:
+            removed.append(match.group(1))
+            continue
+        kept.append(line)
+    if not removed:
+        return _result(True, False, "README test table has no stale rows")
+    new_text = "\n".join(kept)
+    if text.endswith("\n"):
+        new_text += "\n"
+    detail = ", ".join(removed)
+    if dry:
+        return _result(True, True, f"would remove stale test rows: {detail}")
+    _atomic_write(path, new_text)
+    return _result(True, True, f"removed stale test rows: {detail}")
 
 
 def _act_fix_docs_index(root: Path, dry: bool) -> dict[str, Any]:
@@ -2453,6 +2508,7 @@ _ACTIONS = {
     "sync_whats_new": _act_sync_whats_new,
     "fix_docs_links": _act_fix_docs_links,
     "fix_agents_layout": _act_fix_agents_layout,
+    "fix_stale_test_rows": _act_fix_stale_test_rows,
 }
 
 

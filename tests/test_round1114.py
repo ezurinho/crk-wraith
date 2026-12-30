@@ -1,4 +1,4 @@
-"""crk-wraith 1.118.0: repo agent with observe, decide, act, learn and the sidebar agent line."""
+"""crk-wraith 1.119.0: repo agent with observe, decide, act, learn and the sidebar agent line."""
 
 from __future__ import annotations
 
@@ -124,12 +124,12 @@ def test_initial_rate_and_score_formula():
 def test_decide_uses_initial_rate_and_real_rules(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     pyproject = dst / "pyproject.toml"
-    pyproject.write_text(pyproject.read_text(encoding="utf-8").replace('version = "1.118.0"', 'version = "1.113.0"'),
+    pyproject.write_text(pyproject.read_text(encoding="utf-8").replace('version = "1.119.0"', 'version = "1.113.0"'),
                          encoding="utf-8")
     readme = dst / "README.md"
     text = readme.read_text(encoding="utf-8")
-    text = text.replace("version-1.118.0-ffb347", "version-1.113.0-ffb347")
-    text = text.replace("CRK-Wraith-Setup-1.118.0.exe", "CRK-Wraith-Setup-1.113.0.exe")
+    text = text.replace("version-1.119.0-ffb347", "version-1.113.0-ffb347")
+    text = text.replace("CRK-Wraith-Setup-1.119.0.exe", "CRK-Wraith-Setup-1.113.0.exe")
     readme.write_text(text, encoding="utf-8")
     obs = agent.observe(dst, {"skip_ci": True, "skip_tests": True})
     assert obs["version_pins"]["pyproject_ok"] is False
@@ -147,11 +147,11 @@ def test_decide_uses_initial_rate_and_real_rules(tmp_path):
 def test_learning_changes_the_choice(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     (dst / "pyproject.toml").write_text(
-        (dst / "pyproject.toml").read_text(encoding="utf-8").replace('version = "1.118.0"', 'version = "1.113.0"'),
+        (dst / "pyproject.toml").read_text(encoding="utf-8").replace('version = "1.119.0"', 'version = "1.113.0"'),
         encoding="utf-8")
     readme = dst / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8")
-                      .replace("version-1.118.0-ffb347", "version-1.113.0-ffb347"), encoding="utf-8")
+                      .replace("version-1.119.0-ffb347", "version-1.113.0-ffb347"), encoding="utf-8")
     obs = agent.observe(dst, {"skip_ci": True, "skip_tests": True})
     before = {item["kind"]: item for item in agent.decide(obs, memory=agent.empty_memory())}
     assert before["sync_pyproject_version"]["score"] > before["fix_readme_version"]["score"]
@@ -279,36 +279,36 @@ def test_repair_memory_archives_bad_file_and_learns(tmp_path):
 def test_real_actions_fix_repo_copy_and_are_idempotent(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     pyproject = dst / "pyproject.toml"
-    pyproject.write_text(pyproject.read_text(encoding="utf-8").replace('version = "1.118.0"', 'version = "1.113.0"'),
+    pyproject.write_text(pyproject.read_text(encoding="utf-8").replace('version = "1.119.0"', 'version = "1.113.0"'),
                          encoding="utf-8")
     first = agent.act({"kind": "sync_pyproject_version", "context": "pyproject.toml"}, {}, root=dst)
-    assert first["ok"] is True and first["changed"] is True and "1.113.0 -> 1.118.0" in first["detail"]
-    assert 'version = "1.118.0"' in pyproject.read_text(encoding="utf-8")
+    assert first["ok"] is True and first["changed"] is True and "1.113.0 -> 1.119.0" in first["detail"]
+    assert 'version = "1.119.0"' in pyproject.read_text(encoding="utf-8")
     second = agent.act({"kind": "sync_pyproject_version", "context": "pyproject.toml"}, {}, root=dst)
     assert second["ok"] is True and second["changed"] is False
 
     readme_path = dst / "README.md"
     readme = readme_path.read_text(encoding="utf-8")
-    readme = readme.replace("version-1.118.0-ffb347", "version-1.113.0-ffb347")
-    readme = readme.replace("Download-CRK--Wraith--Setup--1.118.0-ffb347", "Download-CRK--Wraith--Setup--1.113.0-ffb347")
-    readme = readme.replace("CRK-Wraith-Setup-1.118.0.exe", "CRK-Wraith-Setup-1.113.0.exe")
-    readme = readme.replace("current desktop app (1.118.0:", "current desktop app (1.113.0:")
+    readme = readme.replace("version-1.119.0-ffb347", "version-1.113.0-ffb347")
+    readme = readme.replace("Download-CRK--Wraith--Setup--1.119.0-ffb347", "Download-CRK--Wraith--Setup--1.113.0-ffb347")
+    readme = readme.replace("CRK-Wraith-Setup-1.119.0.exe", "CRK-Wraith-Setup-1.113.0.exe")
+    readme = readme.replace("current desktop app (1.119.0:", "current desktop app (1.113.0:")
     readme_path.write_text(readme, encoding="utf-8")
     res = agent.act({"kind": "fix_readme_version", "context": "README.md"}, {}, root=dst)
-    assert res["ok"] is True and res["changed"] is True and "1.118.0" in res["detail"]
+    assert res["ok"] is True and res["changed"] is True and "1.119.0" in res["detail"]
     fixed = readme_path.read_text(encoding="utf-8")
-    for needle in ("version-1.118.0-ffb347", "Download-CRK--Wraith--Setup--1.118.0-ffb347",
-                   "CRK-Wraith-Setup-1.118.0.exe", "current desktop app (1.118.0:"):
+    for needle in ("version-1.119.0-ffb347", "Download-CRK--Wraith--Setup--1.119.0-ffb347",
+                   "CRK-Wraith-Setup-1.119.0.exe", "current desktop app (1.119.0:"):
         assert needle in fixed, needle
     again = agent.act({"kind": "fix_readme_version", "context": "README.md"}, {}, root=dst)
     assert again["ok"] is True and again["changed"] is False
 
     changelog_py = dst / "crkwraith" / "changelog.py"
     changelog_py.write_text(changelog_py.read_text(encoding="utf-8")
-                            .replace('"version": "1.118.0"', '"version": "1.113.0"', 1), encoding="utf-8")
+                            .replace('"version": "1.119.0"', '"version": "1.113.0"', 1), encoding="utf-8")
     res = agent.act({"kind": "sync_bundled_version", "context": "crkwraith/changelog.py"}, {}, root=dst)
-    assert res["ok"] is True and res["changed"] is True and "1.113.0 -> 1.118.0" in res["detail"]
-    assert agent._bundled_version(dst) == "1.118.0"
+    assert res["ok"] is True and res["changed"] is True and "1.113.0 -> 1.119.0" in res["detail"]
+    assert agent._bundled_version(dst) == "1.119.0"
     again = agent.act({"kind": "sync_bundled_version", "context": "crkwraith/changelog.py"}, {}, root=dst)
     assert again["ok"] is True and again["changed"] is False
 
@@ -384,7 +384,7 @@ def test_real_cycle_on_clean_repo_copy(tmp_path):
 def test_real_cycle_fixes_a_broken_repo_copy(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     pyproject = dst / "pyproject.toml"
-    pyproject.write_text(pyproject.read_text(encoding="utf-8").replace('version = "1.118.0"', 'version = "1.113.0"'),
+    pyproject.write_text(pyproject.read_text(encoding="utf-8").replace('version = "1.119.0"', 'version = "1.113.0"'),
                          encoding="utf-8")
     readme_path = dst / "README.md"
     readme = readme_path.read_text(encoding="utf-8")
@@ -402,7 +402,7 @@ def test_real_cycle_fixes_a_broken_repo_copy(tmp_path):
         assert report["result"]["ok"] is True, report["result"]
         chosen_kinds.append(report["chosen"]["kind"])
     assert {"sync_pyproject_version", "fix_readme_truth", "fix_docs_index", "refresh_checksums"} <= set(chosen_kinds)
-    assert 'version = "1.118.0"' in pyproject.read_text(encoding="utf-8")
+    assert 'version = "1.119.0"' in pyproject.read_text(encoding="utf-8")
     assert manifest.is_file()
     obs = agent.observe(dst, {"skip_ci": True, "skip_tests": True})
     for name in ("version_sync", "pyproject", "readme_truth", "docs_index", "checksums", "memory_valid"):
@@ -420,7 +420,7 @@ def test_real_cycle_fixes_a_broken_repo_copy(tmp_path):
 def test_observe_reads_real_repo_signals(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     obs = agent.observe(dst, {"skip_ci": True})
-    assert obs["version"] == "1.118.0"
+    assert obs["version"] == "1.119.0"
     names = [item["name"] for item in obs["checks"]]
     for name in ("version_sync", "pyproject", "readme_truth", "docs_index", "tests", "english", "checksums",
                  "memory_valid", "ci_workflows", "deps", "release_workflow", "agent_docs"):
@@ -436,7 +436,7 @@ def test_observe_reads_real_repo_signals(tmp_path):
     assert obs["deps"]["missing"] == 0 and obs["deps"]["outdated"] == 0
     assert obs["timestamp"].endswith("Z")
     assert obs["errors"] == []
-    assert obs["version_pins"]["init"] == "1.118.0" and obs["version_pins"]["pyproject_ok"] is True
+    assert obs["version_pins"]["init"] == "1.119.0" and obs["version_pins"]["pyproject_ok"] is True
     assert obs["inventory"]["total"] == agent.count_tests(dst)["total"]
 
 
@@ -620,7 +620,7 @@ def test_ui_check_covers_round_1114():
 
 def test_whats_new_bullets_for_1_114_0_are_short():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    entries = parse_changelog(changelog, max_versions=5, max_bullets=3)
+    entries = parse_changelog(changelog, max_versions=6, max_bullets=3)
     entry = next(e for e in entries if e["version"] == "1.114.0")
     assert len(entry["bullets"]) == 3
     for bullet in entry["bullets"]:
@@ -634,13 +634,13 @@ def test_whats_new_bullets_for_1_114_0_are_short():
 
 
 def test_research_note_and_docs_for_1_114_0():
-    assert __version__ == "1.118.0"
-    assert 'version = "1.118.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.119.0"
+    assert 'version = "1.119.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 1.118.0" in changelog
+    assert "## 1.119.0" in changelog
     assert "Repo agent" in changelog
-    assert BUNDLED[0]["version"] == "1.118.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.118.0", "1.117.0", "1.116.0", "1.115.0"]
+    assert BUNDLED[0]["version"] == "1.119.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.119.0", "1.118.0", "1.117.0", "1.116.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.107.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -651,14 +651,14 @@ def test_research_note_and_docs_for_1_114_0():
                    "docs.python.org/3/library/ast.html", "hit rate", "blocked"):
         assert needle in text, needle
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    for needle in ("CRK-Wraith-Setup-1.118.0.exe", "What 1.113.0 changes", "What 1.118.0 changes",
+    for needle in ("CRK-Wraith-Setup-1.119.0.exe", "What 1.113.0 changes", "What 1.119.0 changes",
                    "docs/research/round-1.114.0.md", "## Repo agent", "python -m crkwraith.agent run",
-                   ".agent/memory.json", "hit rate", "1.118.0"):
+                   ".agent/memory.json", "hit rate", "1.119.0"):
         assert needle in readme, needle
     inventory = agent.count_tests(ROOT)
     row = f"| `tests/test_round1114.py` | {inventory['files']['test_round1114.py']} |"
     assert row in readme
     assert f"{inventory['total']} tests across {agent._number_word(len(inventory['files']))} files" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    for needle in ("1.118.0", "crkwraith/agent.py", ".agent/memory.json", "python -m crkwraith.agent run"):
+    for needle in ("1.119.0", "crkwraith/agent.py", ".agent/memory.json", "python -m crkwraith.agent run"):
         assert needle in agents, needle

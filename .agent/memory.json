@@ -141,6 +141,28 @@
       "chosen": "",
       "result": "none",
       "skipped": 0
+    },
+    {
+      "ts": "2026-12-30T14:59:58Z",
+      "version": "1.119.0",
+      "checks_ok": 20,
+      "checks_total": 20,
+      "tests_passed": 17,
+      "tests_total": 17,
+      "chosen": "",
+      "result": "none",
+      "skipped": 0
+    },
+    {
+      "ts": "2026-12-30T15:02:34Z",
+      "version": "1.119.0",
+      "checks_ok": 20,
+      "checks_total": 20,
+      "tests_passed": 17,
+      "tests_total": 17,
+      "chosen": "",
+      "result": "none",
+      "skipped": 0
     }
   ]
 }
