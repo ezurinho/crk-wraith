@@ -40,8 +40,8 @@ What changed in the repo agent this round, and why.
 - The new `changelog_notes` check reads every `docs/research/round-*.md`
   file and checks that its matching `CHANGELOG.md` version section links
   `docs/research/round-<version>.md`.
-- `fix_changelog_notes` is a safe, idempotent action. It adds only the
-  missing `- **Research note** — [docs/research/round-X.md](...).` line
+- `fix_changelog_notes` is a safe, idempotent action. It adds only a
+  missing Research note bullet that links `docs/research/round-X.md`
   inside the matching section, keeps every other line, reports the
   versions it fixed and writes nothing in dry-run.
 - When `CHANGELOG.md` is missing, there are no research notes, or a note
