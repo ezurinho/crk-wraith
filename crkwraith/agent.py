@@ -18,6 +18,7 @@ import ast
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import re
 import subprocess
@@ -44,6 +45,7 @@ RECENCY_STREAK_MIN = 2
 RECENCY_MIN = 3
 CONTEXT_PRIOR = 2
 CONFIDENCE_PRIOR = 4
+EXPLORE_WEIGHT = 0.08
 SMOKE_MAX_AGE_S = 6 * 3600
 CREATE_NO_WINDOW = 0x08000000
 MEMORY_REL = Path(".agent") / "memory.json"
@@ -77,6 +79,7 @@ KIND_TITLES = {
     "fix_agent_docs": "fix agent docs",
     "sync_whats_new": "sync what's new",
     "fix_docs_links": "fix docs links",
+    "fix_agents_layout": "fix agents layout",
 }
 
 AGENT_DOC_SECTION = """## Repo agent
@@ -606,6 +609,17 @@ def rate(kind: str, memory: dict[str, Any] | None = None, context: str | None = 
 
 def score_candidate(base: float, rate_value: float) -> float:
     return _clamp01(base) * (0.25 + 0.75 * _clamp01(rate_value))
+
+
+def exploration_bonus(kind: str, memory: dict[str, Any] | None = None) -> float:
+    """UCB-style bonus: rarely tried kinds get a small optimism push (0..1)."""
+    mem = sanitize_memory(memory) if memory is not None else empty_memory()
+    total = sum(_count(stat.get("tries")) for stat in mem["stats"].values())
+    if total <= 0:
+        return 0.0
+    tries = _count((mem["stats"].get(kind) or {}).get("tries"))
+    raw = math.sqrt(2.0 * math.log(total + 1.0) / (tries + 1.0))
+    return round(max(0.0, min(1.0, raw / 2.0)), 4)
 
 
 def blocked_entry(kind: str, context: str, memory: dict[str, Any] | None = None) -> dict[str, Any] | None:
@@ -1431,6 +1445,27 @@ def _docs_links_check(root: Path) -> tuple[bool, str]:
     return True, f"all {total} local markdown links resolve in {len(files)} files"
 
 
+def _agents_modules(root: Path) -> list[str]:
+    package = root / "crkwraith"
+    if not package.is_dir():
+        return []
+    return sorted(path.name for path in package.glob("*.py")
+                  if path.name not in ("__init__.py", "__main__.py"))
+
+
+def _agents_layout_check(root: Path) -> tuple[bool, str]:
+    modules = _agents_modules(root)
+    if not modules:
+        return False, "no crkwraith modules found"
+    agents = _read(root / "AGENTS.md")
+    if not agents:
+        return False, "AGENTS.md is missing"
+    missing = [name for name in modules if f"| `crkwraith/{name}` |" not in agents]
+    if missing:
+        return False, f"{len(missing)} module(s) missing from AGENTS layout: " + ", ".join(missing[:5])
+    return True, f"all {len(modules)} package modules listed in AGENTS layout"
+
+
 # --------------------------------------------------------------------------- #
 # observe
 # --------------------------------------------------------------------------- #
@@ -1674,6 +1709,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
     agent_docs_ok = not agent_docs_issues
     agent_docs_detail = ("README Repo agent section and dashboard line are present"
                          if agent_docs_ok else "; ".join(agent_docs_issues))
+    agents_layout_ok, agents_layout_detail = _agents_layout_check(base)
 
     checks = [
         _check("version_sync", version_ok, version_detail),
@@ -1694,6 +1730,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
         _check("deps", deps_ok, deps_detail),
         _check("release_workflow", release_ok, release_detail),
         _check("agent_docs", agent_docs_ok, agent_docs_detail),
+        _check("agents_layout", agents_layout_ok, agents_layout_detail),
     ]
     failing = [item["name"] for item in checks if not item["ok"]]
 
@@ -1767,6 +1804,8 @@ def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = N
 
     def add(kind: str, context: str, base: float, reason: str, expected: str) -> None:
         learned = rate(kind, mem, context=context)
+        score = score_candidate(base, learned)
+        explore = exploration_bonus(kind, mem)
         candidates.append({
             "id": f"{kind}:{context}",
             "kind": kind,
@@ -1775,7 +1814,9 @@ def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = N
             "reason": reason,
             "base": base,
             "rate": learned,
-            "score": score_candidate(base, learned),
+            "score": score,
+            "explore": explore,
+            "priority": round(score + EXPLORE_WEIGHT * explore, 4),
             "expected": expected,
         })
 
@@ -1833,6 +1874,10 @@ def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = N
     if item:
         add("fix_docs_links", "docs_links", 0.62, item.get("detail") or "local markdown links are broken",
             "every local markdown link resolves")
+    item = failed("agents_layout")
+    if item:
+        add("fix_agents_layout", "AGENTS.md", 0.63, item.get("detail") or "AGENTS layout is missing modules",
+            "every package module is listed in the AGENTS layout table")
     candidates.sort(key=lambda c: (-c["score"], -c["base"], c["kind"], c["context"]))
     return candidates
 
@@ -2244,6 +2289,38 @@ def _act_fix_agent_docs(root: Path, dry: bool) -> dict[str, Any]:
     return _result(True, True, "added " + ", ".join(notes))
 
 
+def _act_fix_agents_layout(root: Path, dry: bool) -> dict[str, Any]:
+    path = root / "AGENTS.md"
+    text = _read(path)
+    if not text:
+        return _result(False, False, "AGENTS.md is missing")
+    modules = _agents_modules(root)
+    if not modules:
+        return _result(False, False, "no crkwraith modules found")
+    missing = [name for name in modules if f"| `crkwraith/{name}` |" not in text]
+    if not missing:
+        return _result(True, False, "AGENTS layout already lists every module")
+    lines = text.splitlines()
+    last = max((i for i, line in enumerate(lines) if line.startswith("| `crkwraith/")), default=-1)
+    if last < 0:
+        return _result(False, False, "could not find crkwraith rows in AGENTS layout")
+    rows: list[str] = []
+    for name in missing:
+        module = root / "crkwraith" / name
+        summary = _docstring_summary(module)
+        if summary == f"tests for {module.stem}":
+            summary = f"module in crkwraith/{name}"
+        rows.append(f"| `crkwraith/{name}` | {summary} |")
+    new_text = "\n".join(lines[:last + 1] + rows + lines[last + 1:])
+    if text.endswith("\n"):
+        new_text += "\n"
+    detail = ", ".join(missing)
+    if dry:
+        return _result(True, True, f"would add AGENTS layout rows: {detail}")
+    _atomic_write(path, new_text)
+    return _result(True, True, f"added AGENTS layout rows: {detail}")
+
+
 def _act_sync_whats_new(root: Path, dry: bool) -> dict[str, Any]:
     init_v = _init_version(root)
     if not init_v:
@@ -2375,6 +2452,7 @@ _ACTIONS = {
     "fix_agent_docs": _act_fix_agent_docs,
     "sync_whats_new": _act_sync_whats_new,
     "fix_docs_links": _act_fix_docs_links,
+    "fix_agents_layout": _act_fix_agents_layout,
 }
 
 
@@ -2428,7 +2506,7 @@ def run_cycle(options: dict[str, Any] | None = None, root: Path | str | None = N
                             "until": entry.get("until") or ""})
         else:
             allowed.append(item)
-    chosen = allowed[0] if allowed else None
+    chosen = max(allowed, key=lambda item: item.get("priority", item["score"])) if allowed else None
     explored = bool(chosen and candidates and chosen["id"] != candidates[0]["id"])
     if dry:
         return {

@@ -405,15 +405,15 @@ def test_ui_check_covers_round_1108():
 
 
 def test_research_note_and_docs_for_1_108_0():
-    assert __version__ == "1.117.0"
-    assert 'version = "1.117.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.118.0"
+    assert 'version = "1.118.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 1.108.0" in changelog and "Find newer MuMu installs" in changelog
     assert "Settings only save while the instance is stopped" in changelog
     assert "Backup with macros, profiles and app settings" in changelog
     assert "Start all MuMu instances" in changelog
-    assert BUNDLED[0]["version"] == "1.117.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.117.0", "1.116.0", "1.115.0", "1.114.0"]
+    assert BUNDLED[0]["version"] == "1.118.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.118.0", "1.117.0", "1.116.0", "1.115.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.102.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -424,9 +424,9 @@ def test_research_note_and_docs_for_1_108_0():
                    "mumu.163.com/help/20240807/40912_1170006.html"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.117.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.118.0.exe" in readme
     assert "What 1.108.0 changes" in readme
     assert "docs/research/round-1.108.0.md" in readme
-    assert "1.117.0" in readme
+    assert "1.118.0" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "1.117.0" in agents
+    assert "1.118.0" in agents

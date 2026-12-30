@@ -1,4 +1,4 @@
-"""crk-wraith 1.117.0: repo agent learns faster with context rates, cooldowns and new checks."""
+"""crk-wraith 1.118.0: repo agent learns faster with context rates, cooldowns and new checks."""
 
 from __future__ import annotations
 
@@ -93,7 +93,7 @@ def _history_row(kind: str, context: str, ok: bool, ts: str = "2026-12-29T20:00:
 
 
 def _cycle_row(ts: str = "2026-12-29T20:00:00Z") -> dict:
-    return {"ts": ts, "version": "1.117.0", "checks_ok": 18, "checks_total": 18,
+    return {"ts": ts, "version": "1.118.0", "checks_ok": 19, "checks_total": 19,
             "tests_passed": 20, "tests_total": 20, "chosen": "", "result": "none", "skipped": 0}
 
 
@@ -249,7 +249,7 @@ def test_learn_persists_cooldown_and_validation(tmp_path):
 def test_run_cycle_explores_lower_ranked_when_top_blocked(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     pyproject = dst / "pyproject.toml"
-    pyproject.write_text(pyproject.read_text(encoding="utf-8").replace('version = "1.117.0"', 'version = "1.114.0"'),
+    pyproject.write_text(pyproject.read_text(encoding="utf-8").replace('version = "1.118.0"', 'version = "1.114.0"'),
                          encoding="utf-8")
     readme = dst / "README.md"
     readme.write_text(re.sub(r"tests-\d+%20passing", "tests-9999%20passing",
@@ -307,8 +307,8 @@ def test_cycles_recorded_when_nothing_to_do(tmp_path):
     saved = agent.load_memory(dst)
     assert len(saved["cycles"]) == 1
     cycle = saved["cycles"][0]
-    assert cycle["version"] == "1.117.0" and cycle["result"] == "none" and cycle["chosen"] == ""
-    assert cycle["checks_ok"] == cycle["checks_total"] == 18
+    assert cycle["version"] == "1.118.0" and cycle["result"] == "none" and cycle["chosen"] == ""
+    assert cycle["checks_ok"] == cycle["checks_total"] == 19
     assert saved["history"] == []
     dry = agent.run_cycle({"dry_run": True, "skip_ci": True, "skip_tests": True}, root=dst)
     assert dry["chosen"] is None
@@ -413,7 +413,7 @@ def test_changelog_style_check(tmp_path):
     assert _check(obs, "changelog_style")["ok"] is True
     path = dst / "CHANGELOG.md"
     original = path.read_text(encoding="utf-8")
-    heading = "## 1.117.0"
+    heading = "## 1.118.0"
     start = original.index(heading)
     end = original.index("\n## ", start + 1)
     section = original[start:end]
@@ -434,7 +434,7 @@ def test_changelog_style_check(tmp_path):
     assert check["ok"] is False and "long first sentences" in check["detail"]
     path.write_text(original.replace(section, ""), encoding="utf-8")
     check = _check(agent.observe(dst, {"skip_ci": True, "skip_tests": True}), "changelog_style")
-    assert check["ok"] is False and "has no 1.117.0 section" in check["detail"]
+    assert check["ok"] is False and "has no 1.118.0 section" in check["detail"]
     path.write_text(original, encoding="utf-8")
     assert _check(agent.observe(dst, {"skip_ci": True, "skip_tests": True}), "changelog_style")["ok"] is True
 
@@ -445,8 +445,8 @@ def test_observe_reports_elapsed_head_and_summary(tmp_path):
     assert isinstance(obs["elapsed_ms"], int) and obs["elapsed_ms"] >= 0
     assert set(obs["head"]) == {"branch", "head"}
     summary = obs["summary"]
-    assert summary["checks_total"] == len(obs["checks"]) == 18
-    assert summary["checks_ok"] == 18 and summary["failing"] == []
+    assert summary["checks_total"] == len(obs["checks"]) == 19
+    assert summary["checks_ok"] == 19 and summary["failing"] == []
     assert obs["errors"] == []
     manifest = dst / "presets" / "SHA256SUMS.txt"
     manifest.unlink()
@@ -503,7 +503,7 @@ def test_status_shows_confidence_contexts_and_cycle(tmp_path):
     mem = agent.apply_outcome(mem, cand, {"ok": False, "detail": "failed"}, ts="2026-12-29T20:02:30Z")
     other = {"kind": "fix_docs_index", "context": "docs/research", "score": 0.4}
     mem = agent.apply_outcome(mem, other, {"ok": True, "detail": "linked"}, ts="2026-12-29T20:03:00Z")
-    mem = agent.record_cycle(mem, {"version": "1.117.0", "checks": [{"ok": True}, {"ok": False}],
+    mem = agent.record_cycle(mem, {"version": "1.118.0", "checks": [{"ok": True}, {"ok": False}],
                                    "tests": {"passed": 2, "total": 3}}, cand,
                              {"ok": False, "detail": "failed"}, ts="2026-12-29T20:04:00Z", skipped=1)
     agent.save_memory(mem, root)
@@ -634,7 +634,7 @@ def test_committed_memory_is_valid_and_compact():
 
 def test_whats_new_bullets_for_1_115_0_are_short():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    entries = parse_changelog(changelog, max_versions=3, max_bullets=3)
+    entries = parse_changelog(changelog, max_versions=4, max_bullets=3)
     entry = next(e for e in entries if e["version"] == "1.115.0")
     assert len(entry["bullets"]) == 3
     for bullet in entry["bullets"]:
@@ -647,13 +647,13 @@ def test_whats_new_bullets_for_1_115_0_are_short():
 
 
 def test_research_note_and_docs_for_1_115_0():
-    assert __version__ == "1.117.0"
-    assert 'version = "1.117.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.118.0"
+    assert 'version = "1.118.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 1.117.0" in changelog
+    assert "## 1.118.0" in changelog
     assert "Agent learning" in changelog
-    assert BUNDLED[0]["version"] == "1.117.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.117.0", "1.116.0", "1.115.0", "1.114.0"]
+    assert BUNDLED[0]["version"] == "1.118.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.118.0", "1.117.0", "1.116.0", "1.115.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.108.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -664,15 +664,15 @@ def test_research_note_and_docs_for_1_115_0():
                    "docs.python.org/3/library/subprocess.html", "docs.python.org/3/library/datetime.html"):
         assert needle in text, needle
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    for needle in ("CRK-Wraith-Setup-1.117.0.exe", "What 1.114.0 changes", "What 1.115.0 changes",
+    for needle in ("CRK-Wraith-Setup-1.118.0.exe", "What 1.114.0 changes", "What 1.115.0 changes",
                    "docs/research/round-1.114.0.md", "docs/research/round-1.115.0.md",
                    "## Repo agent", "python -m crkwraith.agent run", "--skip-tests",
-                   ".agent/memory.json", "hit rate", "1.117.0"):
+                   ".agent/memory.json", "hit rate", "1.118.0"):
         assert needle in readme, needle
     inventory = agent.count_tests(ROOT)
     row = f"| `tests/test_round1115.py` | {inventory['files']['test_round1115.py']} |"
     assert row in readme
     assert f"{inventory['total']} tests across {agent._number_word(len(inventory['files']))} files" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    for needle in ("1.117.0", "crkwraith/agent.py", ".agent/memory.json", "python -m crkwraith.agent run"):
+    for needle in ("1.118.0", "crkwraith/agent.py", ".agent/memory.json", "python -m crkwraith.agent run"):
         assert needle in agents, needle

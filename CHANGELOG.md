@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.118.0 — 2026-12-30
+
+### Added
+
+- **Agent learning** — a UCB-style exploration bonus gives rarely tried actions a small priority boost, so the agent tries new fixes. The score formula stays `base * (0.25 + 0.75 * rate)`; only the cycle choice uses the priority field.
+- **Agent checks and actions** — new `agents_layout` check and safe `fix_agents_layout` action keep the `AGENTS.md` layout table complete. Every `crkwraith` module needs a row, and the fix adds missing rows from module docstrings.
+- **Tests** — `tests/test_round1118.py` (20 tests); 1204 tests across seventy-six files. Research note: [docs/research/round-1.118.0.md](docs/research/round-1.118.0.md).
+
+### Tests
+
+- `tests/test_round1118.py` adds 20 tests (1204 tests across seventy-six files): exploration bonus zero on empty memory, untried higher than tried, bounded value, priority fields, decide order, cycle exploration choice, dry-run exploration, agents layout check pass, missing module, fix action adds rows, honest failure, idempotency, dry-run, new candidate, real cycle fixing new drift, quiet cycle with 19 checks, committed memory, short what's new bullets, research note and docs.
+- Version pins move to 1.118.0; the bundled changelog adds 1.118.0 and drops 1.111.0 to stay at 12 entries (1.109.0 stays at index 7; 1.74.0 to 1.77.0 stay pinned).
+
 ## 1.117.0 — 2026-12-30
 
 ### Added

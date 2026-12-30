@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.118.0",
+        "date": "2026-12-30",
+        "bullets": [
+            "UCB-style exploration bonus gives rarely tried actions a small priority boost; score stays exact",
+            "new agents_layout check and fix_agents_layout action list every package module in AGENTS",
+            "19 repo checks and 1204 tests across seventy-six files",
+        ],
+    },
+    {
         "version": "1.117.0",
         "date": "2026-12-30",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "download any saved backup zip from the App card and import one back from a file",
             "import checks the zip with the same checks as restore, then saves it in the backups folder",
             "downloaded and imported backups follow the keep count and show up in the list",
-        ],
-    },
-    {
-        "version": "1.111.0",
-        "date": "2026-12-29",
-        "bullets": [
-            "backup keep: choose how many backup zips to keep (3, 5, 10 or 20) from the App card",
-            "the keep button cycles the count and saves it in the app settings",
-            "auto backup and save backup both prune to the chosen count",
         ],
     },
     {
