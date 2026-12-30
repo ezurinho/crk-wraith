@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.116.0",
+        "date": "2026-12-30",
+        "bullets": [
+            "adaptive recency weight after a two-result streak; requirements and agent docs checks with fix actions",
+            "saved smoke test result reused for six hours when the test files did not change",
+            "faster observe with 16 repo checks and 1164 tests across seventy-four files",
+        ],
+    },
+    {
         "version": "1.115.0",
         "date": "2026-12-30",
         "bullets": [
@@ -82,15 +91,6 @@ BUNDLED: list[dict] = [
             "simple mode shows only the essentials; advanced shows every control and stat",
             "run the routine on all running MuMu instances, one by one, from the Routine card",
             "auto backup: save a backup zip on close and once a day, keep the last 5, save backup button",
-        ],
-    },
-    {
-        "version": "1.108.0",
-        "date": "2026-12-23",
-        "bullets": [
-            "find newer MuMu installs: mumu-cli.exe, MuMu Player 12 and the registry path",
-            "settings only save while the instance is stopped: clear hint and stopped-instance low CPU rows",
-            "backup zip now carries macros, profiles and app settings; start all MuMu instances in one click",
         ],
     },
     {

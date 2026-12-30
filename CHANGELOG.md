@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.116.0 — 2026-12-30
+
+### Added
+
+- **Agent learning** — the recency weight rises from 0.35 to 0.55 after two same results, so streaks move the rate faster while mixed results keep the flat weight. The score stays `base * (0.25 + 0.75 * rate)` with the Laplace prior `(wins + 1) / (wins + losses + 2)`.
+- **Agent checks, actions and speed** — new requirements and agent docs checks plus safe fix actions. The requirements check compares `requirements.txt` with `pyproject.toml`, the agent docs check verifies the README Repo agent section and dashboard line, `fix_requirements` and `fix_agent_docs` repair the drift, and observe reuses a passing smoke result for six hours when the test files did not change.
+- **Tests** — `tests/test_round1116.py` (20 tests); 1164 tests across seventy-four files. Research note: [docs/research/round-1.116.0.md](docs/research/round-1.116.0.md).
+
+### Tests
+
+- `tests/test_round1116.py` adds 20 tests (1164 tests across seventy-four files): adaptive recency weight, dependency parsing, requirements clean, missing, mismatch and optional mismatch, fix_requirements idempotency, agent docs README section, missing CLI needle, dashboard line and honest failure, saved smoke reuse and invalidation, observe saving smoke, decide new candidates, real cycle fixing new drift, quiet cycle with 16 checks, agent route fields, committed memory, short what's new bullets, research note and docs.
+- Version pins move to 1.116.0; the bundled changelog adds 1.116.0 and drops 1.108.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.115.0 — 2026-12-30
 
 ### Added

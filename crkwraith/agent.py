@@ -38,9 +38,12 @@ COOLDOWN_S = 3600
 COOLDOWN_MAX_S = 86400
 RECENCY_WINDOW = 5
 RECENCY_WEIGHT = 0.35
+RECENCY_STREAK_WEIGHT = 0.55
+RECENCY_STREAK_MIN = 2
 RECENCY_MIN = 3
 CONTEXT_PRIOR = 2
 CONFIDENCE_PRIOR = 4
+SMOKE_MAX_AGE_S = 6 * 3600
 CREATE_NO_WINDOW = 0x08000000
 MEMORY_REL = Path(".agent") / "memory.json"
 LAST_TESTS_REL = Path(".agent") / "last-tests.json"
@@ -69,7 +72,41 @@ KIND_TITLES = {
     "refresh_checksums": "refresh preset checksums",
     "fix_gitignore": "fix gitignore",
     "compact_memory": "compact agent memory",
+    "fix_requirements": "fix requirements",
+    "fix_agent_docs": "fix agent docs",
 }
+
+AGENT_DOC_SECTION = """## Repo agent
+
+This repo has one small autonomous agent. It has no LLM and is not a chatbot.
+It runs the same loop as the other ezurinho repos:
+
+1. **Observe**: read the repo checks and the smoke test run.
+2. **Decide**: score the real actions with the learned success rate.
+3. **Act**: run the best action that is not blocked.
+4. **Learn**: save every result in `.agent/memory.json`.
+
+The dashboard sidebar shows one line from the saved memory:
+
+`agent: fix docs index \u00b7 hit rate 100% (4/4) \u00b7 0 blocked`
+
+```pwsh
+python -m crkwraith.agent run
+python -m crkwraith.agent status
+python -m crkwraith.agent reset-memory
+```
+
+`python agent.py run` is the same CLI. Memory file: `.agent/memory.json`
+(schema version 1).
+"""
+
+AGENT_DOC_LINE = (
+    '      <div class="agent-line" id="agentLine" data-state="idle" data-blocked="0" '
+    'title="Repo agent: last decision, hit rate and blocked actions">'
+    '<i class="agent-dot" aria-hidden="true"></i>'
+    '<span class="agent-text" id="agentText">'
+    'agent: nothing to do \u00b7 hit rate 0% (0/0) \u00b7 0 blocked</span></div>\n'
+)
 
 _VERSION_LINE_RE = re.compile(r'^__version__\s*=\s*["\']([^"\']+)["\']', re.M)
 _PROJECT_VERSION_RE = re.compile(r'(?m)^version\s*=\s*"([^"]+)"')
@@ -78,6 +115,7 @@ _MARKUP_RE = re.compile(r"[`*_]")
 _TEST_ROW_RE = re.compile(r"^\| `tests/([^`]+)` \| (\d+) \|(.*)$", re.M)
 _TEST_ROW_ANY_RE = re.compile(r"^\| `tests/[^`]+` \| \d+ \|.*$", re.M)
 _SHA_LINE_RE = re.compile(r"^([0-9a-f]{64})\s+\*?(.+)$")
+_REQ_LINE_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(.*)$")
 _SPANISH_CHARS = re.compile(r"[\u00bf\u00a1\u00f1\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc]", re.I)
 _SPANISH_WORD_SET = frozenset("""
 hola gracias espanol configuracion informacion busqueda tambien aqui asi esta estan pero porque
@@ -511,20 +549,38 @@ def context_rate(kind: str, context: str, memory: dict[str, Any] | None = None) 
     return laplace_rate(stat["wins"], stat["losses"])
 
 
-def _recent_rate(history: list[dict[str, Any]], kind: str, context: str | None = None) -> float | None:
+def _recent_rows(history: list[dict[str, Any]], kind: str, context: str | None = None) -> list[dict[str, Any]]:
     rows = [item for item in history
             if item.get("kind") == kind and (context is None or item.get("context") == context)]
     if len(rows) < RECENCY_MIN and context is not None:
         rows = [item for item in history if item.get("kind") == kind]
-    rows = rows[-RECENCY_WINDOW:]
+    return rows[-RECENCY_WINDOW:]
+
+
+def _recent_rate(history: list[dict[str, Any]], kind: str, context: str | None = None) -> float | None:
+    rows = _recent_rows(history, kind, context)
     if len(rows) < RECENCY_MIN:
         return None
     wins = sum(1 for item in rows if item.get("ok"))
     return laplace_rate(wins, len(rows) - wins)
 
 
+def recency_weight(history: list[dict[str, Any]], kind: str, context: str | None = None) -> float:
+    """Weight of the recent rate: stronger when the newest results form a win or loss streak."""
+    rows = _recent_rows(history, kind, context)
+    if len(rows) < RECENCY_MIN:
+        return RECENCY_WEIGHT
+    tail = 1
+    last_ok = bool(rows[-1].get("ok"))
+    for item in reversed(rows[:-1]):
+        if bool(item.get("ok")) != last_ok:
+            break
+        tail += 1
+    return RECENCY_STREAK_WEIGHT if tail >= RECENCY_STREAK_MIN else RECENCY_WEIGHT
+
+
 def rate(kind: str, memory: dict[str, Any] | None = None, context: str | None = None) -> float:
-    """Learned success rate: Laplace prior, context blend and a recency-weighted push."""
+    """Learned success rate: Laplace prior, context blend and an adaptive recency push."""
     mem = sanitize_memory(memory) if memory is not None else empty_memory()
     stat = mem["stats"].get(kind) or {}
     wins = _count(stat.get("wins"))
@@ -538,7 +594,8 @@ def rate(kind: str, memory: dict[str, Any] | None = None, context: str | None = 
             effective = weight * ctx_rate + (1 - weight) * effective
     recent = _recent_rate(mem["history"], kind, context)
     if recent is not None:
-        effective = (1 - RECENCY_WEIGHT) * effective + RECENCY_WEIGHT * recent
+        weight = recency_weight(mem["history"], kind, context)
+        effective = (1 - weight) * effective + weight * recent
     return max(0.0, min(1.0, effective))
 
 
@@ -929,14 +986,41 @@ def _saved_tests(root: Path, inventory: dict[str, Any]) -> dict[str, Any] | None
         return None
     if not isinstance(raw, dict):
         return None
-    if raw.get("files") != inventory["files"] or _count(raw.get("total")) != inventory["total"]:
+    if raw.get("files") != inventory["files"]:
         return None
     for field in ("passed", "failed", "skipped"):
         if not isinstance(raw.get(field), int):
             return None
+    fingerprint = _tests_fingerprint(root)
+    source = str(raw.get("source") or "full")
+    if source == "smoke":
+        if raw.get("inventory_total") != inventory["total"] or raw.get("failed") != 0:
+            return None
+        if raw.get("fingerprint") != fingerprint:
+            return None
+        saved_at = _parse_ts(raw.get("ts"))
+        if saved_at is None or (datetime.now(UTC) - saved_at).total_seconds() > SMOKE_MAX_AGE_S:
+            return None
+        return {"total": raw["total"], "passed": raw["passed"], "failed": raw["failed"],
+                "skipped": raw["skipped"], "command": "python -m pytest -q " + " ".join(SMOKE_TESTS),
+                "source": "saved-smoke", "errors": raw.get("errors") if isinstance(raw.get("errors"), list) else []}
+    if _count(raw.get("total")) != inventory["total"]:
+        return None
+    if raw.get("fingerprint") and raw.get("fingerprint") != fingerprint:
+        return None
     return {"total": raw["total"], "passed": raw["passed"], "failed": raw["failed"],
             "skipped": raw["skipped"], "command": "python -m pytest -q", "source": "saved",
             "errors": raw.get("errors") if isinstance(raw.get("errors"), list) else []}
+
+
+def _save_tests_result(root: Path, inventory: dict[str, Any], result: dict[str, Any], source: str) -> None:
+    saved = {key: result.get(key) for key in ("total", "passed", "failed", "skipped", "errors")}
+    saved["files"] = inventory["files"]
+    saved["inventory_total"] = inventory["total"]
+    saved["source"] = source
+    saved["fingerprint"] = _tests_fingerprint(root)
+    saved["ts"] = _now_iso()
+    _atomic_write(root / LAST_TESTS_REL, json.dumps(saved, indent=2) + "\n")
 
 
 def _observe_tests(root: Path, inventory: dict[str, Any], options: dict[str, Any],
@@ -948,16 +1032,15 @@ def _observe_tests(root: Path, inventory: dict[str, Any], options: dict[str, Any
         result = _run_pytest(root, [], timeout=900)
         result["source"] = "full"
         if not dry_run and result.get("passed", 0) + result.get("failed", 0) + result.get("skipped", 0) > 0:
-            saved = {key: result.get(key) for key in ("total", "passed", "failed", "skipped", "errors")}
-            saved["files"] = inventory["files"]
-            saved["ts"] = _now_iso()
-            _atomic_write(root / LAST_TESTS_REL, json.dumps(saved, indent=2) + "\n")
+            _save_tests_result(root, inventory, result, "full")
         return result
     saved = _saved_tests(root, inventory)
     if saved is not None:
         return saved
     result = _run_pytest(root, list(SMOKE_TESTS), timeout=180)
     result["source"] = "smoke"
+    if not dry_run and result.get("failed", 0) == 0 and result.get("passed", 0) > 0 and not result.get("error"):
+        _save_tests_result(root, inventory, result, "smoke")
     return result
 
 
@@ -1000,6 +1083,88 @@ def _deps_signal(root: Path) -> dict[str, int]:
         if isinstance(item, str) and "==" in item:
             pinned += 1
     return {"missing": missing, "outdated": 0, "pinned": pinned}
+
+
+def _normalize_dep_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", str(name or "").strip().lower())
+
+
+def _split_dep(text: str) -> tuple[str, str]:
+    clean = str(text or "").split("#", 1)[0].strip()
+    if not clean or clean.startswith("-"):
+        return "", ""
+    base = clean.split(";", 1)[0].strip()
+    match = _REQ_LINE_RE.match(base)
+    if not match:
+        return "", ""
+    return _normalize_dep_name(match.group(1)), match.group(2).strip()
+
+
+def _pyproject_deps(root: Path) -> tuple[dict[str, str], dict[str, str], str]:
+    data, err = _load_pyproject(root)
+    if err:
+        return {}, {}, err
+    project = data.get("project") if isinstance(data.get("project"), dict) else {}
+    runtime: dict[str, str] = {}
+    for item in project.get("dependencies") or []:
+        if isinstance(item, str):
+            name, spec = _split_dep(item)
+            if name:
+                runtime[name] = spec
+    optional: dict[str, str] = {}
+    groups = project.get("optional-dependencies")
+    if isinstance(groups, dict):
+        for group in groups.values():
+            if not isinstance(group, list):
+                continue
+            for item in group:
+                if isinstance(item, str):
+                    name, spec = _split_dep(item)
+                    if name:
+                        optional[name] = spec
+    return runtime, optional, ""
+
+
+def _requirements_check(root: Path) -> tuple[bool, str]:
+    path = root / "requirements.txt"
+    if not path.is_file():
+        return False, "requirements.txt is missing"
+    runtime, optional, err = _pyproject_deps(root)
+    if err:
+        return False, err
+    if not runtime:
+        return False, "pyproject has no runtime dependencies"
+    req: dict[str, str] = {}
+    for line in _read(path).splitlines():
+        name, spec = _split_dep(line)
+        if name:
+            req[name] = spec
+    issues: list[str] = []
+    for name in sorted(runtime):
+        if name not in req:
+            issues.append(f"missing {name}")
+        elif req[name] != runtime[name]:
+            issues.append(f"{name} {req[name] or '(any)'} != {runtime[name] or '(any)'}")
+    for name in sorted(optional):
+        if name in req and req[name] != optional[name]:
+            issues.append(f"{name} {req[name] or '(any)'} != {optional[name] or '(any)'}")
+    if issues:
+        return False, "; ".join(issues[:6])
+    matched = len(runtime) + sum(1 for name in optional if name in req)
+    return True, f"requirements.txt matches {matched} pyproject dependencies"
+
+
+def _tests_fingerprint(root: Path) -> str:
+    digest = hashlib.sha256()
+    folder = root / "tests"
+    if folder.is_dir():
+        for path in sorted(folder.glob("test_*.py")):
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            digest.update(f"{path.name}:{stat.st_size}:{stat.st_mtime_ns}\n".encode())
+    return digest.hexdigest()[:16]
 
 
 def _git_head(root: Path) -> dict[str, str]:
@@ -1189,6 +1354,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
             py_issues.append("dependencies are empty")
     pyproject_check_ok = not py_issues
     pyproject_detail = "pyproject is valid and matches the package" if pyproject_check_ok else "; ".join(py_issues)
+    requirements_ok, requirements_detail = _requirements_check(base)
 
     # -- README and AGENTS truth --
     truth_issues: list[str] = []
@@ -1360,6 +1526,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
     checks = [
         _check("version_sync", version_ok, version_detail),
         _check("pyproject", pyproject_check_ok, pyproject_detail),
+        _check("requirements", requirements_ok, requirements_detail),
         _check("readme_truth", truth_ok, truth_detail),
         _check("docs_index", docs_ok, docs_detail),
         _check("tests", tests_ok, tests_detail),
@@ -1495,6 +1662,15 @@ def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = N
     if item:
         add("fix_gitignore", ".gitignore", 0.6, item.get("detail") or "gitignore is missing patterns",
             "gitignore lists build output, test cache and agent temp files")
+    item = failed("requirements")
+    if item:
+        add("fix_requirements", "requirements.txt", 0.72,
+            item.get("detail") or "requirements.txt is out of sync with pyproject.toml",
+            "requirements.txt matches pyproject dependencies")
+    item = failed("agent_docs")
+    if item:
+        add("fix_agent_docs", "agent_docs", 0.65, item.get("detail") or "agent docs are incomplete",
+            "README Repo agent section and dashboard line are present")
     candidates.sort(key=lambda c: (-c["score"], -c["base"], c["kind"], c["context"]))
     return candidates
 
@@ -1814,6 +1990,98 @@ def _act_compact_memory(root: Path, dry: bool) -> dict[str, Any]:
     return _result(True, True, "memory compacted: " + detail)
 
 
+def _act_fix_requirements(root: Path, dry: bool) -> dict[str, Any]:
+    runtime, optional, err = _pyproject_deps(root)
+    if err:
+        return _result(False, False, err)
+    if not runtime:
+        return _result(False, False, "pyproject has no runtime dependencies")
+    path = root / "requirements.txt"
+    text = _read(path) if path.is_file() else ""
+    wanted = {**optional, **runtime}
+    out: list[str] = []
+    seen: set[str] = set()
+    changes: list[str] = []
+    for line in text.splitlines():
+        name, spec = _split_dep(line)
+        if not name or name not in wanted:
+            out.append(line)
+            continue
+        seen.add(name)
+        if spec == wanted[name]:
+            out.append(line)
+            continue
+        clean, hash_sep, comment = line.partition("#")
+        marker = ";" + clean.split(";", 1)[1] if ";" in clean else ""
+        new_line = f"{name}{wanted[name]}{marker}"
+        if hash_sep:
+            new_line += "  #" + comment
+        out.append(new_line)
+        changes.append(f"{name} {spec or '(any)'} -> {wanted[name] or '(any)'}")
+    for name in sorted(runtime):
+        if name not in seen:
+            out.append(f"{name}{runtime[name]}")
+            changes.append(f"add {name}{runtime[name]}")
+    if not changes:
+        return _result(True, False, "requirements.txt already matches pyproject")
+    new_text = "\n".join(out) + ("\n" if out else "")
+    detail = ", ".join(changes)
+    if dry:
+        return _result(True, True, "would update requirements.txt: " + detail)
+    _atomic_write(path, new_text)
+    return _result(True, True, "requirements.txt updated: " + detail)
+
+
+def _act_fix_agent_docs(root: Path, dry: bool) -> dict[str, Any]:
+    readme_path = root / "README.md"
+    html_path = root / "web" / "index.html"
+    readme = _read(readme_path)
+    html = _read(html_path)
+    notes: list[str] = []
+    new_readme = readme
+    needles = ("## Repo agent", "python -m crkwraith.agent run", ".agent/memory.json", "hit rate")
+    missing = [needle for needle in needles if needle not in readme]
+    if missing:
+        if "## Repo agent" not in readme:
+            if new_readme and not new_readme.endswith("\n"):
+                new_readme += "\n"
+            if new_readme:
+                new_readme += "\n"
+            new_readme += AGENT_DOC_SECTION
+            notes.append("README Repo agent section")
+        else:
+            additions: list[str] = []
+            if "python -m crkwraith.agent run" in missing:
+                additions.append("```pwsh\npython -m crkwraith.agent run\n```")
+            if ".agent/memory.json" in missing:
+                additions.append("Memory file: `.agent/memory.json`.")
+            if "hit rate" in missing:
+                additions.append("The report line shows the hit rate and blocked count.")
+            if additions:
+                if new_readme and not new_readme.endswith("\n"):
+                    new_readme += "\n"
+                new_readme += "\n" + "\n".join(additions) + "\n"
+                notes.append("README agent docs lines")
+    new_html = html
+    if 'id="agentLine"' not in html:
+        lines = html.splitlines(keepends=True)
+        anchor = next((i for i, line in enumerate(lines) if 'id="verLine"' in line), -1)
+        if anchor < 0:
+            return _result(False, False, "could not find verLine in web/index.html to add the agent line")
+        lines.insert(anchor + 1, AGENT_DOC_LINE)
+        new_html = "".join(lines)
+        notes.append("dashboard agent line")
+    if new_readme == readme and new_html == html:
+        return _result(True, False, "agent docs already complete")
+    if dry:
+        return _result(True, True, "would add " + ", ".join(notes))
+    if new_readme != readme:
+        _atomic_write(readme_path, new_readme)
+    if new_html != html:
+        _atomic_write(html_path, new_html)
+    return _result(True, True, "added " + ", ".join(notes))
+
+
 _ACTIONS = {
     "repair_memory": _act_repair_memory,
     "sync_pyproject_version": _act_sync_pyproject_version,
@@ -1824,6 +2092,8 @@ _ACTIONS = {
     "refresh_checksums": _act_refresh_checksums,
     "fix_gitignore": _act_fix_gitignore,
     "compact_memory": _act_compact_memory,
+    "fix_requirements": _act_fix_requirements,
+    "fix_agent_docs": _act_fix_agent_docs,
 }
 
 
