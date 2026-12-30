@@ -1,4 +1,4 @@
-"""crk-wraith 1.116.0: backup keep setting in the App card."""
+"""crk-wraith 1.117.0: backup keep setting in the App card."""
 
 from __future__ import annotations
 
@@ -129,13 +129,13 @@ def test_app_card_has_the_keep_button_and_wiring():
 
 
 def test_research_note_and_docs_for_1_111_0():
-    assert __version__ == "1.116.0"
-    assert 'version = "1.116.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.117.0"
+    assert 'version = "1.117.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 1.116.0" in changelog
+    assert "## 1.117.0" in changelog
     assert "Backup keep" in changelog
-    assert BUNDLED[0]["version"] == "1.116.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.116.0", "1.115.0", "1.114.0", "1.113.0"]
+    assert BUNDLED[0]["version"] == "1.117.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.117.0", "1.116.0", "1.115.0", "1.114.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.104.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)

@@ -34,6 +34,7 @@ MEMORY_VERSION = 1
 HISTORY_MAX = 200
 CYCLES_MAX = 50
 BLOCK_AFTER = 2
+PROVEN_BLOCK_AFTER = 3
 COOLDOWN_S = 3600
 COOLDOWN_MAX_S = 86400
 RECENCY_WINDOW = 5
@@ -74,6 +75,8 @@ KIND_TITLES = {
     "compact_memory": "compact agent memory",
     "fix_requirements": "fix requirements",
     "fix_agent_docs": "fix agent docs",
+    "sync_whats_new": "sync what's new",
+    "fix_docs_links": "fix docs links",
 }
 
 AGENT_DOC_SECTION = """## Repo agent
@@ -116,6 +119,8 @@ _TEST_ROW_RE = re.compile(r"^\| `tests/([^`]+)` \| (\d+) \|(.*)$", re.M)
 _TEST_ROW_ANY_RE = re.compile(r"^\| `tests/[^`]+` \| \d+ \|.*$", re.M)
 _SHA_LINE_RE = re.compile(r"^([0-9a-f]{64})\s+\*?(.+)$")
 _REQ_LINE_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(.*)$")
+_MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\n]+)\)")
+_MD_EXTERNAL_PREFIXES = ("#", "http://", "https://", "mailto:", "drive://", "data:", "//")
 _SPANISH_CHARS = re.compile(r"[\u00bf\u00a1\u00f1\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc]", re.I)
 _SPANISH_WORD_SET = frozenset("""
 hola gracias espanol configuracion informacion busqueda tambien aqui asi esta estan pero porque
@@ -700,10 +705,12 @@ def apply_outcome(memory: dict[str, Any], candidate: dict[str, Any], result: dic
             failures = max(entry["failures"] + 1, new_streak)
             entry["failures"] = failures
             entry["until"] = _iso(at_dt + timedelta(seconds=cooldown_for(failures, cooldown_s)))
-        elif new_streak >= BLOCK_AFTER:
-            until = _iso(at_dt + timedelta(seconds=cooldown_for(new_streak, cooldown_s)))
-            mem["blocked"].append({"kind": kind, "context": context, "failures": new_streak,
-                                   "since": at, "until": until})
+        else:
+            threshold = PROVEN_BLOCK_AFTER if _count(prev_ctx.get("wins")) > 0 else BLOCK_AFTER
+            if new_streak >= threshold:
+                until = _iso(at_dt + timedelta(seconds=cooldown_for(new_streak, cooldown_s)))
+                mem["blocked"].append({"kind": kind, "context": context, "failures": new_streak,
+                                       "since": at, "until": until})
     return mem
 
 
@@ -1013,6 +1020,31 @@ def _saved_tests(root: Path, inventory: dict[str, Any]) -> dict[str, Any] | None
             "errors": raw.get("errors") if isinstance(raw.get("errors"), list) else []}
 
 
+def _saved_inventory(root: Path) -> dict[str, Any] | None:
+    """Reuse the test inventory saved with the last test run when the test files did not change."""
+    path = root / LAST_TESTS_REL
+    if not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    files = raw.get("files")
+    total = raw.get("inventory_total")
+    if not isinstance(files, dict) or not files or isinstance(total, bool) or not isinstance(total, int):
+        return None
+    if any(not isinstance(name, str) or not name or isinstance(count, bool) or not isinstance(count, int)
+           or count < 0 for name, count in files.items()):
+        return None
+    if sum(files.values()) != total:
+        return None
+    if raw.get("fingerprint") != _tests_fingerprint(root):
+        return None
+    return {"total": total, "files": dict(files), "source": "saved"}
+
+
 def _save_tests_result(root: Path, inventory: dict[str, Any], result: dict[str, Any], source: str) -> None:
     saved = {key: result.get(key) for key in ("total", "passed", "failed", "skipped", "errors")}
     saved["files"] = inventory["files"]
@@ -1286,6 +1318,119 @@ def _changelog_style(root: Path, version: str) -> tuple[bool, str]:
     return True, f"{version} has {len(bullets)} short bullets and a Tests bullet"
 
 
+def _changelog_raw_bullets(root: Path, version: str) -> list[str]:
+    changelog = _read(root / "CHANGELOG.md")
+    if not version or not re.search(rf"^## {re.escape(version)}\b", changelog, re.M):
+        return []
+    match = re.search(rf"^## {re.escape(version)}\b.*?(?=^## |\Z)", changelog, re.M | re.S)
+    section = match.group(0) if match else ""
+    bullets: list[str] = []
+    for line in section.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("###") and bullets:
+            break
+        if stripped.startswith("- "):
+            bullet = stripped[2:].strip()
+            if bullet:
+                bullets.append(bullet)
+    return bullets
+
+
+def _normalize_bullet(text: str) -> str:
+    return re.sub(r"\s+", " ", _MARKUP_RE.sub("", str(text or ""))).strip()
+
+
+def _readme_whats_new_bullets(readme: str, version: str) -> list[str] | None:
+    heading = f"## What {version} changes"
+    lines = readme.splitlines()
+    index = next((i for i, line in enumerate(lines) if line.strip() == heading), -1)
+    if index < 0:
+        return None
+    bullets: list[str] = []
+    for line in lines[index + 1:]:
+        if line.startswith("## "):
+            break
+        stripped = line.strip()
+        if stripped.startswith("- "):
+            bullets.append(stripped[2:].strip())
+    return bullets
+
+
+def _whats_new_check(root: Path, version: str) -> tuple[bool, str]:
+    changelog = _read(root / "CHANGELOG.md")
+    if not version or not re.search(rf"^## {re.escape(version)}\b", changelog, re.M):
+        return False, f"CHANGELOG has no {version or 'current'} section"
+    expected = _changelog_raw_bullets(root, version)[:3]
+    if not expected:
+        return False, f"CHANGELOG {version} has no bullets"
+    actual = _readme_whats_new_bullets(_read(root / "README.md"), version)
+    if actual is None:
+        return False, f"README has no What {version} changes section"
+    if [_normalize_bullet(b) for b in actual] != [_normalize_bullet(b) for b in expected]:
+        return False, f"README What {version} changes does not match CHANGELOG"
+    return True, f"README What {version} changes matches {len(expected)} CHANGELOG bullets"
+
+
+def _fence_step(line: str, in_fence: bool) -> tuple[bool, bool]:
+    stripped = line.strip()
+    if stripped.startswith("```") or stripped.startswith("~~~"):
+        if not in_fence:
+            return True, True
+        if stripped in ("```", "~~~"):
+            return True, False
+        return True, True
+    return False, in_fence
+
+
+def _iter_local_links(text: str):
+    in_fence = False
+    for number, line in enumerate(text.splitlines(), 1):
+        fence_line, in_fence = _fence_step(line, in_fence)
+        if fence_line or in_fence:
+            continue
+        for match in _MD_LINK_RE.finditer(line):
+            raw = match.group(1).strip()
+            if not raw or raw.startswith(_MD_EXTERNAL_PREFIXES):
+                continue
+            parts = raw.split(None, 1)
+            path_part = parts[0].strip("<>")
+            suffix = (" " + parts[1]) if len(parts) > 1 else ""
+            target = path_part.split("#", 1)[0].split("?", 1)[0]
+            if not target:
+                continue
+            yield {"line": number, "raw": raw, "path": path_part, "target": target, "suffix": suffix}
+
+
+def _markdown_files(root: Path) -> list[Path]:
+    files: list[Path] = []
+    for name in ("README.md", "AGENTS.md", "CHANGELOG.md"):
+        path = root / name
+        if path.is_file():
+            files.append(path)
+    docs = root / "docs"
+    if docs.is_dir():
+        files.extend(sorted(docs.glob("*.md")))
+        research = docs / "research"
+        if research.is_dir():
+            files.extend(sorted(research.glob("round-*.md")))
+    return files
+
+
+def _docs_links_check(root: Path) -> tuple[bool, str]:
+    files = _markdown_files(root)
+    total = 0
+    broken: list[str] = []
+    for path in files:
+        rel = path.relative_to(root).as_posix()
+        for link in _iter_local_links(_read(path)):
+            total += 1
+            if not (path.parent / link["target"]).exists():
+                broken.append(f"{rel}: {link['raw']}")
+    if broken:
+        return False, "broken links: " + "; ".join(broken[:5])
+    return True, f"all {total} local markdown links resolve in {len(files)} files"
+
+
 # --------------------------------------------------------------------------- #
 # observe
 # --------------------------------------------------------------------------- #
@@ -1305,7 +1450,12 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
     changelog = _read(base / "CHANGELOG.md")
     agents = _read(base / "AGENTS.md")
     bundled_v = _bundled_version(base)
-    inventory = count_tests(base)
+    cached_inventory = _saved_inventory(base)
+    if cached_inventory is not None:
+        inventory = cached_inventory
+    else:
+        inventory = count_tests(base)
+        inventory["source"] = "scan"
     total = inventory["total"]
     file_count = len(inventory["files"])
     word = _number_word(file_count)
@@ -1404,6 +1554,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
     docs_ok = not docs_issues
     docs_detail = (f"{len(notes)} research notes linked, current note present"
                    if docs_ok else "; ".join(docs_issues))
+    whats_new_ok, whats_new_detail = _whats_new_check(base, init_v)
 
     # -- tests --
     tests = _observe_tests(base, inventory, opts, dry_run)
@@ -1429,6 +1580,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
     english_ok = not english_hits
     english_detail = (f"no Spanish leftovers in {scanned} files" if english_ok
                       else f"{len(english_hits)} hits: " + "; ".join(english_hits[:4]))
+    docs_links_ok, docs_links_detail = _docs_links_check(base)
 
     # -- preset checksums --
     expected = _expected_checksums(base)
@@ -1529,8 +1681,10 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
         _check("requirements", requirements_ok, requirements_detail),
         _check("readme_truth", truth_ok, truth_detail),
         _check("docs_index", docs_ok, docs_detail),
+        _check("whats_new", whats_new_ok, whats_new_detail),
         _check("tests", tests_ok, tests_detail),
         _check("english", english_ok, english_detail),
+        _check("docs_links", docs_links_ok, docs_links_detail),
         _check("checksums", checksums_ok, checksums_detail),
         _check("memory_valid", memory_ok, memory_detail),
         _check("memory_health", memory_health_ok, memory_health_detail),
@@ -1589,7 +1743,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
             "bundled_ok": bundled_ok,
             "changelog_ok": changelog_ok,
         },
-        "inventory": {"total": total, "files": file_count},
+        "inventory": {"total": total, "files": file_count, "source": str(inventory.get("source") or "scan")},
     }
 
 
@@ -1653,6 +1807,10 @@ def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = N
     if item:
         add("fix_docs_index", "docs/research", 0.7, item.get("detail") or "docs index is incomplete",
             "every research note is linked from README and the current note is present")
+    item = failed("whats_new")
+    if item:
+        add("sync_whats_new", "README.md", 0.68, item.get("detail") or "README what's new section is stale",
+            "README What's new bullets match CHANGELOG")
     item = failed("checksums")
     if item:
         add("refresh_checksums", "presets/SHA256SUMS.txt", 0.75,
@@ -1671,6 +1829,10 @@ def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = N
     if item:
         add("fix_agent_docs", "agent_docs", 0.65, item.get("detail") or "agent docs are incomplete",
             "README Repo agent section and dashboard line are present")
+    item = failed("docs_links")
+    if item:
+        add("fix_docs_links", "docs_links", 0.62, item.get("detail") or "local markdown links are broken",
+            "every local markdown link resolves")
     candidates.sort(key=lambda c: (-c["score"], -c["base"], c["kind"], c["context"]))
     return candidates
 
@@ -2082,6 +2244,123 @@ def _act_fix_agent_docs(root: Path, dry: bool) -> dict[str, Any]:
     return _result(True, True, "added " + ", ".join(notes))
 
 
+def _act_sync_whats_new(root: Path, dry: bool) -> dict[str, Any]:
+    init_v = _init_version(root)
+    if not init_v:
+        return _result(False, False, "crkwraith/__init__.py has no __version__")
+    expected = _changelog_raw_bullets(root, init_v)[:3]
+    if not expected:
+        return _result(False, False, f"CHANGELOG has no {init_v} bullets")
+    path = root / "README.md"
+    readme = _read(path)
+    if not readme:
+        return _result(False, False, "README.md is missing")
+    heading = f"## What {init_v} changes"
+    lines = readme.splitlines()
+    index = next((i for i, line in enumerate(lines) if line.strip() == heading), -1)
+    new_bullets = [f"- {bullet}" for bullet in expected]
+    if index >= 0:
+        end = next((i for i in range(index + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+        block = lines[index + 1:end]
+        positions = [i for i, line in enumerate(block) if line.strip().startswith("- ")]
+        if positions:
+            first, last = positions[0], positions[-1]
+            block = block[:first] + new_bullets + block[last + 1:]
+        else:
+            block = [""] + new_bullets + ([""] if block else [])
+        new_lines = lines[:index + 1] + block + lines[end:]
+    else:
+        section = [heading, "", *new_bullets, ""]
+        insert_at = next((i for i, line in enumerate(lines) if line.startswith("## What ")), -1)
+        if insert_at >= 0:
+            new_lines = lines[:insert_at] + section + lines[insert_at:]
+        else:
+            while lines and not lines[-1].strip():
+                lines.pop()
+            new_lines = [*lines, "", *section]
+    new_readme = "\n".join(new_lines).rstrip("\n") + "\n"
+    if new_readme == readme:
+        return _result(True, False, f"README What {init_v} changes already matches CHANGELOG")
+    if dry:
+        return _result(True, True, f"would sync README What {init_v} changes from CHANGELOG")
+    _atomic_write(path, new_readme)
+    return _result(True, True, f"synced README What {init_v} changes from CHANGELOG")
+
+
+def _docs_basename_index(root: Path) -> dict[str, list[Path]]:
+    index: dict[str, list[Path]] = {}
+    skip = {".git", "build", "dist", "node_modules", "__pycache__", ".venv", ".pytest_cache", ".agent"}
+    for current, dirs, files in os.walk(root):
+        dirs[:] = [name for name in dirs if name not in skip]
+        for name in files:
+            index.setdefault(name, []).append(Path(current) / name)
+    return index
+
+
+def _rewrite_docs_links(text: str, path: Path, root: Path, index: dict[str, list[Path]],
+                        fixed: list[str], unresolved: list[str]) -> str:
+    def replace_link(match: re.Match[str]) -> str:
+        raw = match.group(1).strip()
+        if not raw or raw.startswith(_MD_EXTERNAL_PREFIXES):
+            return match.group(0)
+        parts = raw.split(None, 1)
+        path_part = parts[0].strip("<>")
+        suffix = (" " + parts[1]) if len(parts) > 1 else ""
+        if not path_part or path_part.startswith("#"):
+            return match.group(0)
+        base_target, sep, fragment = path_part.partition("#")
+        target_path, qsep, query = base_target.partition("?")
+        if not target_path or (path.parent / target_path).exists():
+            return match.group(0)
+        candidates = index.get(Path(target_path).name, [])
+        rel_path = path.relative_to(root).as_posix()
+        if len(candidates) != 1:
+            unresolved.append(f"{rel_path}: {raw}")
+            return match.group(0)
+        rel = os.path.relpath(candidates[0], path.parent).replace("\\", "/")
+        new_path_part = rel + (qsep + query) + (sep + fragment)
+        fixed.append(f"{rel_path}: {path_part} -> {new_path_part}")
+        whole = match.group(0)
+        start = match.start(1) - match.start(0)
+        end = match.end(1) - match.start(0)
+        return whole[:start] + new_path_part + suffix + whole[end:]
+
+    out: list[str] = []
+    in_fence = False
+    for line in text.splitlines(keepends=True):
+        fence_line, in_fence = _fence_step(line, in_fence)
+        if fence_line or in_fence:
+            out.append(line)
+            continue
+        out.append(_MD_LINK_RE.sub(replace_link, line))
+    return "".join(out)
+
+
+def _act_fix_docs_links(root: Path, dry: bool) -> dict[str, Any]:
+    files = _markdown_files(root)
+    if not files:
+        return _result(False, False, "no markdown files found")
+    index = _docs_basename_index(root)
+    changed: dict[Path, str] = {}
+    fixed: list[str] = []
+    unresolved: list[str] = []
+    for path in files:
+        original = _read(path)
+        updated = _rewrite_docs_links(original, path, root, index, fixed, unresolved)
+        if updated != original:
+            changed[path] = updated
+    if unresolved:
+        return _result(False, False, "could not fix links: " + "; ".join(unresolved[:5]))
+    if not changed:
+        return _result(True, False, "all local markdown links already resolve")
+    detail = f"{len(fixed)} link(s): " + "; ".join(fixed[:5])
+    if dry:
+        return _result(True, True, "would fix " + detail)
+    for path, text in changed.items():
+        _atomic_write(path, text)
+    return _result(True, True, "fixed " + detail)
+
+
 _ACTIONS = {
     "repair_memory": _act_repair_memory,
     "sync_pyproject_version": _act_sync_pyproject_version,
@@ -2094,6 +2373,8 @@ _ACTIONS = {
     "compact_memory": _act_compact_memory,
     "fix_requirements": _act_fix_requirements,
     "fix_agent_docs": _act_fix_agent_docs,
+    "sync_whats_new": _act_sync_whats_new,
+    "fix_docs_links": _act_fix_docs_links,
 }
 
 

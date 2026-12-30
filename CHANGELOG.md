@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.117.0 — 2026-12-30
+
+### Added
+
+- **Agent learning** — a pair that has won before now needs three failures in a row to block, while a fresh pair still blocks after two. The score formula and cooldown stay the same, so a proven action gets one extra chance and a win still resets the streak.
+- **Agent checks, actions and speed** — new `whats_new` and `docs_links` checks with safe `sync_whats_new` and `fix_docs_links` actions. Observe now reuses the saved test inventory when the test files did not change, so a cycle skips the test scan.
+- **Tests** — `tests/test_round1117.py` (20 tests); 1184 tests across seventy-five files. Research note: [docs/research/round-1.117.0.md](docs/research/round-1.117.0.md).
+
+### Tests
+
+- `tests/test_round1117.py` adds 20 tests (1184 tests across seventy-five files): proven pair block threshold, fresh pair threshold, what's new check pass, mismatch and missing section, sync_whats_new repair and idempotency, docs links check and repair, honest failure, saved inventory reuse and invalidation, new candidates, real cycle fixing new drift, quiet cycle with 18 checks, committed memory, short what's new bullets, research note and docs, external link skipping.
+- Version pins move to 1.117.0; the bundled changelog adds 1.117.0 and drops 1.110.0 to stay at 12 entries (1.109.0 stays at index 7; 1.74.0 to 1.77.0 stay pinned).
+
 ## 1.116.0 — 2026-12-30
 
 ### Added

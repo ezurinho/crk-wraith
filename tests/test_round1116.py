@@ -1,4 +1,4 @@
-"""crk-wraith 1.116.0: repo agent adaptive recency, requirements check, agent docs fix and smoke cache."""
+"""crk-wraith 1.117.0: repo agent adaptive recency, requirements check, agent docs fix and smoke cache."""
 
 from __future__ import annotations
 
@@ -40,6 +40,11 @@ def _copy_repo(tmp_path: Path, memory: bool = True) -> Path:
         shutil.copy2(src, docs / src.name)
     for src in (ROOT / "docs" / "research").glob("*.md"):
         shutil.copy2(src, docs / "research" / src.name)
+    renders = ROOT / "docs" / "renders"
+    if renders.is_dir():
+        (docs / "renders").mkdir(parents=True, exist_ok=True)
+        for src in renders.glob("*.png"):
+            (docs / "renders" / src.name).write_bytes(b"")
     if memory and (ROOT / ".agent" / "memory.json").is_file():
         (dst / ".agent").mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / ".agent" / "memory.json", dst / ".agent" / "memory.json")
@@ -127,7 +132,7 @@ def test_requirements_check_passes_on_clean_copy(tmp_path):
     assert check["ok"] is True
     assert "matches 5 pyproject dependencies" in check["detail"]
     assert [item["name"] for item in obs["checks"]].count("requirements") == 1
-    assert obs["summary"]["checks_total"] == 16
+    assert obs["summary"]["checks_total"] == 18
 
 
 def test_requirements_check_catches_missing_and_mismatch(tmp_path):
@@ -399,17 +404,17 @@ def test_run_cycle_fixes_new_drift_on_copy(tmp_path):
     saved = agent.load_memory(dst)
     assert saved["stats"]["fix_requirements"]["wins"] >= 1
     assert saved["stats"]["fix_agent_docs"]["wins"] >= 1
-    assert saved["cycles"][-1]["checks_total"] == 16
+    assert saved["cycles"][-1]["checks_total"] == 18
 
 
-def test_quiet_cycle_records_sixteen_checks(tmp_path):
+def test_quiet_cycle_records_eighteen_checks(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     agent.save_memory(agent.empty_memory(), dst)
     report = agent.run_cycle({"skip_ci": True, "skip_tests": True, "now": "2026-12-30T04:00:00Z"}, root=dst)
     assert report["chosen"] is None and report["result"] is None
     saved = agent.load_memory(dst)
-    assert saved["cycles"][-1]["checks_total"] == 16
-    assert saved["cycles"][-1]["checks_ok"] == 16
+    assert saved["cycles"][-1]["checks_total"] == 18
+    assert saved["cycles"][-1]["checks_ok"] == 18
     assert saved["cycles"][-1]["result"] == "none"
     assert report["report_line"] == "agent: nothing to do \u00b7 hit rate 0% (0/0) \u00b7 0 blocked"
 
@@ -448,26 +453,26 @@ def test_committed_memory_is_valid_and_compact():
 
 def test_whats_new_bullets_for_1_116_0_are_short():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    entries = parse_changelog(changelog, max_versions=1, max_bullets=3)
-    assert entries[0]["version"] == "1.116.0"
-    assert len(entries[0]["bullets"]) == 3
-    for bullet in entries[0]["bullets"]:
+    entries = parse_changelog(changelog, max_versions=2, max_bullets=3)
+    entry = next(e for e in entries if e["version"] == "1.116.0")
+    assert len(entry["bullets"]) == 3
+    for bullet in entry["bullets"]:
         first = bullet.split(". ")[0]
         assert len(first) <= 160, first
-    assert entries[0]["bullets"][0].startswith("Agent learning \u2014 ")
-    assert "recency" in entries[0]["bullets"][0].lower() or "streak" in entries[0]["bullets"][0].lower()
-    assert "requirements" in entries[0]["bullets"][1].lower() or "agent docs" in entries[0]["bullets"][1].lower()
-    assert "Tests" in entries[0]["bullets"][2]
+    assert entry["bullets"][0].startswith("Agent learning \u2014 ")
+    assert "recency" in entry["bullets"][0].lower() or "streak" in entry["bullets"][0].lower()
+    assert "requirements" in entry["bullets"][1].lower() or "agent docs" in entry["bullets"][1].lower()
+    assert "Tests" in entry["bullets"][2]
 
 
 def test_research_note_and_docs_for_1_116_0():
-    assert __version__ == "1.116.0"
-    assert 'version = "1.116.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.117.0"
+    assert 'version = "1.117.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 1.116.0" in changelog
+    assert "## 1.117.0" in changelog
     assert "Agent learning" in changelog
-    assert BUNDLED[0]["version"] == "1.116.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.116.0", "1.115.0", "1.114.0", "1.113.0"]
+    assert BUNDLED[0]["version"] == "1.117.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.117.0", "1.116.0", "1.115.0", "1.114.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.108.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -478,15 +483,15 @@ def test_research_note_and_docs_for_1_116_0():
                    "docs.python.org/3/library/subprocess.html", "docs.python.org/3/library/hashlib.html"):
         assert needle in text, needle
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    for needle in ("CRK-Wraith-Setup-1.116.0.exe", "What 1.115.0 changes", "What 1.116.0 changes",
+    for needle in ("CRK-Wraith-Setup-1.117.0.exe", "What 1.115.0 changes", "What 1.116.0 changes",
                    "docs/research/round-1.115.0.md", "docs/research/round-1.116.0.md",
                    "## Repo agent", "python -m crkwraith.agent run", "--skip-tests",
-                   ".agent/memory.json", "hit rate", "1.116.0"):
+                   ".agent/memory.json", "hit rate", "1.117.0"):
         assert needle in readme, needle
     inventory = agent.count_tests(ROOT)
     row = f"| `tests/test_round1116.py` | {inventory['files']['test_round1116.py']} |"
     assert row in readme
     assert f"{inventory['total']} tests across {agent._number_word(len(inventory['files']))} files" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    for needle in ("1.116.0", "crkwraith/agent.py", ".agent/memory.json", "python -m crkwraith.agent run"):
+    for needle in ("1.117.0", "crkwraith/agent.py", ".agent/memory.json", "python -m crkwraith.agent run"):
         assert needle in agents, needle

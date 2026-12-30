@@ -6,17 +6,17 @@
   <a href="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml"><img alt="ci" src="https://github.com/ezurinho/crk-wraith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-1f6feb">
   <img alt="license" src="https://img.shields.io/badge/license-MIT-47d98a">
-  <img alt="version" src="https://img.shields.io/badge/version-1.116.0-ffb347">
-  <img alt="tests" src="https://img.shields.io/badge/tests-1164%20passing-47d98a">
+  <img alt="version" src="https://img.shields.io/badge/version-1.117.0-ffb347">
+  <img alt="tests" src="https://img.shields.io/badge/tests-1184%20passing-47d98a">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.116.0-ffb347?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/ezurinho/crk-wraith/releases/latest"><img alt="Download CRK Wraith" src="https://img.shields.io/badge/Download-CRK--Wraith--Setup--1.117.0-ffb347?style=for-the-badge&logo=github"></a>
 </p>
 
 ![CRK Wraith control panel](docs/renders/control-1920x1080.png)
 
-*Renders are from the current desktop app (1.116.0: repo agent learns faster with adaptive recency, requirements and agent docs checks and a saved smoke cache, repo agent learns faster with context rates, cooldowns, confidence and new checks, repo agent with observe, decide, act, learn and the sidebar agent line, preview a saved backup before restore, download and import a saved backup, saved backups list with restore and delete, simple mode with the sidebar hint, run routine on all running instances, auto backup, home / back / rotate window tools, tile window size warning, start all MuMu instances, stopped-instance low CPU rows, find newer MuMu installs, backup with macros and profiles, tile MuMu windows, hide or show all MuMu windows, start or close the game on each MuMu row, webhook for Slack / ntfy / Discord embeds, wake the screen mid-run, game update notice in the Device card, MuMu instance rename, game state on each MuMu row, keep PC awake toggle, background keep-alive warning, wake screen and keep screen on in the Device card, wake screen on start, MuMu window tools on top / fullscreen / mute, show or hide a MuMu window, game version in the Device card, cookie alliance daily, turn on low CPU tips and cpu cap in the low CPU panel, restart game button, low CPU check for MuMu instances, back and home keys, kingdom pass daily, restart and close MuMu instances from the Device card, weekly checklist in the Daily card, command palette with Ctrl+K, tray icon dots for running and paused, window title state, MuMu tips in the Device card, find MuMu instances in the Device card, taskbar progress for the daily goal, next run in the tray tooltip, Ctrl+S saves the config, finish from the tray or Ctrl+Alt+F, schedule profile select, connect on start toggle, p pause and f finish keys, finish button in the transport bar, recapture button on template cards, hidden window sleeps the preview and the polls, start delay countdown, launch game on start, sound when a run ends, skip this version in the update panel, Ctrl+Alt+R run routine hotkey, today's taps in the tray tooltip, what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with seven toggles, arena and guild presets, eighteen dailies with cookie alliance tickets and kingdom pass missions, wafflephone daily gifts, gift workshop crafts, daily bounties, super bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause / Finish, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
+*Renders are from the current desktop app (1.117.0: repo agent learns faster with proven-pair protection, what's new and docs links checks and a saved test inventory, repo agent learns faster with adaptive recency, requirements and agent docs checks and a saved smoke cache, repo agent learns faster with context rates, cooldowns, confidence and new checks, repo agent with observe, decide, act, learn and the sidebar agent line, preview a saved backup before restore, download and import a saved backup, saved backups list with restore and delete, simple mode with the sidebar hint, run routine on all running instances, auto backup, home / back / rotate window tools, tile window size warning, start all MuMu instances, stopped-instance low CPU rows, find newer MuMu installs, backup with macros and profiles, tile MuMu windows, hide or show all MuMu windows, start or close the game on each MuMu row, webhook for Slack / ntfy / Discord embeds, wake the screen mid-run, game update notice in the Device card, MuMu instance rename, game state on each MuMu row, keep PC awake toggle, background keep-alive warning, wake screen and keep screen on in the Device card, wake screen on start, MuMu window tools on top / fullscreen / mute, show or hide a MuMu window, game version in the Device card, cookie alliance daily, turn on low CPU tips and cpu cap in the low CPU panel, restart game button, low CPU check for MuMu instances, back and home keys, kingdom pass daily, restart and close MuMu instances from the Device card, weekly checklist in the Daily card, command palette with Ctrl+K, tray icon dots for running and paused, window title state, MuMu tips in the Device card, find MuMu instances in the Device card, taskbar progress for the daily goal, next run in the tray tooltip, Ctrl+S saves the config, finish from the tray or Ctrl+Alt+F, schedule profile select, connect on start toggle, p pause and f finish keys, finish button in the transport bar, recapture button on template cards, hidden window sleeps the preview and the polls, start delay countdown, launch game on start, sound when a run ends, skip this version in the update panel, Ctrl+Alt+R run routine hotkey, today's taps in the tray tooltip, what's new card after an update, get started card with three steps, open game button, tray run routine once, start with Windows opens in the tray, tray icon with close to tray, global hotkeys, run end notify, always on top, open data folder, App card with seven toggles, arena and guild presets, eighteen dailies with cookie alliance tickets and kingdom pass missions, wafflephone daily gifts, gift workshop crafts, daily bounties, super bounties and wish tree; sticky transport bar with the engine state and Start / Stop / Pause / Finish, Auto card with day stats, **left today**, **this week**, **rounds this session**, **copy day**, **copy settings** and **export day**, Macros card, **swipe screen** and the scan picker): dark by default, RGB skin below; the Engine card also has **reset counters** and **Pause**, and the Log card has **copy log** and a search box.*
 
 ![CRK Wraith run journal](docs/renders/journal-1440x900.png)
 
@@ -170,7 +170,7 @@ standalone dark HTML page (`> report.html` and open it). No dashboard, no run.
 
 ## Install (desktop app)
 
-1. Download `CRK-Wraith-Setup-1.116.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
+1. Download `CRK-Wraith-Setup-1.117.0.exe` from the [latest release](https://github.com/ezurinho/crk-wraith/releases/latest).
 2. Run it. It needs no administrator rights: it installs for your user in `%LOCALAPPDATA%\Programs\CRK Wraith`, adds the Start menu and desktop shortcuts with the cookie icon, shows up in Settings > Apps (Uninstall) and has Open file location.
 3. Open **CRK Wraith** from the Start menu. The app opens in its own native window (WebView2). No browser tab and no fixed port. One window per PC: opening it again brings the open window back. The window size and position are remembered.
 4. Open the **App** card in Control: `start with Windows` starts the app in the tray with Windows (one HKCU Run value, no admin rights), `close to tray` keeps the bot running when you click the X, `notify when a run ends` shows a tray message, `global hotkeys` turns on `Ctrl+Alt+S` / `Ctrl+Alt+P` / `Ctrl+Alt+O`, `always on top` pins the window and `open data folder` opens `%LOCALAPPDATA%\crk-wraith`.
@@ -786,6 +786,7 @@ crk-wraith/
 ├─ config/           crk_config.json (gitignored)
 ├─ profiles/         saved config profiles (<name>.json, gitignored)
 ├─ reports/          stop-frame snapshots (stop-*.png, newest 10, gitignored)
+```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the threading and data
 flow, [docs/TEMPLATE_GUIDE.md](docs/TEMPLATE_GUIDE.md) for the crop workflow,
@@ -794,12 +795,13 @@ and [AGENTS.md](AGENTS.md) for the repository conventions.
 ## Tests
 
 ```pwsh
-python -m pytest -q   # 1164 tests
+python -m pytest -q   # 1184 tests
 ```
 
-1164 tests across seventy-four files:
+1184 tests across seventy-five files:
 | File | Tests | Covers |
 |---|---|---|
+| `tests/test_round1117.py` | 20 | proven pair block threshold, fresh pair threshold, what's new check pass, mismatch and missing section, sync_whats_new repair and idempotency, docs links check and repair, honest failure, saved inventory reuse and invalidation, new candidates, real cycle fixing new drift, quiet cycle with 18 checks, committed memory, short what's new bullets, research note and docs, external link skipping |
 | `tests/test_round1116.py` | 20 | adaptive recency weight, dependency parsing, requirements check clean, missing, mismatch and optional mismatch, fix_requirements action and idempotency, agent docs check and fix for README section, missing CLI needle, dashboard line and honest failure, saved smoke reuse and invalidation, observe saving smoke, decide new candidates, real cycle fixing new drift, quiet cycle with 16 checks, agent route fields, committed memory, short what's new bullets, research note and docs |
 | `tests/test_round1115.py` | 20 | context-aware rates, failure streak reset, recency weighting, cooldown before retry, lower-ranked exploration, status confidence, gitignore check and action, memory health and compact action, changelog style check, observation timing and summary, optional memory fields, cycles on quiet runs, CLI skip-tests, real cycle with new drift, agent route fields, committed memory, short what's new bullets, research note and docs |
 | `tests/test_round1114.py` | 20 | initial rate 0.5 and score formula, real decision rules, learning changes the choice, block after two failures, success clears a block, blocked candidates skipped, memory persistence, dry-run writes nothing, bad memory repair with archive, every real action idempotent, real cycle on a repo copy, real repo signals, English check, CLI commands, status and report line, committed memory valid, agent route and UI hooks, ui_check coverage, short what's new bullets, research note and docs |
@@ -933,11 +935,12 @@ It runs the same loop as the other ezurinho repos:
    against the pyproject dependencies, the README and AGENTS test counts and
    test table, the docs index, the preset checksums, the English check, the
    memory file, the dependencies, the CI workflows, `.gitignore`, the
-   changelog style and a smoke test run (`--tests` runs the full pytest suite
-   once, `--skip-tests` skips pytest for a fast cycle). A passing smoke run is
-   saved in `.agent/last-tests.json` with a test fingerprint and reused for
-   six hours when the test files did not change. Observation also reports
-   `elapsed_ms`, the git head and a check summary.
+   changelog style, the README what's new bullets against `CHANGELOG.md`,
+   local markdown links and a smoke test run (`--tests` runs the full pytest
+   suite once, `--skip-tests` skips pytest for a fast cycle). A saved test
+   inventory in `.agent/last-tests.json` is reused when the test fingerprint
+   matches, and a passing smoke run is reused for six hours. Observation also
+   reports `elapsed_ms`, the git head, the inventory source and a check summary.
 2. **Decide**: score the real actions with simple rules. The score is
    `base * (0.25 + 0.75 * rate)`, where `rate` blends the Laplace rate
    `(wins + 1) / (wins + losses + 2)` for the action kind, a context-aware rate
@@ -950,13 +953,16 @@ It runs the same loop as the other ezurinho repos:
    bundled changelog, fix the README test counts and test rows, add missing
    research note links, refresh `presets/SHA256SUMS.txt`, add missing
    `.gitignore` patterns, fix `requirements.txt` against `pyproject.toml`, fix
-   missing agent docs in the README and dashboard line, compact memory and
-   repair the memory. Nothing is destructive and nothing is published.
+   missing agent docs in the README and dashboard line, sync the README
+   what's new bullets from `CHANGELOG.md`, fix broken local docs links, compact
+   memory and repair the memory. Nothing is destructive and nothing is
+   published.
 4. **Learn**: save every result in `.agent/memory.json`. A win raises the
-   action rate and resets its failure streak; two failures in a row for the
-   same action and scope block it for a cooldown (one hour, doubling on each
-   new failure, up to one day). After the cooldown the action can be retried,
-   and a success clears the block. Status shows a confidence per kind and per
+   action rate and resets its failure streak; a pair that has already won
+   once needs three failures in a row to block, while a fresh pair blocks after
+   two. A blocked pair waits for a cooldown (one hour, doubling on each new
+   failure, up to one day). After the cooldown the action can be retried, and a
+   success clears the block. Status shows a confidence per kind and per
    context (`tries / (tries + 4)`), and every cycle saves an observation
    summary in memory even when there is nothing to do.
 
@@ -981,9 +987,9 @@ python -m crkwraith.agent reset-memory      # archive memory and start fresh
 (schema version 1: `stats`, `contexts`, `blocked`, `history`, `cycles`; older
 files without `contexts` or `cycles` still load). The last test result lives
 in `.agent/last-tests.json` (not committed): a full run or a passing smoke run
-with a test fingerprint and timestamp, reused for six hours while the test
-files stay the same. See
-[docs/research/round-1.116.0.md](docs/research/round-1.116.0.md).
+with a test fingerprint, saved test inventory and timestamp, reused while the
+test files stay the same. See
+[docs/research/round-1.117.0.md](docs/research/round-1.117.0.md).
 
 ## Doctor / troubleshooting
 
@@ -1067,6 +1073,12 @@ before you have to read a log. Then:
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## What 1.117.0 changes
+
+- **Agent learning** — a pair that has won before now needs three failures in a row to block, while a fresh pair still blocks after two. The score formula and cooldown stay the same, so a proven action gets one extra chance and a win still resets the streak.
+- **Agent checks, actions and speed** — new `whats_new` and `docs_links` checks with safe `sync_whats_new` and `fix_docs_links` actions. Observe now reuses the saved test inventory when the test files did not change, so a cycle skips the test scan.
+- **Tests** — `tests/test_round1117.py` (20 tests); 1184 tests across seventy-five files. Research note: [docs/research/round-1.117.0.md](docs/research/round-1.117.0.md).
 
 ## What 1.116.0 changes
 
