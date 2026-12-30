@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.120.0 — 2026-12-30
+
+### Added
+
+- **Agent learning** — UCB exploration now uses per-context tries when the context has data, so a rarely tried pair gets a bigger boost; the score stays exact.
+- **Agent checks and actions** — new `changelog_notes` check verifies every research note is linked from its `CHANGELOG.md` section. The safe `fix_changelog_notes` action adds only missing links, reports the change and is dry-run safe.
+- **Tests** — `tests/test_round1120.py` (20 tests); 1244 tests across seventy-eight files. Research note: [docs/research/round-1.120.0.md](docs/research/round-1.120.0.md).
+
+### Tests
+
+- `tests/test_round1120.py` adds 20 tests (1244 tests across seventy-eight files): context-aware exploration uses context tries, fallback to kind tries, rare context beats tried context, decide uses context explore, changelog notes check pass, catches missing link, catches missing section, fix inserts link, fix keeps other lines, dry-run safe, honest failure without changelog, honest failure without notes, missing section failure, idempotency, multiple sections, decide candidate, real cycle fixes drift, quiet cycle with 21 checks, committed memory, short what's new bullets, research note and docs.
+- Version pins move to 1.120.0; the bundled changelog adds 1.120.0 and drops 1.113.0 to stay at 12 entries (1.109.0 stays at index 7; 1.74.0 to 1.77.0 stay pinned).
+
 ## 1.119.0 — 2026-12-30
 
 ### Added
@@ -493,6 +506,7 @@
 - `tests/test_round193.py` (19 tests; the Windows mutex test skips on Linux): autostart command for exe and source, memory backend, fail-closed writes, window state defaults/clamp/round-trip/corrupt file, single-instance file lock and Windows mutex, desktop restores and saves window state through events, second launch wakes the window, startup error log and box, desktop main reports errors and honors `--web`, CLI desktop default and flags, `/api/app` and `/api/app/autostart` 200/400/422 and log lines, App card UI hooks, thirteen dailies, collect preset, icon and build hooks, ui_check coverage, research note, version and docs.
 - `tools/ui_check.py` adds checks for the App card (version, mode, data folder, saved window size) and the start with Windows toggle on/off, plus the collect preset in the picker; the daily checklist checks move to 13 items.
 - Version pins move to 1.93.0; the bundled changelog drops 1.85.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+- **Research note** — [docs/research/round-1.93.0.md](docs/research/round-1.93.0.md).
 
 ## 1.92.0 — 2026-12-23
 
@@ -513,6 +527,7 @@
 - `tests/test_round192.py` (16 tests): `stop_at_daily_goal` config round-trip and defaults, `stop_kind` mapping, engine stops at the goal with the `stopped` event, toggle off / below goal / broken taps callable keep running, state wires `taps_today`, engine delete one run keeps the others and the journal, state delete route 200/404/422 and log line, delete UI hooks, reset countdown hooks, eleven items with fountain and balloon, `/` shortcut and Esc clear, `_goal_tick` sends once without the dashboard, stop at goal UI hooks, ui_check coverage, research note, version and docs.
 - `tools/ui_check.py` adds checks for the reset countdown, the `stop at goal` toggle save/reset, deleting one run from the run detail (other runs and the journaled run stay), and `/` focusing the log search with Esc clearing it.
 - Version pins move to 1.92.0; the bundled changelog drops 1.84.2 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+- **Research note** — [docs/research/round-1.92.0.md](docs/research/round-1.92.0.md).
 
 ## 1.91.0 — 2026-12-22
 
@@ -532,6 +547,7 @@
 - `tests/test_round191.py` (13 tests): game reset helpers and no PC local date, nine items with friend gifts, log search hooks and CSS layer, `daily_goal` config order and defaults, payload and opt-in notify, once-per-day state send with restart and new day, goal/subscription guards, today summary keys unchanged, daily goal UI hooks, ui_check coverage, research note, version and docs.
 - `tools/ui_check.py` adds checks for the game day saved in localStorage, the local reset time in the all-done line, the reset title, log search matching lines, the empty state and clearing the search, and the opt-in `daily goal` webhook toggle.
 - Version pins move to 1.91.0; the bundled changelog drops 1.83.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+- **Research note** — [docs/research/round-1.91.0.md](docs/research/round-1.91.0.md).
 
 ## 1.90.0 — 2026-12-22
 
@@ -548,6 +564,7 @@
 - `tests/test_round190.py` (11 tests): the 1.90.0 CSS layer hooks, no banned effects, every `var()` defined, the old variable aliases, the laptop and phone rules, the state and motion rules, the render script fixes, the ui_check hooks, the research note and version pins.
 - `tools/ui_check.py` adds checks for the type scale, the section marker, the variable aliases, the day chip accent, the select chevron, the offline transport border and the busy pulse.
 - Version pins move to 1.90.0; the bundled changelog drops 1.82.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+- **Research note** — [docs/research/round-1.90.0.md](docs/research/round-1.90.0.md).
 
 ## 1.89.0 — 2026-12-22
 
@@ -568,6 +585,7 @@
 - `tests/test_round189.py` (16 tests): manual swipe clamp/log/refusals/route errors, `Device.swipe` shell args, `FrameHub.swipe` fallback, action swipe config round-trip and clamp, engine fires a swipe instead of a tap, probe swipe target, macro store round-trip and validation, `run_macro` taps/swipes/delays/loops/speed/stop/error, macro routes save/play/stop/delete, macro play refused while the engine runs, UI hooks, dead full auto check gone, version and docs.
 - `tools/ui_check.py` adds checks for the swipe screen drag, macro record/save/play/delete, the scan picker buttons, the swipe column and the swipe input save.
 - Version pins move to 1.89.0; the bundled changelog drops 1.79.0 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+- **Research note** — [docs/research/round-1.89.0.md](docs/research/round-1.89.0.md).
 
 ## 1.88.0 — 2026-12-22
 
@@ -587,6 +605,7 @@
 - `tests/test_round177.py` keeps the download + SHA-256 + user data check without the removed swap helper.
 - `tests/test_round186.py` checks `POST /api/update/download` returns 404.
 - Version pins move to 1.88.0; the bundled changelog drops 1.78.0 to stay at 12 entries.
+- **Research note** — [docs/research/round-1.88.0.md](docs/research/round-1.88.0.md).
 
 ## 1.87.0 — 2026-12-22
 
@@ -608,6 +627,7 @@
 - `tests/test_round187.py` (9 tests): manual tap clamp/scene/log, engine-running and no-device refusals, hold press and tap fallback, route 200/400/422/502, threshold suggestions, probe `suggested`, crop from a stop frame saved and matched, UI hooks, version and docs.
 - `tests/test_probe.py` adds `suggested` to the row keys and checks its value.
 - Version pins move to 1.87.0; the bundled changelog drops 1.72.0 to stay at 12 entries.
+- **Research note** — [docs/research/round-1.87.0.md](docs/research/round-1.87.0.md).
 
 ## 1.86.0 — 2026-12-22
 
@@ -660,6 +680,7 @@
 - `tests/test_round185.py` (8 tests): session label clamps, settings text session line, driver status carries the limit, plan stops after the session limit, config round-trip and clamp, live sync on `set_config` including the explicit start override, `/api/fullauto/start` without body uses the saved limit, Auto card field/toggle/template pins and version 1.85.0.
 - `tests/test_ui_refresh.py` (11 tests): dark colour-scheme meta and skip link, transport bar ids and state helpers, cookie-ghost brand mark, nav badges and `aria-current`, focus rings and skip-link styles, no gradients or glows, six named settings sections with sticky table header and save bar, template usage badges, live log counts and progress bars, `aria-live` regions and icon labels, ui_check coverage.
 - `tools/ui_check.py` adds 3 checks (field exists, 2 saves and reaches copy settings, 0 reads unlimited) plus 27 refresh checks (skip link, transport bar state and note while idle / running / paused / stopped, engine card sentence, nav counts and `aria-current`, template usage badges, daily and goal progress bars, log filter counts, actions summary, focus-ring rule, transport bar on screen at 1024-1920).
+- **Research note** — [docs/research/round-1.85.0.md](docs/research/round-1.85.0.md).
 
 ## 1.84.2 — 2026-12-21
 

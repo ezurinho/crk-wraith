@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.120.0",
+        "date": "2026-12-30",
+        "bullets": [
+            "context-aware UCB exploration boosts rarely tried kind and context pairs; score formula stays exact",
+            "new changelog_notes check and safe fix_changelog_notes action link every research note in CHANGELOG",
+            "21 repo checks and 1244 tests across seventy-eight files",
+        ],
+    },
+    {
         "version": "1.119.0",
         "date": "2026-12-30",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "repo agent: one small autonomous agent runs observe, decide, act and learn on real repo checks",
             "the agent fixes README counts, test rows, docs links, version lines and preset checksums",
             "the sidebar shows one agent line with the last decision, hit rate and blocked count",
-        ],
-    },
-    {
-        "version": "1.113.0",
-        "date": "2026-12-29",
-        "bullets": [
-            "preview a saved backup before restore: every row in the App card opens a contents panel",
-            "the preview lists config, templates, macros, profiles, app settings, history and schedule",
-            "new files and replaced files are counted against this home before you press restore",
         ],
     },
     {

@@ -83,6 +83,7 @@ KIND_TITLES = {
     "fix_docs_links": "fix docs links",
     "fix_agents_layout": "fix agents layout",
     "fix_stale_test_rows": "remove stale test rows",
+    "fix_changelog_notes": "link changelog research notes",
 }
 
 AGENT_DOC_SECTION = """## Repo agent
@@ -628,13 +629,18 @@ def score_candidate(base: float, rate_value: float) -> float:
     return _clamp01(base) * (0.25 + 0.75 * _clamp01(rate_value))
 
 
-def exploration_bonus(kind: str, memory: dict[str, Any] | None = None) -> float:
-    """UCB-style bonus: rarely tried kinds get a small optimism push (0..1)."""
+def exploration_bonus(kind: str, memory: dict[str, Any] | None = None,
+                      context: str | None = None) -> float:
+    """UCB-style bonus: rarely tried kinds or contexts get a small optimism push (0..1)."""
     mem = sanitize_memory(memory) if memory is not None else empty_memory()
     total = sum(_count(stat.get("tries")) for stat in mem["stats"].values())
     if total <= 0:
         return 0.0
     tries = _count((mem["stats"].get(kind) or {}).get("tries"))
+    if context is not None:
+        ctx = mem["contexts"].get(context_key(kind, context))
+        if ctx and _count(ctx.get("tries")) > 0:
+            tries = _count(ctx.get("tries"))
     raw = math.sqrt(2.0 * math.log(total + 1.0) / (tries + 1.0))
     return round(max(0.0, min(1.0, raw / 2.0)), 4)
 
@@ -1447,6 +1453,39 @@ def _markdown_files(root: Path) -> list[Path]:
     return files
 
 
+def _research_notes(root: Path) -> list[str]:
+    research = root / "docs" / "research"
+    if not research.is_dir():
+        return []
+    return sorted(path.name for path in research.glob("round-*.md"))
+
+
+def _changelog_sections(text: str) -> dict[str, str]:
+    sections: dict[str, str] = {}
+    for match in re.finditer(r"^## ([0-9]+\.[0-9]+\.[0-9]+)\b.*?(?=^## |\Z)", text, re.M | re.S):
+        sections[match.group(1)] = match.group(0)
+    return sections
+
+
+def _changelog_notes_check(root: Path) -> tuple[bool, str]:
+    notes = _research_notes(root)
+    if not notes:
+        return False, "no research notes found"
+    changelog = _read(root / "CHANGELOG.md")
+    if not changelog:
+        return False, "CHANGELOG.md is missing"
+    sections = _changelog_sections(changelog)
+    missing: list[str] = []
+    for name in notes:
+        version = name[len("round-"):-len(".md")]
+        section = sections.get(version, "")
+        if not section or f"docs/research/{name}" not in section:
+            missing.append(version)
+    if missing:
+        return False, "notes not linked in CHANGELOG: " + ", ".join(missing[:5])
+    return True, f"all {len(notes)} research notes linked from CHANGELOG"
+
+
 def _docs_links_check(root: Path) -> tuple[bool, str]:
     files = _markdown_files(root)
     total = 0
@@ -1610,6 +1649,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
     docs_ok = not docs_issues
     docs_detail = (f"{len(notes)} research notes linked, current note present"
                    if docs_ok else "; ".join(docs_issues))
+    changelog_notes_ok, changelog_notes_detail = _changelog_notes_check(base)
     whats_new_ok, whats_new_detail = _whats_new_check(base, init_v)
 
     # -- tests --
@@ -1739,6 +1779,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
         _check("readme_truth", truth_ok, truth_detail),
         _check("stale_test_rows", stale_ok, stale_detail),
         _check("docs_index", docs_ok, docs_detail),
+        _check("changelog_notes", changelog_notes_ok, changelog_notes_detail),
         _check("whats_new", whats_new_ok, whats_new_detail),
         _check("tests", tests_ok, tests_detail),
         _check("english", english_ok, english_detail),
@@ -1827,7 +1868,7 @@ def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = N
     def add(kind: str, context: str, base: float, reason: str, expected: str) -> None:
         learned = rate(kind, mem, context=context)
         score = score_candidate(base, learned)
-        explore = exploration_bonus(kind, mem)
+        explore = exploration_bonus(kind, mem, context=context)
         candidates.append({
             "id": f"{kind}:{context}",
             "kind": kind,
@@ -1874,6 +1915,11 @@ def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = N
     if item:
         add("fix_docs_index", "docs/research", 0.7, item.get("detail") or "docs index is incomplete",
             "every research note is linked from README and the current note is present")
+    item = failed("changelog_notes")
+    if item:
+        add("fix_changelog_notes", "CHANGELOG.md", 0.64,
+            item.get("detail") or "research notes are not linked from CHANGELOG",
+            "every research note is linked from its CHANGELOG section")
     item = failed("whats_new")
     if item:
         add("sync_whats_new", "README.md", 0.68, item.get("detail") or "README what's new section is stale",
@@ -2143,6 +2189,56 @@ def _act_fix_stale_test_rows(root: Path, dry: bool) -> dict[str, Any]:
         return _result(True, True, f"would remove stale test rows: {detail}")
     _atomic_write(path, new_text)
     return _result(True, True, f"removed stale test rows: {detail}")
+
+
+def _act_fix_changelog_notes(root: Path, dry: bool) -> dict[str, Any]:
+    path = root / "CHANGELOG.md"
+    text = _read(path)
+    if not text:
+        return _result(False, False, "CHANGELOG.md is missing")
+    notes = _research_notes(root)
+    if not notes:
+        return _result(False, False, "no research notes found")
+    sections = _changelog_sections(text)
+    missing: list[tuple[str, str]] = []
+    for name in notes:
+        version = name[len("round-"):-len(".md")]
+        section = sections.get(version, "")
+        if not section or f"docs/research/{name}" not in section:
+            missing.append((version, name))
+    if not missing:
+        return _result(True, False, "every research note is linked from CHANGELOG")
+    no_section = [version for version, _name in missing if version not in sections]
+    if no_section:
+        return _result(False, False, "CHANGELOG has no section for " + ", ".join(no_section[:5]))
+    lines = text.split("\n")
+    added: list[str] = []
+    for version, name in missing:
+        heading_re = re.compile(rf"^## {re.escape(version)}\b")
+        start = next((index for index, line in enumerate(lines) if heading_re.match(line)), -1)
+        if start < 0:
+            continue
+        end = start + 1
+        while end < len(lines) and not lines[end].startswith("## "):
+            end += 1
+        last = end - 1
+        while last > start and not lines[last].strip():
+            last -= 1
+        link = f"[docs/research/{name}](docs/research/{name})"
+        note_line = f"- **Research note** \u2014 {link}."
+        insert_at = last + 1
+        prefix = [] if lines[last].lstrip().startswith(("- ", "  ")) else [""]
+        lines[insert_at:insert_at] = [*prefix, note_line]
+        added.append(version)
+    if not added:
+        return _result(True, False, "every research note is linked from CHANGELOG")
+    if dry:
+        return _result(True, True, "would link research notes in CHANGELOG: " + ", ".join(added))
+    new_text = "\n".join(lines)
+    if text.endswith("\n") and not new_text.endswith("\n"):
+        new_text += "\n"
+    _atomic_write(path, new_text)
+    return _result(True, True, "linked research notes in CHANGELOG: " + ", ".join(added))
 
 
 def _act_fix_docs_index(root: Path, dry: bool) -> dict[str, Any]:
@@ -2509,6 +2605,7 @@ _ACTIONS = {
     "fix_docs_links": _act_fix_docs_links,
     "fix_agents_layout": _act_fix_agents_layout,
     "fix_stale_test_rows": _act_fix_stale_test_rows,
+    "fix_changelog_notes": _act_fix_changelog_notes,
 }
 
 

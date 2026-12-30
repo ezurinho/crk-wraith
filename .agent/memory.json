@@ -30,6 +30,12 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-30T00:46:03Z"
+    },
+    "fix_changelog_notes": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-30T21:08:26Z"
     }
   },
   "contexts": {
@@ -40,6 +46,15 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-30T00:46:03Z",
+      "streak": 0
+    },
+    "fix_changelog_notes::CHANGELOG.md": {
+      "kind": "fix_changelog_notes",
+      "context": "CHANGELOG.md",
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-30T21:08:26Z",
       "streak": 0
     }
   },
@@ -84,6 +99,14 @@
       "score": 0.375,
       "ok": true,
       "detail": "added gitignore patterns: .agent/memory.archive-*.json"
+    },
+    {
+      "ts": "2026-12-30T21:08:26Z",
+      "kind": "fix_changelog_notes",
+      "context": "CHANGELOG.md",
+      "score": 0.4,
+      "ok": true,
+      "detail": "linked research notes in CHANGELOG: 1.85.0, 1.87.0, 1.88.0, 1.89.0, 1.90.0, 1.91.0, 1.92.0, 1.93.0"
     }
   ],
   "cycles": [
@@ -158,6 +181,28 @@
       "version": "1.119.0",
       "checks_ok": 20,
       "checks_total": 20,
+      "tests_passed": 17,
+      "tests_total": 17,
+      "chosen": "",
+      "result": "none",
+      "skipped": 0
+    },
+    {
+      "ts": "2026-12-30T21:08:26Z",
+      "version": "1.120.0",
+      "checks_ok": 20,
+      "checks_total": 21,
+      "tests_passed": 17,
+      "tests_total": 17,
+      "chosen": "fix_changelog_notes",
+      "result": "ok",
+      "skipped": 0
+    },
+    {
+      "ts": "2026-12-30T21:08:35Z",
+      "version": "1.120.0",
+      "checks_ok": 21,
+      "checks_total": 21,
       "tests_passed": 17,
       "tests_total": 17,
       "chosen": "",
