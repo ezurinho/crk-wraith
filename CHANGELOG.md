@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.115.0 — 2026-12-30
+
+### Added
+
+- **Agent learning** — the repo agent now blends a context-aware rate, a recency-weighted rate over the last five results and a failure streak that resets on a win. The score is still `base * (0.25 + 0.75 * rate)` with the Laplace prior `(wins + 1) / (wins + losses + 2)`, and status shows per-kind and per-context confidence (`tries / (tries + 4)`).
+- **Agent checks and actions** — new checks for `.gitignore`, memory health and changelog style, plus safe `fix_gitignore` and `compact_memory` actions. A blocked action now waits for a cooldown (one hour, doubling on each new failure, capped at one day), `run_cycle` tries the next ranked action when the top one is blocked, every cycle saves an observation summary in memory even when there is nothing to do, observation reports `elapsed_ms`, the git head and a check summary, and `--skip-tests` skips pytest for a faster cycle.
+- **Tests** — `tests/test_round1115.py` (20 tests); 1144 tests across seventy-three files. Research note: [docs/research/round-1.115.0.md](docs/research/round-1.115.0.md).
+
+### Tests
+
+- `tests/test_round1115.py` adds 20 tests (1144 tests across seventy-three files): context-aware rates, failure streak reset, recency weighting, cooldown before retry, lower-ranked exploration, status confidence, gitignore check and action, memory health and compact action, changelog style check, observation timing and summary, optional memory fields, cycles on quiet runs, CLI skip-tests, real cycle with new drift, agent route fields, committed memory, short what's new bullets, research note and docs.
+- Version pins move to 1.115.0; the bundled changelog adds 1.115.0 and drops 1.93.1 to stay at 12 entries (1.74.0 to 1.77.0 stay pinned).
+
 ## 1.114.0 — 2026-12-29
 
 ### Added

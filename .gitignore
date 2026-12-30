@@ -17,3 +17,6 @@ shots/
 debug/
 updates/
 .agent/last-tests.json
+
+# repo agent
+.agent/memory.archive-*.json
