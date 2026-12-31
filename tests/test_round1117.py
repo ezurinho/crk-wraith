@@ -1,4 +1,4 @@
-"""crk-wraith 1.120.0: repo agent proven-pair blocks, docs checks and saved inventory."""
+"""crk-wraith 1.121.0: repo agent proven-pair blocks, docs checks and saved inventory."""
 
 from __future__ import annotations
 
@@ -138,14 +138,14 @@ def test_whats_new_check_passes_on_repo_copy_and_normalizes_markup(tmp_path):
     assert check["ok"] is True and "matches 3 CHANGELOG bullets" in check["detail"]
     links = _check(obs, "docs_links")
     assert links["ok"] is True and "local markdown links resolve" in links["detail"]
-    assert obs["summary"]["checks_total"] == 21
+    assert obs["summary"]["checks_total"] == 22
     assert obs["inventory"]["source"] == "scan"
     readme_path = dst / "README.md"
     readme = readme_path.read_text(encoding="utf-8")
-    section = readme[readme.index("## What 1.120.0 changes"):readme.index("## What 1.118.0 changes")]
+    section = readme[readme.index("## What 1.121.0 changes"):readme.index("## What 1.118.0 changes")]
     plain = section.replace("**", "").replace("`", "")
     readme_path.write_text(readme.replace(section, plain), encoding="utf-8")
-    ok, detail = agent._whats_new_check(dst, "1.120.0")
+    ok, detail = agent._whats_new_check(dst, "1.121.0")
     assert ok is True and "matches 3 CHANGELOG bullets" in detail
 
 
@@ -153,7 +153,7 @@ def test_whats_new_check_catches_mismatch_and_missing_and_syncs(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     readme_path = dst / "README.md"
     original = readme_path.read_text(encoding="utf-8")
-    broken = original.replace("UCB exploration now uses per-context tries", "UCB exploration now breaks per-context tries", 1)
+    broken = original.replace("context evidence now decays with a one-day half-life", "context evidence now breaks with a one-day half-life", 1)
     readme_path.write_text(broken, encoding="utf-8")
     obs = agent.observe(dst, {"skip_ci": True, "skip_tests": True})
     check = _check(obs, "whats_new")
@@ -172,14 +172,14 @@ def test_whats_new_check_catches_mismatch_and_missing_and_syncs(tmp_path):
     assert _check(agent.observe(dst, {"skip_ci": True, "skip_tests": True}), "whats_new")["ok"] is True
     assert agent.act(cand, {}, root=dst)["changed"] is False
 
-    heading = "## What 1.120.0 changes"
+    heading = "## What 1.121.0 changes"
     text = readme_path.read_text(encoding="utf-8")
     start = text.index(heading)
     end = text.index("## What 1.118.0 changes", start)
     readme_path.write_text(text[:start] + text[end:], encoding="utf-8")
     obs = agent.observe(dst, {"skip_ci": True, "skip_tests": True})
     check = _check(obs, "whats_new")
-    assert check["ok"] is False and "README has no What 1.120.0 changes section" in check["detail"]
+    assert check["ok"] is False and "README has no What 1.121.0 changes section" in check["detail"]
     added = agent.act(cand, {}, root=dst)
     assert added["ok"] is True and added["changed"] is True
     fixed = readme_path.read_text(encoding="utf-8")
@@ -192,14 +192,14 @@ def test_sync_whats_new_fails_honestly_without_changelog_bullets(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     path = dst / "CHANGELOG.md"
     text = path.read_text(encoding="utf-8")
-    start = text.index("## 1.120.0")
+    start = text.index("## 1.121.0")
     end = text.index("## 1.118.0", start)
-    section = "## 1.120.0 — 2026-12-30\n\n### Added\n\nNo bullets here.\n\n"
+    section = "## 1.121.0 — 2026-12-30\n\n### Added\n\nNo bullets here.\n\n"
     path.write_text(text[:start] + section + text[end:], encoding="utf-8")
     cand = {"kind": "sync_whats_new", "context": "README.md", "score": 0.4}
     res = agent.act(cand, {}, root=dst)
     assert res["ok"] is False and res["changed"] is False
-    assert "CHANGELOG has no 1.120.0 bullets" in res["detail"]
+    assert "CHANGELOG has no 1.121.0 bullets" in res["detail"]
 
 
 # -- docs links check and action --------------------------------------------
@@ -209,7 +209,7 @@ def test_docs_links_check_catches_broken_link_and_fixes_it(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     readme_path = dst / "README.md"
     original = readme_path.read_text(encoding="utf-8")
-    broken = original.replace("](docs/research/round-1.120.0.md)", "](round-1.120.0.md#sources)", 1)
+    broken = original.replace("](docs/research/round-1.121.0.md)", "](round-1.121.0.md#sources)", 1)
     readme_path.write_text(broken, encoding="utf-8")
     obs = agent.observe(dst, {"skip_ci": True, "skip_tests": True})
     check = _check(obs, "docs_links")
@@ -226,8 +226,8 @@ def test_docs_links_check_catches_broken_link_and_fixes_it(tmp_path):
     res = agent.act(cand, {}, root=dst)
     assert res["ok"] is True and res["changed"] is True and res["detail"].startswith("fixed")
     fixed = readme_path.read_text(encoding="utf-8")
-    assert "[docs/research/round-1.120.0.md](docs/research/round-1.120.0.md#sources)" in fixed
-    assert "](round-1.120.0.md#sources)" not in fixed
+    assert "[docs/research/round-1.121.0.md](docs/research/round-1.121.0.md#sources)" in fixed
+    assert "](round-1.121.0.md#sources)" not in fixed
     assert _check(agent.observe(dst, {"skip_ci": True, "skip_tests": True}), "docs_links")["ok"] is True
     assert agent.act(cand, {}, root=dst)["changed"] is False
 
@@ -245,8 +245,8 @@ def test_fix_docs_links_fails_honestly_for_missing_or_ambiguous(tmp_path):
     assert readme_path.read_text(encoding="utf-8") == before
 
     readme_path.write_text(original, encoding="utf-8")
-    shutil.copy2(dst / "docs" / "research" / "round-1.120.0.md", dst / "docs" / "round-1.120.0.md")
-    ambiguous = original.replace("](docs/research/round-1.120.0.md)", "](round-1.120.0.md)", 1)
+    shutil.copy2(dst / "docs" / "research" / "round-1.121.0.md", dst / "docs" / "round-1.121.0.md")
+    ambiguous = original.replace("](docs/research/round-1.121.0.md)", "](round-1.121.0.md)", 1)
     readme_path.write_text(ambiguous, encoding="utf-8")
     res = agent.act(cand, {}, root=dst)
     assert res["ok"] is False and res["changed"] is False
@@ -311,8 +311,8 @@ def test_saved_inventory_reused_when_fingerprint_matches(tmp_path, monkeypatch):
     assert obs["inventory"]["source"] == "saved"
     assert obs["inventory"]["total"] == inventory["total"]
     assert obs["tests"]["source"] == "saved"
-    assert obs["summary"]["checks_total"] == 21
-    assert obs["summary"]["checks_ok"] == 21 and obs["errors"] == []
+    assert obs["summary"]["checks_total"] == 22
+    assert obs["summary"]["checks_ok"] == 22 and obs["errors"] == []
 
 
 def test_saved_inventory_invalidated_by_fingerprint_or_bad_file(tmp_path, monkeypatch):
@@ -378,7 +378,7 @@ def test_observe_saves_inventory_and_smoke_then_reuses_both(tmp_path, monkeypatc
 def test_decide_includes_new_candidates_and_sorted():
     obs = {
         "checks": [
-            {"name": "whats_new", "ok": False, "detail": "README What 1.120.0 changes does not match CHANGELOG"},
+            {"name": "whats_new", "ok": False, "detail": "README What 1.121.0 changes does not match CHANGELOG"},
             {"name": "docs_links", "ok": False, "detail": "broken links: README.md: x"},
         ],
         "version_pins": {},
@@ -396,8 +396,8 @@ def test_run_cycle_fixes_new_drift_on_copy(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     readme_path = dst / "README.md"
     text = readme_path.read_text(encoding="utf-8")
-    text = text.replace("UCB exploration now uses per-context tries", "UCB exploration now breaks per-context tries", 1)
-    text = text.replace("](docs/research/round-1.120.0.md)", "](round-1.120.0.md)", 1)
+    text = text.replace("context evidence now decays with a one-day half-life", "context evidence now breaks with a one-day half-life", 1)
+    text = text.replace("](docs/research/round-1.121.0.md)", "](round-1.121.0.md)", 1)
     readme_path.write_text(text, encoding="utf-8")
     chosen_kinds: list[str] = []
     for _ in range(8):
@@ -413,17 +413,17 @@ def test_run_cycle_fixes_new_drift_on_copy(tmp_path):
     saved = agent.load_memory(dst)
     assert saved["stats"]["sync_whats_new"]["wins"] >= 1
     assert saved["stats"]["fix_docs_links"]["wins"] >= 1
-    assert saved["cycles"][-1]["checks_total"] == 21
+    assert saved["cycles"][-1]["checks_total"] == 22
 
 
-def test_quiet_cycle_records_twenty_one_checks(tmp_path):
+def test_quiet_cycle_records_twenty_two_checks(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     agent.save_memory(agent.empty_memory(), dst)
     report = agent.run_cycle({"skip_ci": True, "skip_tests": True, "now": "2026-12-30T08:00:00Z"}, root=dst)
     assert report["chosen"] is None and report["result"] is None
     saved = agent.load_memory(dst)
-    assert saved["cycles"][-1]["checks_total"] == 21
-    assert saved["cycles"][-1]["checks_ok"] == 21
+    assert saved["cycles"][-1]["checks_total"] == 22
+    assert saved["cycles"][-1]["checks_ok"] == 22
     assert saved["cycles"][-1]["result"] == "none"
     assert report["report_line"] == "agent: nothing to do \u00b7 hit rate 0% (0/0) \u00b7 0 blocked"
 
@@ -446,7 +446,7 @@ def test_committed_memory_is_valid_and_compact():
 
 def test_whats_new_bullets_for_1_117_0_are_short():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    entries = parse_changelog(changelog, max_versions=4, max_bullets=3)
+    entries = parse_changelog(changelog, max_versions=5, max_bullets=3)
     entry = next(e for e in entries if e["version"] == "1.117.0")
     assert len(entry["bullets"]) == 3
     for bullet in entry["bullets"]:
@@ -459,13 +459,13 @@ def test_whats_new_bullets_for_1_117_0_are_short():
 
 
 def test_research_note_and_docs_for_1_117_0():
-    assert __version__ == "1.120.0"
-    assert 'version = "1.120.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.121.0"
+    assert 'version = "1.121.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 1.120.0" in changelog
+    assert "## 1.121.0" in changelog
     assert "Agent learning" in changelog
-    assert BUNDLED[0]["version"] == "1.120.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.120.0", "1.119.0", "1.118.0", "1.117.0"]
+    assert BUNDLED[0]["version"] == "1.121.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.121.0", "1.120.0", "1.119.0", "1.118.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.110.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -476,15 +476,15 @@ def test_research_note_and_docs_for_1_117_0():
                    "docs.python.org/3/library/subprocess.html", "docs.python.org/3/library/hashlib.html"):
         assert needle in text, needle
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    for needle in ("CRK-Wraith-Setup-1.120.0.exe", "What 1.116.0 changes", "What 1.117.0 changes",
-                   "What 1.120.0 changes", "docs/research/round-1.116.0.md",
+    for needle in ("CRK-Wraith-Setup-1.121.0.exe", "What 1.116.0 changes", "What 1.117.0 changes",
+                   "What 1.121.0 changes", "docs/research/round-1.116.0.md",
                    "docs/research/round-1.117.0.md", "## Repo agent", "python -m crkwraith.agent run",
-                   "--skip-tests", ".agent/memory.json", "hit rate", "1.120.0"):
+                   "--skip-tests", ".agent/memory.json", "hit rate", "1.121.0"):
         assert needle in readme, needle
     inventory = agent.count_tests(ROOT)
     row = f"| `tests/test_round1117.py` | {inventory['files']['test_round1117.py']} |"
     assert row in readme
     assert f"{inventory['total']} tests across {agent._number_word(len(inventory['files']))} files" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    for needle in ("1.120.0", "crkwraith/agent.py", ".agent/memory.json", "python -m crkwraith.agent run"):
+    for needle in ("1.121.0", "crkwraith/agent.py", ".agent/memory.json", "python -m crkwraith.agent run"):
         assert needle in agents, needle

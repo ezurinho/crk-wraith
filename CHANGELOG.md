@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.121.0 — 2026-12-31
+
+### Added
+
+- **Agent learning** — context evidence now decays with a one-day half-life when its last result is older than the newest history row. Recent context moves the rate more, old context falls back toward the kind rate, and the score formula stays exact.
+- **Agent checks** — new `workflow_hardening` check verifies action pins, permissions and no `pull_request_target` in every workflow. It checks that each `uses:` action is pinned to a full commit SHA, that workflows set `permissions:` and `timeout-minutes:`, and that local actions are allowed.
+- **Tests** — `tests/test_round1121.py` (20 tests); 1264 tests across seventy-nine files. Research note: [docs/research/round-1.121.0.md](docs/research/round-1.121.0.md).
+
+### Tests
+
+- `tests/test_round1121.py` adds 20 tests (1264 tests across seventy-nine files): context decay flat for recent or missing, context decay uses half-life, context decay bad timestamps flat, old context gets less weight in rate, very old context falls back toward kind rate, decide uses time-aware context rate, workflow hardening check pass, catches unpinned action, catches missing permissions, catches pull_request_target, catches missing timeout, catches missing workflows, allows local actions, ignores commented uses, check only, real cycle quiet on clean copy, quiet cycle with 22 checks, committed memory, short what's new bullets, research note and docs.
+- Version pins move to 1.121.0; the bundled changelog adds 1.121.0 and drops 1.114.0 to stay at 12 entries (1.109.0 stays at index 7; 1.74.0 to 1.77.0 stay pinned).
+
 ## 1.120.0 — 2026-12-30
 
 ### Added

@@ -1,4 +1,4 @@
-"""crk-wraith 1.120.0: saved backups list, restore and delete from the App card."""
+"""crk-wraith 1.121.0: saved backups list, restore and delete from the App card."""
 
 from __future__ import annotations
 
@@ -254,15 +254,15 @@ def test_ui_check_covers_round_1110():
 
 
 def test_research_note_and_docs_for_1_110_0():
-    assert __version__ == "1.120.0"
-    assert 'version = "1.120.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.121.0"
+    assert 'version = "1.121.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 1.120.0" in changelog
+    assert "## 1.121.0" in changelog
     assert "Saved backups list" in changelog
     assert "Restore a saved backup" in changelog
     assert "Delete a saved backup" in changelog
-    assert BUNDLED[0]["version"] == "1.120.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.120.0", "1.119.0", "1.118.0", "1.117.0"]
+    assert BUNDLED[0]["version"] == "1.121.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.121.0", "1.120.0", "1.119.0", "1.118.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.103.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -273,9 +273,9 @@ def test_research_note_and_docs_for_1_110_0():
                    "nngroup.com/articles/confirmation-dialog", "learn.microsoft.com/en-us/windows/win32/uxguide/mess-confirm"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.120.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.121.0.exe" in readme
     assert "What 1.110.0 changes" in readme
     assert "docs/research/round-1.110.0.md" in readme
-    assert "1.120.0" in readme
+    assert "1.121.0" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "1.120.0" in agents
+    assert "1.121.0" in agents

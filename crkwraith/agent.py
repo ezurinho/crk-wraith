@@ -45,6 +45,8 @@ RECENCY_STREAK_MIN = 2
 RECENCY_MIN = 3
 RECENCY_HALF_LIFE_S = 24 * 3600
 RECENCY_TIME_MIN_SPAN_S = 3600
+CONTEXT_HALF_LIFE_S = 24 * 3600
+CONTEXT_MIN_AGE_S = 3600
 CONTEXT_PRIOR = 2
 CONFIDENCE_PRIOR = 4
 EXPLORE_WEIGHT = 0.08
@@ -591,6 +593,21 @@ def _recent_rate(history: list[dict[str, Any]], kind: str, context: str | None =
     return laplace_rate(wins, losses)
 
 
+def _context_decay(history: list[dict[str, Any]], ctx: dict[str, Any]) -> float:
+    """Weight of context evidence: 1.0 when recent, half-life decay when old."""
+    last = _parse_ts(ctx.get("last"))
+    if last is None:
+        return 1.0
+    stamps = [stamp for stamp in (_parse_ts(item.get("ts")) for item in history) if stamp is not None]
+    if not stamps:
+        return 1.0
+    newest = max(stamps)
+    age = (newest - last).total_seconds()
+    if age <= CONTEXT_MIN_AGE_S:
+        return 1.0
+    return 0.5 ** (age / CONTEXT_HALF_LIFE_S)
+
+
 def recency_weight(history: list[dict[str, Any]], kind: str, context: str | None = None) -> float:
     """Weight of the recent rate: stronger when the newest results form a win or loss streak."""
     rows = _recent_rows(history, kind, context)
@@ -616,7 +633,8 @@ def rate(kind: str, memory: dict[str, Any] | None = None, context: str | None = 
         ctx = mem["contexts"].get(context_key(kind, context))
         if ctx and ctx["tries"] > 0:
             ctx_rate = laplace_rate(ctx["wins"], ctx["losses"])
-            weight = ctx["tries"] / (ctx["tries"] + CONTEXT_PRIOR)
+            effective_tries = ctx["tries"] * _context_decay(mem["history"], ctx)
+            weight = effective_tries / (effective_tries + CONTEXT_PRIOR)
             effective = weight * ctx_rate + (1 - weight) * effective
     recent = _recent_rate(mem["history"], kind, context)
     if recent is not None:
@@ -1486,6 +1504,36 @@ def _changelog_notes_check(root: Path) -> tuple[bool, str]:
     return True, f"all {len(notes)} research notes linked from CHANGELOG"
 
 
+_WORKFLOW_USES_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*(\S+)", re.M)
+_WORKFLOW_SHA_RE = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
+
+
+def _workflow_hardening_check(root: Path) -> tuple[bool, str]:
+    folder = root / ".github" / "workflows"
+    files = sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")]) if folder.is_dir() else []
+    if not files:
+        return False, "no workflow files found"
+    issues: list[str] = []
+    for path in files:
+        text = _read(path)
+        if not re.search(r"^permissions:", text, re.M):
+            issues.append(f"{path.name}: missing permissions")
+        if "timeout-minutes:" not in text:
+            issues.append(f"{path.name}: missing timeout-minutes")
+        if re.search(r"\bpull_request_target\b", text):
+            issues.append(f"{path.name}: uses pull_request_target")
+        for match in _WORKFLOW_USES_RE.finditer(text):
+            ref = match.group(1)
+            if ref.startswith("./"):
+                continue
+            if not _WORKFLOW_SHA_RE.match(ref):
+                issues.append(f"{path.name}: unpinned action {ref}")
+    if issues:
+        return False, "; ".join(issues[:5])
+    return True, (f"all {len(files)} workflows pin actions, set permissions, "
+                  "add timeouts and avoid pull_request_target")
+
+
 def _docs_links_check(root: Path) -> tuple[bool, str]:
     files = _markdown_files(root)
     total = 0
@@ -1732,6 +1780,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
     ci_workflows_ok = not ci_issues
     ci_workflows_detail = ("ci, release and windows-release workflows are present"
                            if ci_workflows_ok else "; ".join(ci_issues))
+    workflow_hardening_ok, workflow_hardening_detail = _workflow_hardening_check(base)
 
     member_block = ""
     if "members = [" in release_text:
@@ -1790,6 +1839,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
         _check("gitignore", gitignore_ok, gitignore_detail),
         _check("changelog_style", changelog_style_ok, changelog_style_detail),
         _check("ci_workflows", ci_workflows_ok, ci_workflows_detail),
+        _check("workflow_hardening", workflow_hardening_ok, workflow_hardening_detail),
         _check("deps", deps_ok, deps_detail),
         _check("release_workflow", release_ok, release_detail),
         _check("agent_docs", agent_docs_ok, agent_docs_detail),
