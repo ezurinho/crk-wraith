@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.122.0 — 2026-12-31
+
+### Added
+
+- **Agent learning** — exploration now discounts old context tries with the same one-day half-life as the context rate. Stale context evidence gets a fresh UCB boost, recent context keeps its normal tries, and the score formula stays exact.
+- **Agent checks and actions** — new `workflow_timeouts` check verifies every workflow job sets `timeout-minutes:`. The safe `fix_workflow_timeouts` action adds `timeout-minutes: 20` to each job that misses it, and `docs_links` now ignores links inside inline code spans.
+- **Tests** — `tests/test_round1122.py` (20 tests); 1284 tests across eighty files. Research note: [docs/research/round-1.122.0.md](docs/research/round-1.122.0.md).
+
+### Tests
+
+- `tests/test_round1122.py` adds 20 tests (1284 tests across eighty files): workflow timeouts check pass, one missing job timeout, all missing timeouts, missing workflows and no jobs, fix adds timeout and is dry-run safe and idempotent, fix multiple jobs and workflows, honest failure without workflows, decide candidate and skip, real cycle fixes missing timeout, exploration bonus grows for old context, flat for bad or missing timestamps, very old context reaches max, decide uses decayed exploration, docs links ignore inline code, fix docs links skips inline code and fixes a real link, real cycle quiet, quiet cycle with 23 checks, committed memory, short what's new bullets, research note and docs.
+- Version pins move to 1.122.0; the bundled changelog adds 1.122.0 and drops 1.115.0 to stay at 12 entries (1.109.0 stays at index 7; 1.74.0 to 1.77.0 stay pinned).
+
 ## 1.121.0 — 2026-12-31
 
 ### Added

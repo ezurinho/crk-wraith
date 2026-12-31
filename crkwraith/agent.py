@@ -86,6 +86,7 @@ KIND_TITLES = {
     "fix_agents_layout": "fix agents layout",
     "fix_stale_test_rows": "remove stale test rows",
     "fix_changelog_notes": "link changelog research notes",
+    "fix_workflow_timeouts": "fix workflow timeouts",
 }
 
 AGENT_DOC_SECTION = """## Repo agent
@@ -130,6 +131,12 @@ _SHA_LINE_RE = re.compile(r"^([0-9a-f]{64})\s+\*?(.+)$")
 _REQ_LINE_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(.*)$")
 _MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\n]+)\)")
 _MD_EXTERNAL_PREFIXES = ("#", "http://", "https://", "mailto:", "drive://", "data:", "//")
+_INLINE_CODE_RE = re.compile(r"(`+)(.+?)\1")
+
+
+def _mask_inline_code(line: str) -> str:
+    """Blank out inline code spans so links shown as code are not treated as links."""
+    return _INLINE_CODE_RE.sub(lambda match: " " * len(match.group(0)), line)
 _SPANISH_CHARS = re.compile(r"[\u00bf\u00a1\u00f1\u00e1\u00e9\u00ed\u00f3\u00fa\u00fc]", re.I)
 _SPANISH_WORD_SET = frozenset("""
 hola gracias espanol configuracion informacion busqueda tambien aqui asi esta estan pero porque
@@ -654,11 +661,11 @@ def exploration_bonus(kind: str, memory: dict[str, Any] | None = None,
     total = sum(_count(stat.get("tries")) for stat in mem["stats"].values())
     if total <= 0:
         return 0.0
-    tries = _count((mem["stats"].get(kind) or {}).get("tries"))
+    tries: float = float(_count((mem["stats"].get(kind) or {}).get("tries")))
     if context is not None:
         ctx = mem["contexts"].get(context_key(kind, context))
         if ctx and _count(ctx.get("tries")) > 0:
-            tries = _count(ctx.get("tries"))
+            tries = _count(ctx.get("tries")) * _context_decay(mem["history"], ctx)
     raw = math.sqrt(2.0 * math.log(total + 1.0) / (tries + 1.0))
     return round(max(0.0, min(1.0, raw / 2.0)), 4)
 
@@ -1443,7 +1450,7 @@ def _iter_local_links(text: str):
         fence_line, in_fence = _fence_step(line, in_fence)
         if fence_line or in_fence:
             continue
-        for match in _MD_LINK_RE.finditer(line):
+        for match in _MD_LINK_RE.finditer(_mask_inline_code(line)):
             raw = match.group(1).strip()
             if not raw or raw.startswith(_MD_EXTERNAL_PREFIXES):
                 continue
@@ -1506,6 +1513,106 @@ def _changelog_notes_check(root: Path) -> tuple[bool, str]:
 
 _WORKFLOW_USES_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*(\S+)", re.M)
 _WORKFLOW_SHA_RE = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
+_WORKFLOW_JOB_RE = re.compile(r"^  ([A-Za-z0-9_-]+):\s*(?:#.*)?$")
+_WORKFLOW_JOB_TIMEOUT_RE = re.compile(r"^    timeout-minutes:\s*\d+\s*(?:#.*)?$")
+
+
+def _workflow_job_timeouts(text: str) -> list[tuple[str, bool]]:
+    """List each job under jobs: with whether it sets timeout-minutes."""
+    jobs: list[tuple[str, bool]] = []
+    in_jobs = False
+    name = ""
+    has_timeout = False
+
+    def flush() -> None:
+        nonlocal name, has_timeout
+        if name:
+            jobs.append((name, has_timeout))
+        name = ""
+        has_timeout = False
+
+    for line in text.splitlines():
+        if re.match(r"^jobs:\s*(?:#.*)?$", line):
+            flush()
+            in_jobs = True
+            continue
+        if in_jobs and line and not line.startswith(" "):
+            flush()
+            in_jobs = False
+            continue
+        if not in_jobs:
+            continue
+        job = _WORKFLOW_JOB_RE.match(line)
+        if job:
+            flush()
+            name = job.group(1)
+            continue
+        if name and _WORKFLOW_JOB_TIMEOUT_RE.match(line):
+            has_timeout = True
+    flush()
+    return jobs
+
+
+def _workflow_timeouts_check(root: Path) -> tuple[bool, str]:
+    folder = root / ".github" / "workflows"
+    files = sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")]) if folder.is_dir() else []
+    if not files:
+        return False, "no workflow files found"
+    total = 0
+    missing: list[str] = []
+    for path in files:
+        jobs = _workflow_job_timeouts(_read(path))
+        total += len(jobs)
+        missing.extend(f"{path.name}:{name}" for name, has_timeout in jobs if not has_timeout)
+    if total == 0:
+        return False, "no workflow jobs found"
+    if missing:
+        return False, "jobs missing timeout-minutes: " + ", ".join(missing[:5])
+    return True, f"all {total} workflow jobs set timeout-minutes"
+
+
+def _add_missing_workflow_timeouts(text: str) -> tuple[str, list[str]]:
+    lines = text.splitlines()
+    jobs: list[tuple[int, str, bool]] = []
+    in_jobs = False
+    current: list[Any] | None = None
+
+    def flush() -> None:
+        nonlocal current
+        if current is not None:
+            jobs.append((int(current[0]), str(current[1]), bool(current[2])))
+        current = None
+
+    for index, line in enumerate(lines):
+        if re.match(r"^jobs:\s*(?:#.*)?$", line):
+            flush()
+            in_jobs = True
+            continue
+        if in_jobs and line and not line.startswith(" "):
+            flush()
+            in_jobs = False
+            continue
+        if not in_jobs:
+            continue
+        job = _WORKFLOW_JOB_RE.match(line)
+        if job:
+            flush()
+            current = [index, job.group(1), False]
+            continue
+        if current is not None and _WORKFLOW_JOB_TIMEOUT_RE.match(line):
+            current[2] = True
+    flush()
+    added = [name for _index, name, has_timeout in jobs if not has_timeout]
+    if not added:
+        return text, []
+    new_lines = list(lines)
+    for index, _name, has_timeout in reversed(jobs):
+        if not has_timeout:
+            new_lines.insert(index + 1, "    timeout-minutes: 20")
+    out = "\n".join(new_lines)
+    if text.endswith("\n"):
+        out += "\n"
+    return out, added
 
 
 def _workflow_hardening_check(root: Path) -> tuple[bool, str]:
@@ -1781,6 +1888,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
     ci_workflows_detail = ("ci, release and windows-release workflows are present"
                            if ci_workflows_ok else "; ".join(ci_issues))
     workflow_hardening_ok, workflow_hardening_detail = _workflow_hardening_check(base)
+    workflow_timeouts_ok, workflow_timeouts_detail = _workflow_timeouts_check(base)
 
     member_block = ""
     if "members = [" in release_text:
@@ -1840,6 +1948,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
         _check("changelog_style", changelog_style_ok, changelog_style_detail),
         _check("ci_workflows", ci_workflows_ok, ci_workflows_detail),
         _check("workflow_hardening", workflow_hardening_ok, workflow_hardening_detail),
+        _check("workflow_timeouts", workflow_timeouts_ok, workflow_timeouts_detail),
         _check("deps", deps_ok, deps_detail),
         _check("release_workflow", release_ok, release_detail),
         _check("agent_docs", agent_docs_ok, agent_docs_detail),
@@ -2000,6 +2109,11 @@ def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = N
     if item:
         add("fix_agents_layout", "AGENTS.md", 0.63, item.get("detail") or "AGENTS layout is missing modules",
             "every package module is listed in the AGENTS layout table")
+    item = failed("workflow_timeouts")
+    if item:
+        add("fix_workflow_timeouts", ".github/workflows", 0.6,
+            item.get("detail") or "workflow jobs are missing timeout-minutes",
+            "every workflow job sets timeout-minutes")
     candidates.sort(key=lambda c: (-c["score"], -c["base"], c["kind"], c["context"]))
     return candidates
 
@@ -2610,7 +2724,14 @@ def _rewrite_docs_links(text: str, path: Path, root: Path, index: dict[str, list
         if fence_line or in_fence:
             out.append(line)
             continue
-        out.append(_MD_LINK_RE.sub(replace_link, line))
+        parts: list[str] = []
+        last = 0
+        for match in _MD_LINK_RE.finditer(_mask_inline_code(line)):
+            parts.append(line[last:match.start()])
+            parts.append(replace_link(match))
+            last = match.end()
+        parts.append(line[last:])
+        out.append("".join(parts))
     return "".join(out)
 
 
@@ -2639,6 +2760,35 @@ def _act_fix_docs_links(root: Path, dry: bool) -> dict[str, Any]:
     return _result(True, True, "fixed " + detail)
 
 
+def _act_fix_workflow_timeouts(root: Path, dry: bool) -> dict[str, Any]:
+    folder = root / ".github" / "workflows"
+    files = sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")]) if folder.is_dir() else []
+    if not files:
+        return _result(False, False, "no workflow files found")
+    changed: dict[Path, str] = {}
+    added: list[str] = []
+    total_jobs = 0
+    for path in files:
+        original = _read(path)
+        if not original:
+            continue
+        total_jobs += len(_workflow_job_timeouts(original))
+        updated, jobs = _add_missing_workflow_timeouts(original)
+        if jobs:
+            changed[path] = updated
+            added.extend(f"{path.name}:{job}" for job in jobs)
+    if total_jobs == 0:
+        return _result(False, False, "no workflow jobs found")
+    if not added:
+        return _result(True, False, "every workflow job sets timeout-minutes")
+    detail = ", ".join(added[:5])
+    if dry:
+        return _result(True, True, f"would add timeout-minutes to {detail}")
+    for path, text in changed.items():
+        _atomic_write(path, text)
+    return _result(True, True, f"added timeout-minutes to {detail}")
+
+
 _ACTIONS = {
     "repair_memory": _act_repair_memory,
     "sync_pyproject_version": _act_sync_pyproject_version,
@@ -2656,6 +2806,7 @@ _ACTIONS = {
     "fix_agents_layout": _act_fix_agents_layout,
     "fix_stale_test_rows": _act_fix_stale_test_rows,
     "fix_changelog_notes": _act_fix_changelog_notes,
+    "fix_workflow_timeouts": _act_fix_workflow_timeouts,
 }
 
 

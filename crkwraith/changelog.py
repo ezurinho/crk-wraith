@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.122.0",
+        "date": "2026-12-31",
+        "bullets": [
+            "exploration uses decayed context tries so stale context evidence gets a fresh UCB boost",
+            "new workflow_timeouts check and safe fix_workflow_timeouts action add timeouts to every job",
+            "23 repo checks and 1284 tests across eighty files",
+        ],
+    },
+    {
         "version": "1.121.0",
         "date": "2026-12-31",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "adaptive recency weight after a two-result streak; requirements and agent docs checks with fix actions",
             "saved smoke test result reused for six hours when the test files did not change",
             "faster observe with 16 repo checks and 1164 tests across seventy-four files",
-        ],
-    },
-    {
-        "version": "1.115.0",
-        "date": "2026-12-30",
-        "bullets": [
-            "agent learning: context-aware rates, recency weighting and a failure streak that resets on a win",
-            "new checks for gitignore, memory health and changelog style; fix_gitignore and compact_memory actions",
-            "blocked actions cool down, status shows confidence, quiet cycles are saved and --skip-tests is faster",
         ],
     },
     {
