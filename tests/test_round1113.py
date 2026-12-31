@@ -1,4 +1,4 @@
-"""crk-wraith 1.123.0: preview a saved backup before restore from the App card."""
+"""crk-wraith 1.124.0: preview a saved backup before restore from the App card."""
 
 from __future__ import annotations
 
@@ -353,7 +353,7 @@ def test_ui_check_covers_round_1113():
 
 def test_whats_new_bullets_for_1_113_0_are_short():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    entries = parse_changelog(changelog, max_versions=11, max_bullets=3)
+    entries = parse_changelog(changelog, max_versions=12, max_bullets=3)
     entry = next(e for e in entries if e["version"] == "1.113.0")
     assert len(entry["bullets"]) == 3
     for bullet in entry["bullets"]:
@@ -364,13 +364,13 @@ def test_whats_new_bullets_for_1_113_0_are_short():
 
 
 def test_research_note_and_docs_for_1_113_0():
-    assert __version__ == "1.123.0"
-    assert 'version = "1.123.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.124.0"
+    assert 'version = "1.124.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 1.123.0" in changelog
+    assert "## 1.124.0" in changelog
     assert "Preview a saved backup" in changelog
-    assert BUNDLED[0]["version"] == "1.123.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.123.0", "1.122.0", "1.121.0", "1.120.0"]
+    assert BUNDLED[0]["version"] == "1.124.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.124.0", "1.123.0", "1.122.0", "1.121.0"]
     assert len(BUNDLED) == 12
     assert not any(e["version"] == "1.106.0" for e in BUNDLED)
     assert any(e["version"] == "1.74.0" for e in BUNDLED)
@@ -383,10 +383,10 @@ def test_research_note_and_docs_for_1_113_0():
                    "cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html"):
         assert source in text, source
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "CRK-Wraith-Setup-1.123.0.exe" in readme
+    assert "CRK-Wraith-Setup-1.124.0.exe" in readme
     assert "What 1.112.0 changes" in readme
     assert "What 1.113.0 changes" in readme
     assert "docs/research/round-1.113.0.md" in readme
-    assert "1.123.0" in readme
+    assert "1.124.0" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "1.123.0" in agents
+    assert "1.124.0" in agents

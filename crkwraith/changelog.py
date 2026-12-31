@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.124.0",
+        "date": "2026-12-31",
+        "bullets": [
+            "exploration discounts old kind tries with a one-day half-life so stale kinds get a fresh UCB boost",
+            "new gitattributes check and safe fix_gitattributes action add missing line-ending and binary rules",
+            "25 repo checks and 1324 tests across eighty-two files",
+        ],
+    },
+    {
         "version": "1.123.0",
         "date": "2026-12-31",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "UCB-style exploration bonus gives rarely tried actions a small priority boost; score stays exact",
             "new agents_layout check and fix_agents_layout action list every package module in AGENTS",
             "19 repo checks and 1204 tests across seventy-six files",
-        ],
-    },
-    {
-        "version": "1.117.0",
-        "date": "2026-12-30",
-        "bullets": [
-            "proven pairs need three failures in a row to block; fresh pairs still block after two",
-            "what's new and docs links checks with safe fix actions; saved test inventory speeds up observe",
-            "18 repo checks and 1184 tests across seventy-five files",
         ],
     },
     {

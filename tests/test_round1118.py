@@ -16,7 +16,7 @@ from crkwraith.changelog import BUNDLED, parse_changelog
 ROOT = Path(__file__).resolve().parent.parent
 COPY_DIRS = ("crkwraith", "web", "presets", "tests", "tools", "scripts", "installer", ".github")
 COPY_FILES = ("README.md", "CHANGELOG.md", "AGENTS.md", "pyproject.toml", "requirements.txt",
-              "run.py", "agent.py", "start.ps1", "start.bat", "start-hidden.vbs", "LICENSE", ".gitignore")
+              "run.py", "agent.py", "start.ps1", "start.bat", "start-hidden.vbs", "LICENSE", ".gitignore", ".gitattributes")
 
 
 def _copy_repo(tmp_path: Path, memory: bool = True) -> Path:
@@ -133,7 +133,7 @@ def test_run_cycle_explores_rarely_tried_kind(tmp_path):
     dst = _copy_repo(tmp_path, memory=False)
     readme = dst / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8").replace(
-        "version-1.123.0-ffb347", "version-1.113.0-ffb347", 1), encoding="utf-8")
+        "version-1.124.0-ffb347", "version-1.113.0-ffb347", 1), encoding="utf-8")
     reqs = dst / "requirements.txt"
     reqs.write_text(reqs.read_text(encoding="utf-8").replace("fastapi>=0.115", "fastapi==0.1", 1),
                     encoding="utf-8")
@@ -153,7 +153,7 @@ def test_dry_run_explores_without_writing_or_learning(tmp_path):
     dst = _copy_repo(tmp_path, memory=False)
     readme = dst / "README.md"
     readme.write_text(readme.read_text(encoding="utf-8").replace(
-        "version-1.123.0-ffb347", "version-1.113.0-ffb347", 1), encoding="utf-8")
+        "version-1.124.0-ffb347", "version-1.113.0-ffb347", 1), encoding="utf-8")
     reqs = dst / "requirements.txt"
     original = reqs.read_text(encoding="utf-8")
     reqs.write_text(original.replace("fastapi>=0.115", "fastapi==0.1", 1), encoding="utf-8")
@@ -177,8 +177,8 @@ def test_agents_layout_check_passes_on_repo_copy(tmp_path):
     obs = agent.observe(dst, {"skip_ci": True, "skip_tests": True})
     check = _check(obs, "agents_layout")
     assert check["ok"] is True and "all 34 package modules listed" in check["detail"]
-    assert obs["summary"]["checks_total"] == 24
-    assert obs["summary"]["checks_ok"] == 24 and obs["summary"]["failing"] == []
+    assert obs["summary"]["checks_total"] == 25
+    assert obs["summary"]["checks_ok"] == 25 and obs["summary"]["failing"] == []
 
 
 def test_agents_layout_check_catches_missing_module(tmp_path):
@@ -279,7 +279,7 @@ def test_run_cycle_fixes_agents_layout_drift_on_copy(tmp_path):
     assert _check(obs, "agents_layout")["ok"] is True
     saved = agent.load_memory(dst)
     assert saved["stats"]["fix_agents_layout"]["wins"] >= 1
-    assert saved["cycles"][-1]["checks_total"] == 24
+    assert saved["cycles"][-1]["checks_total"] == 25
     again = agent.run_cycle({"skip_ci": True, "skip_tests": True}, root=dst)
     assert again["chosen"] is None
 
@@ -287,14 +287,14 @@ def test_run_cycle_fixes_agents_layout_drift_on_copy(tmp_path):
 # -- cycles, memory and docs ------------------------------------------------
 
 
-def test_quiet_cycle_records_twenty_four_checks(tmp_path):
+def test_quiet_cycle_records_twenty_five_checks(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     agent.save_memory(agent.empty_memory(), dst)
     report = agent.run_cycle({"skip_ci": True, "skip_tests": True, "now": "2026-12-30T12:00:00Z"}, root=dst)
     assert report["chosen"] is None and report["result"] is None
     saved = agent.load_memory(dst)
-    assert saved["cycles"][-1]["checks_total"] == 24
-    assert saved["cycles"][-1]["checks_ok"] == 24
+    assert saved["cycles"][-1]["checks_total"] == 25
+    assert saved["cycles"][-1]["checks_ok"] == 25
     assert saved["cycles"][-1]["result"] == "none"
     assert report["report_line"] == "agent: nothing to do \u00b7 hit rate 0% (0/0) \u00b7 0 blocked"
 
@@ -304,15 +304,15 @@ def test_committed_memory_is_valid_and_compact():
     assert agent.validate_memory(raw) == (True, "memory is valid")
     assert agent._memory_health(raw, "") == (True, "memory is valid and compact")
     cycle = raw["cycles"][-1]
-    assert cycle["version"] == "1.123.0"
-    assert cycle["checks_ok"] == cycle["checks_total"] == 24
+    assert cycle["version"] == "1.124.0"
+    assert cycle["checks_ok"] == cycle["checks_total"] == 25
     assert len(raw["history"]) <= agent.HISTORY_MAX
     assert len(raw["cycles"]) <= agent.CYCLES_MAX
 
 
 def test_whats_new_bullets_for_1_118_0_are_short():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    entries = parse_changelog(changelog, max_versions=6, max_bullets=3)
+    entries = parse_changelog(changelog, max_versions=7, max_bullets=3)
     entry = next(e for e in entries if e["version"] == "1.118.0")
     assert len(entry["bullets"]) == 3
     for bullet in entry["bullets"]:
@@ -326,13 +326,13 @@ def test_whats_new_bullets_for_1_118_0_are_short():
 
 
 def test_research_note_and_docs_for_1_118_0():
-    assert __version__ == "1.123.0"
-    assert 'version = "1.123.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.124.0"
+    assert 'version = "1.124.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 1.123.0" in changelog
+    assert "## 1.124.0" in changelog
     assert "Agent learning" in changelog
-    assert BUNDLED[0]["version"] == "1.123.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.123.0", "1.122.0", "1.121.0", "1.120.0"]
+    assert BUNDLED[0]["version"] == "1.124.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.124.0", "1.123.0", "1.122.0", "1.121.0"]
     assert len(BUNDLED) == 12
     assert BUNDLED[7]["version"] == "1.109.0"
     assert not any(e["version"] == "1.112.0" for e in BUNDLED)
@@ -345,17 +345,17 @@ def test_research_note_and_docs_for_1_118_0():
                    "Sutton"):
         assert needle in text, needle
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    for needle in ("CRK-Wraith-Setup-1.123.0.exe", "What 1.117.0 changes", "What 1.118.0 changes",
-                   "What 1.123.0 changes", "docs/research/round-1.117.0.md",
+    for needle in ("CRK-Wraith-Setup-1.124.0.exe", "What 1.117.0 changes", "What 1.118.0 changes",
+                   "What 1.124.0 changes", "docs/research/round-1.117.0.md",
                    "docs/research/round-1.118.0.md", "## Repo agent", "python -m crkwraith.agent run",
-                   "--skip-tests", ".agent/memory.json", "hit rate", "1.123.0"):
+                   "--skip-tests", ".agent/memory.json", "hit rate", "1.124.0"):
         assert needle in readme, needle
     inventory = agent.count_tests(ROOT)
     row = f"| `tests/test_round1118.py` | {inventory['files']['test_round1118.py']} |"
     assert row in readme
     assert f"{inventory['total']} tests across {agent._number_word(len(inventory['files']))} files" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    for needle in ("1.123.0", "agents_layout", "fix_agents_layout", "exploration",
+    for needle in ("1.124.0", "agents_layout", "fix_agents_layout", "exploration",
                    "crkwraith/agent.py", ".agent/memory.json", "python -m crkwraith.agent run"):
         assert needle in agents, needle
 

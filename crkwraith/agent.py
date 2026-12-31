@@ -59,6 +59,17 @@ MEMORY_REL = Path(".agent") / "memory.json"
 LAST_TESTS_REL = Path(".agent") / "last-tests.json"
 CHECKSUMS_REL = Path("presets") / "SHA256SUMS.txt"
 GITIGNORE_REL = Path(".gitignore")
+GITATTRIBUTES_REL = Path(".gitattributes")
+GITATTRIBUTES_REQUIRED = (
+    "* text=auto eol=lf",
+    "*.py text eol=lf",
+    "*.js text eol=lf",
+    "*.css text eol=lf",
+    "*.html text eol=lf",
+    "*.png binary",
+    "*.jpg binary",
+    "*.ico binary",
+)
 GITIGNORE_REQUIRED = (
     "__pycache__/",
     "*.py[cod]",
@@ -81,6 +92,7 @@ KIND_TITLES = {
     "fix_docs_index": "fix docs index",
     "refresh_checksums": "refresh preset checksums",
     "fix_gitignore": "fix gitignore",
+    "fix_gitattributes": "fix gitattributes",
     "compact_memory": "compact agent memory",
     "fix_requirements": "fix requirements",
     "fix_agent_docs": "fix agent docs",
@@ -683,7 +695,10 @@ def exploration_bonus(kind: str, memory: dict[str, Any] | None = None,
     total = sum(_count(stat.get("tries")) for stat in mem["stats"].values())
     if total <= 0:
         return 0.0
-    tries: float = float(_count((mem["stats"].get(kind) or {}).get("tries")))
+    stat = mem["stats"].get(kind) or {}
+    tries: float = float(_count(stat.get("tries")))
+    if tries > 0:
+        tries *= _kind_decay(mem["history"], stat)
     if context is not None:
         ctx = mem["contexts"].get(context_key(kind, context))
         if ctx and _count(ctx.get("tries")) > 0:
@@ -1318,6 +1333,18 @@ def _gitignore_check(root: Path) -> tuple[bool, str]:
     if missing:
         return False, "missing patterns: " + ", ".join(missing[:6])
     return True, f"gitignore lists {len(GITIGNORE_REQUIRED)} required patterns"
+
+
+def _gitattributes_check(root: Path) -> tuple[bool, str]:
+    path = root / GITATTRIBUTES_REL
+    if not path.is_file():
+        return False, ".gitattributes is missing"
+    lines = {line.strip() for line in _read(path).splitlines()
+             if line.strip() and not line.strip().startswith("#")}
+    missing = [rule for rule in GITATTRIBUTES_REQUIRED if rule not in lines]
+    if missing:
+        return False, "missing rules: " + ", ".join(missing[:6])
+    return True, f"gitattributes lists {len(GITATTRIBUTES_REQUIRED)} required rules"
 
 
 def _memory_health(raw: Any, error: str) -> tuple[bool, str]:
@@ -1982,6 +2009,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
         memory_ok, memory_detail = validate_memory(raw_memory)
     memory_health_ok, memory_health_detail = _memory_health(raw_memory, memory_error)
     gitignore_ok, gitignore_detail = _gitignore_check(base)
+    gitattributes_ok, gitattributes_detail = _gitattributes_check(base)
     changelog_style_ok, changelog_style_detail = _changelog_style(base, init_v)
 
     # -- CI workflows and release pipeline --
@@ -2063,6 +2091,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
         _check("memory_valid", memory_ok, memory_detail),
         _check("memory_health", memory_health_ok, memory_health_detail),
         _check("gitignore", gitignore_ok, gitignore_detail),
+        _check("gitattributes", gitattributes_ok, gitattributes_detail),
         _check("changelog_style", changelog_style_ok, changelog_style_detail),
         _check("ci_workflows", ci_workflows_ok, ci_workflows_detail),
         _check("ci_deps", ci_deps_ok, ci_deps_detail),
@@ -2211,6 +2240,11 @@ def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = N
     if item:
         add("fix_gitignore", ".gitignore", 0.6, item.get("detail") or "gitignore is missing patterns",
             "gitignore lists build output, test cache and agent temp files")
+    item = failed("gitattributes")
+    if item:
+        add("fix_gitattributes", ".gitattributes", 0.59,
+            item.get("detail") or "gitattributes is missing rules",
+            "gitattributes lists text and binary rules")
     item = failed("requirements")
     if item:
         add("fix_requirements", "requirements.txt", 0.72,
@@ -2613,6 +2647,24 @@ def _act_fix_gitignore(root: Path, dry: bool) -> dict[str, Any]:
     return _result(True, True, "added gitignore patterns: " + ", ".join(missing))
 
 
+def _act_fix_gitattributes(root: Path, dry: bool) -> dict[str, Any]:
+    path = root / GITATTRIBUTES_REL
+    text = _read(path) if path.is_file() else ""
+    lines = {line.strip() for line in text.splitlines()
+             if line.strip() and not line.strip().startswith("#")}
+    missing = [rule for rule in GITATTRIBUTES_REQUIRED if rule not in lines]
+    if not missing:
+        return _result(True, False, "gitattributes already has every required rule")
+    if dry:
+        return _result(True, True, "would add gitattributes rules: " + ", ".join(missing))
+    addition = ""
+    if text and not text.endswith("\n"):
+        addition += "\n"
+    addition += "".join(f"{rule}\n" for rule in missing)
+    _atomic_write(path, text + addition)
+    return _result(True, True, "added gitattributes rules: " + ", ".join(missing))
+
+
 def _act_compact_memory(root: Path, dry: bool) -> dict[str, Any]:
     raw, err = read_memory_file(root)
     if err == "missing":
@@ -2969,6 +3021,7 @@ _ACTIONS = {
     "fix_docs_index": _act_fix_docs_index,
     "refresh_checksums": _act_refresh_checksums,
     "fix_gitignore": _act_fix_gitignore,
+    "fix_gitattributes": _act_fix_gitattributes,
     "compact_memory": _act_compact_memory,
     "fix_requirements": _act_fix_requirements,
     "fix_agent_docs": _act_fix_agent_docs,

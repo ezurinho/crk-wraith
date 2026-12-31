@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.124.0 — 2026-12-31
+
+### Added
+
+- **Agent learning** — exploration now discounts old kind tries with the same one-day half-life as the kind rate. Stale kind evidence gets a fresh UCB boost, fresh kind tries keep full weight, and the score formula stays exact.
+- **Agent checks and actions** — new `gitattributes` check verifies `.gitattributes` keeps the line-ending and binary rules. The safe `fix_gitattributes` action adds missing rules, reports the change and is dry-run safe.
+- **Tests** — `tests/test_round1124.py` (20 tests); 1324 tests across eighty-two files. Research note: [docs/research/round-1.124.0.md](docs/research/round-1.124.0.md).
+
+### Tests
+
+- `tests/test_round1124.py` adds 20 tests (1324 tests across eighty-two files): gitattributes check pass, catches missing rule, catches missing file, ignores comment lines, fix adds rule and is dry-run safe and idempotent, fix creates missing file, fix multiple rules and keeps other lines, decide candidate and skip, real cycle fixes missing rule, exploration bonus grows for old kind evidence, flat for recent or missing kind evidence, flat for bad or missing timestamps, very old kind reaches max, context still uses context decay, decide uses decayed kind exploration, quiet cycle with 25 checks, real cycle quiet, committed memory, short what's new bullets, research note and docs.
+- Version pins move to 1.124.0; the bundled changelog adds 1.124.0 and drops 1.117.0 to stay at 12 entries (1.109.0 stays at index 7; 1.74.0 to 1.77.0 stay pinned).
+
 ## 1.123.0 — 2026-12-31
 
 ### Added
