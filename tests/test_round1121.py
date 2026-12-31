@@ -1,4 +1,4 @@
-"""crk-wraith 1.122.0: repo agent time-aware context decay and workflow hardening."""
+"""crk-wraith 1.123.0: repo agent time-aware context decay and workflow hardening."""
 
 from __future__ import annotations
 
@@ -143,8 +143,8 @@ def test_workflow_hardening_check_passes_on_repo_copy(tmp_path):
     check = _check(obs, "workflow_hardening")
     assert check["ok"] is True
     assert check["detail"].startswith("all 3 workflows")
-    assert obs["summary"]["checks_total"] == 23
-    assert obs["summary"]["checks_ok"] == 23 and obs["summary"]["failing"] == []
+    assert obs["summary"]["checks_total"] == 24
+    assert obs["summary"]["checks_ok"] == 24 and obs["summary"]["failing"] == []
 
 
 def test_workflow_hardening_catches_unpinned_action(tmp_path):
@@ -233,18 +233,18 @@ def test_real_cycle_quiet_on_clean_repo_copy(tmp_path):
     report = agent.run_cycle({"skip_ci": True, "skip_tests": True, "now": "2026-12-31T00:30:00Z"}, root=dst)
     assert report["chosen"] is None and report["result"] is None
     saved = agent.load_memory(dst)
-    assert saved["cycles"][-1]["checks_total"] == 23
-    assert saved["cycles"][-1]["checks_ok"] == 23
+    assert saved["cycles"][-1]["checks_total"] == 24
+    assert saved["cycles"][-1]["checks_ok"] == 24
 
 
-def test_quiet_cycle_records_twenty_three_checks(tmp_path):
+def test_quiet_cycle_records_twenty_four_checks(tmp_path):
     dst = _copy_repo(tmp_path, memory=True)
     agent.save_memory(agent.empty_memory(), dst)
     report = agent.run_cycle({"skip_ci": True, "skip_tests": True, "now": "2026-12-31T00:30:00Z"}, root=dst)
     assert report["chosen"] is None and report["result"] is None
     saved = agent.load_memory(dst)
-    assert saved["cycles"][-1]["checks_total"] == 23
-    assert saved["cycles"][-1]["checks_ok"] == 23
+    assert saved["cycles"][-1]["checks_total"] == 24
+    assert saved["cycles"][-1]["checks_ok"] == 24
     assert saved["cycles"][-1]["result"] == "none"
     assert report["report_line"] == "agent: nothing to do \u00b7 hit rate 0% (0/0) \u00b7 0 blocked"
 
@@ -254,15 +254,15 @@ def test_committed_memory_is_valid_and_compact():
     assert agent.validate_memory(raw) == (True, "memory is valid")
     assert agent._memory_health(raw, "") == (True, "memory is valid and compact")
     cycle = raw["cycles"][-1]
-    assert cycle["version"] == "1.122.0"
-    assert cycle["checks_ok"] == cycle["checks_total"] == 23
+    assert cycle["version"] == "1.123.0"
+    assert cycle["checks_ok"] == cycle["checks_total"] == 24
     assert len(raw["history"]) <= agent.HISTORY_MAX
     assert len(raw["cycles"]) <= agent.CYCLES_MAX
 
 
 def test_whats_new_bullets_for_1_121_0_are_short():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    entries = parse_changelog(changelog, max_versions=2, max_bullets=3)
+    entries = parse_changelog(changelog, max_versions=3, max_bullets=3)
     entry = next(e for e in entries if e["version"] == "1.121.0")
     assert len(entry["bullets"]) == 3
     for bullet in entry["bullets"]:
@@ -277,13 +277,13 @@ def test_whats_new_bullets_for_1_121_0_are_short():
 
 
 def test_research_note_and_docs_for_1_121_0():
-    assert __version__ == "1.122.0"
-    assert 'version = "1.122.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert __version__ == "1.123.0"
+    assert 'version = "1.123.0"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    assert "## 1.122.0" in changelog
+    assert "## 1.123.0" in changelog
     assert "Agent learning" in changelog
-    assert BUNDLED[0]["version"] == "1.122.0"
-    assert [e["version"] for e in BUNDLED][:4] == ["1.122.0", "1.121.0", "1.120.0", "1.119.0"]
+    assert BUNDLED[0]["version"] == "1.123.0"
+    assert [e["version"] for e in BUNDLED][:4] == ["1.123.0", "1.122.0", "1.121.0", "1.120.0"]
     assert len(BUNDLED) == 12
     assert BUNDLED[7]["version"] == "1.109.0"
     assert not any(e["version"] == "1.114.0" for e in BUNDLED)
@@ -296,19 +296,19 @@ def test_research_note_and_docs_for_1_121_0():
                    "datetime", "Sutton"):
         assert needle in text, needle
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    for needle in ("CRK-Wraith-Setup-1.122.0.exe", "What 1.118.0 changes", "What 1.119.0 changes",
-                   "What 1.120.0 changes", "What 1.121.0 changes", "What 1.122.0 changes",
+    for needle in ("CRK-Wraith-Setup-1.123.0.exe", "What 1.118.0 changes", "What 1.119.0 changes",
+                   "What 1.120.0 changes", "What 1.121.0 changes", "What 1.123.0 changes",
                    "docs/research/round-1.118.0.md", "docs/research/round-1.119.0.md",
                    "docs/research/round-1.120.0.md", "docs/research/round-1.121.0.md",
-                   "docs/research/round-1.122.0.md", "## Repo agent", "python -m crkwraith.agent run",
-                   "--skip-tests", ".agent/memory.json", "hit rate", "1.122.0"):
+                   "docs/research/round-1.123.0.md", "## Repo agent", "python -m crkwraith.agent run",
+                   "--skip-tests", ".agent/memory.json", "hit rate", "1.123.0"):
         assert needle in readme, needle
     inventory = agent.count_tests(ROOT)
     row = f"| `tests/test_round1121.py` | {inventory['files']['test_round1121.py']} |"
     assert row in readme
-    assert inventory["total"] == 1284 and len(inventory["files"]) == 80
+    assert inventory["total"] == 1304 and len(inventory["files"]) == 81
     assert f"{inventory['total']} tests across {agent._number_word(len(inventory['files']))} files" in readme
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    for needle in ("1.122.0", "workflow_hardening", "CONTEXT_HALF_LIFE_S", "exploration",
+    for needle in ("1.123.0", "workflow_hardening", "CONTEXT_HALF_LIFE_S", "exploration",
                    "crkwraith/agent.py", ".agent/memory.json", "python -m crkwraith.agent run"):
         assert needle in agents, needle

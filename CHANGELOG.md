@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.123.0 — 2026-12-31
+
+### Added
+
+- **Agent learning** — kind evidence now decays with a one-day half-life when newer results exist. Old kind wins and losses move back toward the neutral 0.5 prior, fresh kind evidence keeps its full weight, and the score formula stays exact.
+- **Agent checks and actions** — new `ci_deps` check verifies every CI job installs the runtime and dev packages from `pyproject.toml`. The safe `fix_ci_deps` action adds missing packages to each job's `pip install` line, reports the change and is dry-run safe.
+- **Tests** — `tests/test_round1123.py` (20 tests); 1304 tests across eighty-one files. Research note: [docs/research/round-1.123.0.md](docs/research/round-1.123.0.md).
+
+### Tests
+
+- `tests/test_round1123.py` adds 20 tests (1304 tests across eighty-one files): CI deps check pass, catches missing runtime dep, catches missing dev dep in both jobs, catches missing ci and no jobs and no pip lines, ignores env-marked optional deps, fix adds missing dep and is dry-run safe and idempotent, fix multiple jobs, honest failure without ci or jobs or pip, pyproject errors, decide candidate and skip, real cycle fixes missing CI dep, kind decay flat for recent or missing, half-life decay, bad timestamps flat, old kind evidence moves rate toward prior, very old kind evidence falls back to prior, flat without history or bad history, decide uses decayed kind rate, real cycle quiet with 24 checks, committed memory and docs.
+- Version pins move to 1.123.0; the bundled changelog adds 1.123.0 and drops 1.116.0 to stay at 12 entries (1.109.0 stays at index 7; 1.74.0 to 1.77.0 stay pinned).
+
 ## 1.122.0 — 2026-12-31
 
 ### Added

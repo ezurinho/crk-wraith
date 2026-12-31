@@ -48,6 +48,9 @@ RECENCY_TIME_MIN_SPAN_S = 3600
 CONTEXT_HALF_LIFE_S = 24 * 3600
 CONTEXT_MIN_AGE_S = 3600
 CONTEXT_PRIOR = 2
+KIND_HALF_LIFE_S = 24 * 3600
+KIND_MIN_AGE_S = 3600
+KIND_PRIOR = 2
 CONFIDENCE_PRIOR = 4
 EXPLORE_WEIGHT = 0.08
 SMOKE_MAX_AGE_S = 6 * 3600
@@ -87,6 +90,7 @@ KIND_TITLES = {
     "fix_stale_test_rows": "remove stale test rows",
     "fix_changelog_notes": "link changelog research notes",
     "fix_workflow_timeouts": "fix workflow timeouts",
+    "fix_ci_deps": "fix CI dependencies",
 }
 
 AGENT_DOC_SECTION = """## Repo agent
@@ -600,9 +604,10 @@ def _recent_rate(history: list[dict[str, Any]], kind: str, context: str | None =
     return laplace_rate(wins, losses)
 
 
-def _context_decay(history: list[dict[str, Any]], ctx: dict[str, Any]) -> float:
-    """Weight of context evidence: 1.0 when recent, half-life decay when old."""
-    last = _parse_ts(ctx.get("last"))
+def _evidence_decay(history: list[dict[str, Any]], last_value: Any,
+                    min_age_s: float, half_life_s: float) -> float:
+    """Weight of stored evidence: 1.0 when recent, half-life decay when old."""
+    last = _parse_ts(last_value)
     if last is None:
         return 1.0
     stamps = [stamp for stamp in (_parse_ts(item.get("ts")) for item in history) if stamp is not None]
@@ -610,9 +615,19 @@ def _context_decay(history: list[dict[str, Any]], ctx: dict[str, Any]) -> float:
         return 1.0
     newest = max(stamps)
     age = (newest - last).total_seconds()
-    if age <= CONTEXT_MIN_AGE_S:
+    if age <= min_age_s:
         return 1.0
-    return 0.5 ** (age / CONTEXT_HALF_LIFE_S)
+    return 0.5 ** (age / half_life_s)
+
+
+def _context_decay(history: list[dict[str, Any]], ctx: dict[str, Any]) -> float:
+    """Weight of context evidence: 1.0 when recent, half-life decay when old."""
+    return _evidence_decay(history, ctx.get("last"), CONTEXT_MIN_AGE_S, CONTEXT_HALF_LIFE_S)
+
+
+def _kind_decay(history: list[dict[str, Any]], stat: dict[str, Any]) -> float:
+    """Weight of kind evidence: 1.0 when recent, half-life decay when old."""
+    return _evidence_decay(history, stat.get("last"), KIND_MIN_AGE_S, KIND_HALF_LIFE_S)
 
 
 def recency_weight(history: list[dict[str, Any]], kind: str, context: str | None = None) -> float:
@@ -635,7 +650,14 @@ def rate(kind: str, memory: dict[str, Any] | None = None, context: str | None = 
     stat = mem["stats"].get(kind) or {}
     wins = _count(stat.get("wins"))
     losses = _count(stat.get("losses"))
+    tries = _count(stat.get("tries"))
     effective = laplace_rate(wins, losses)
+    if tries > 0:
+        decay = _kind_decay(mem["history"], stat)
+        if decay < 1.0:
+            effective_tries = tries * decay
+            weight = effective_tries / (effective_tries + KIND_PRIOR)
+            effective = weight * effective + (1.0 - weight) * 0.5
     if context is not None:
         ctx = mem["contexts"].get(context_key(kind, context))
         if ctx and ctx["tries"] > 0:
@@ -1615,6 +1637,101 @@ def _add_missing_workflow_timeouts(text: str) -> tuple[str, list[str]]:
     return out, added
 
 
+_CI_PIP_RE = re.compile(r"^\s*(?:python -m )?pip install\s+(.+?)\s*$")
+
+
+def _ci_required_deps(root: Path) -> tuple[dict[str, str], str]:
+    """Map normalized runtime and dev dependencies from pyproject to install tokens."""
+    data, err = _load_pyproject(root)
+    if err:
+        return {}, err
+    project = data.get("project") if isinstance(data.get("project"), dict) else {}
+    items = list(project.get("dependencies") or [])
+    groups = project.get("optional-dependencies")
+    if isinstance(groups, dict):
+        dev = groups.get("dev")
+        if isinstance(dev, list):
+            items.extend(dev)
+    reqs: dict[str, str] = {}
+    for item in items:
+        if not isinstance(item, str):
+            continue
+        raw = item.strip()
+        if not raw or ";" in raw:
+            continue
+        name, _spec = _split_dep(raw)
+        if not name:
+            continue
+        token = raw.split("#", 1)[0].strip().strip('"').strip("'")
+        reqs.setdefault(name, token)
+    return reqs, ""
+
+
+def _ci_pip_jobs(text: str) -> list[dict[str, Any]]:
+    """List CI jobs with their pip install lines and installed package names."""
+    jobs: list[dict[str, Any]] = []
+    in_jobs = False
+    current: dict[str, Any] | None = None
+    for index, line in enumerate(text.splitlines()):
+        if re.match(r"^jobs:\s*(?:#.*)?$", line):
+            in_jobs = True
+            continue
+        if in_jobs and line and not line.startswith(" "):
+            in_jobs = False
+            current = None
+            continue
+        if not in_jobs:
+            continue
+        job = _WORKFLOW_JOB_RE.match(line)
+        if job:
+            current = {"name": job.group(1), "lines": [], "text": []}
+            jobs.append(current)
+            continue
+        if current is None:
+            continue
+        current["text"].append(line)
+        pip = _CI_PIP_RE.match(line)
+        if not pip or "--upgrade" in line:
+            continue
+        packages: set[str] = set()
+        for token in pip.group(1).split():
+            clean = token.strip('"').strip("'")
+            if not clean or clean.startswith("-") or not re.match(r"^[A-Za-z0-9]", clean):
+                continue
+            name = re.split(r"[<>=!~\[]", clean, maxsplit=1)[0]
+            norm = _normalize_dep_name(name)
+            if norm:
+                packages.add(norm)
+        current["lines"].append({"index": index, "line": line, "packages": packages})
+    return jobs
+
+
+def _ci_deps_check(root: Path) -> tuple[bool, str]:
+    reqs, err = _ci_required_deps(root)
+    if err:
+        return False, err
+    if not reqs:
+        return False, "pyproject has no CI dependencies"
+    path = root / ".github" / "workflows" / "ci.yml"
+    text = _read(path)
+    if not text:
+        return False, "ci.yml is missing"
+    jobs = _ci_pip_jobs(text)
+    if not jobs:
+        return False, "ci.yml has no jobs"
+    pip_jobs = [job for job in jobs if job["lines"]]
+    if not pip_jobs:
+        return False, "ci.yml has no pip install lines"
+    missing: list[str] = []
+    for job in pip_jobs:
+        installed = set().union(*(line["packages"] for line in job["lines"]))
+        for name in sorted(set(reqs) - installed):
+            missing.append(f"{job['name']}:{name}")
+    if missing:
+        return False, "ci.yml missing deps: " + ", ".join(missing[:6])
+    return True, f"ci.yml installs {len(reqs)} pyproject deps in {len(pip_jobs)} jobs"
+
+
 def _workflow_hardening_check(root: Path) -> tuple[bool, str]:
     folder = root / ".github" / "workflows"
     files = sorted([*folder.glob("*.yml"), *folder.glob("*.yaml")]) if folder.is_dir() else []
@@ -1887,6 +2004,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
     ci_workflows_ok = not ci_issues
     ci_workflows_detail = ("ci, release and windows-release workflows are present"
                            if ci_workflows_ok else "; ".join(ci_issues))
+    ci_deps_ok, ci_deps_detail = _ci_deps_check(base)
     workflow_hardening_ok, workflow_hardening_detail = _workflow_hardening_check(base)
     workflow_timeouts_ok, workflow_timeouts_detail = _workflow_timeouts_check(base)
 
@@ -1947,6 +2065,7 @@ def observe(root: Path | str | None = None, options: dict[str, Any] | None = Non
         _check("gitignore", gitignore_ok, gitignore_detail),
         _check("changelog_style", changelog_style_ok, changelog_style_detail),
         _check("ci_workflows", ci_workflows_ok, ci_workflows_detail),
+        _check("ci_deps", ci_deps_ok, ci_deps_detail),
         _check("workflow_hardening", workflow_hardening_ok, workflow_hardening_detail),
         _check("workflow_timeouts", workflow_timeouts_ok, workflow_timeouts_detail),
         _check("deps", deps_ok, deps_detail),
@@ -2114,6 +2233,11 @@ def decide(observation: dict[str, Any] | None, memory: dict[str, Any] | None = N
         add("fix_workflow_timeouts", ".github/workflows", 0.6,
             item.get("detail") or "workflow jobs are missing timeout-minutes",
             "every workflow job sets timeout-minutes")
+    item = failed("ci_deps")
+    if item:
+        add("fix_ci_deps", ".github/workflows/ci.yml", 0.61,
+            item.get("detail") or "ci.yml is missing pyproject dependencies",
+            "ci.yml installs every pyproject dependency")
     candidates.sort(key=lambda c: (-c["score"], -c["base"], c["kind"], c["context"]))
     return candidates
 
@@ -2789,6 +2913,53 @@ def _act_fix_workflow_timeouts(root: Path, dry: bool) -> dict[str, Any]:
     return _result(True, True, f"added timeout-minutes to {detail}")
 
 
+def _act_fix_ci_deps(root: Path, dry: bool) -> dict[str, Any]:
+    reqs, err = _ci_required_deps(root)
+    if err:
+        return _result(False, False, err)
+    if not reqs:
+        return _result(False, False, "pyproject has no CI dependencies")
+    path = root / ".github" / "workflows" / "ci.yml"
+    text = _read(path)
+    if not text:
+        return _result(False, False, "ci.yml is missing")
+    jobs = _ci_pip_jobs(text)
+    if not jobs:
+        return _result(False, False, "ci.yml has no jobs")
+    pip_jobs = [job for job in jobs if job["lines"]]
+    if not pip_jobs:
+        return _result(False, False, "ci.yml has no pip install lines")
+    lines = text.splitlines()
+    changes: dict[int, str] = {}
+    added: list[str] = []
+    for job in pip_jobs:
+        installed = set().union(*(line["packages"] for line in job["lines"]))
+        missing = sorted(set(reqs) - installed)
+        if not missing:
+            continue
+        target = job["lines"][-1]
+        tokens = [reqs[name] for name in missing]
+        line = lines[target["index"]]
+        body, sep, comment = line.partition("#")
+        new_line = body.rstrip() + " " + " ".join(tokens)
+        if sep:
+            new_line += " " + sep + comment
+        changes[target["index"]] = new_line
+        added.extend(f"{job['name']}:{name}" for name in missing)
+    if not added:
+        return _result(True, False, "ci.yml installs every pyproject dependency")
+    detail = ", ".join(added[:5])
+    if dry:
+        return _result(True, True, f"would add missing CI deps: {detail}")
+    for index, new_line in changes.items():
+        lines[index] = new_line
+    out = "\n".join(lines)
+    if text.endswith("\n"):
+        out += "\n"
+    _atomic_write(path, out)
+    return _result(True, True, f"added missing CI deps: {detail}")
+
+
 _ACTIONS = {
     "repair_memory": _act_repair_memory,
     "sync_pyproject_version": _act_sync_pyproject_version,
@@ -2807,6 +2978,7 @@ _ACTIONS = {
     "fix_stale_test_rows": _act_fix_stale_test_rows,
     "fix_changelog_notes": _act_fix_changelog_notes,
     "fix_workflow_timeouts": _act_fix_workflow_timeouts,
+    "fix_ci_deps": _act_fix_ci_deps,
 }
 
 

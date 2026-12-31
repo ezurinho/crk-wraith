@@ -22,6 +22,15 @@ _MARKUP_RE = re.compile(r"[`*_]")
 # Fallback for installed copies without CHANGELOG.md: the same short list the dashboard shows.
 BUNDLED: list[dict] = [
     {
+        "version": "1.123.0",
+        "date": "2026-12-31",
+        "bullets": [
+            "kind evidence decays with a one-day half-life when newer results exist; score stays exact",
+            "new ci_deps check and safe fix_ci_deps action add missing pyproject deps to CI jobs",
+            "24 repo checks and 1304 tests across eighty-one files",
+        ],
+    },
+    {
         "version": "1.122.0",
         "date": "2026-12-31",
         "bullets": [
@@ -73,15 +82,6 @@ BUNDLED: list[dict] = [
             "proven pairs need three failures in a row to block; fresh pairs still block after two",
             "what's new and docs links checks with safe fix actions; saved test inventory speeds up observe",
             "18 repo checks and 1184 tests across seventy-five files",
-        ],
-    },
-    {
-        "version": "1.116.0",
-        "date": "2026-12-30",
-        "bullets": [
-            "adaptive recency weight after a two-result streak; requirements and agent docs checks with fix actions",
-            "saved smoke test result reused for six hours when the test files did not change",
-            "faster observe with 16 repo checks and 1164 tests across seventy-four files",
         ],
     },
     {
